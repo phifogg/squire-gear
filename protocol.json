@@ -1549,6 +1549,37 @@
           "notes": "Owner: the whole keyboard turned green, Esc included: an effect write ends per-key mode, no off/on needed. Not saved; off/on brought profile 1's effect back."
         }
       ]
+    },
+    "omni_chunk_timing": {
+      "_comment": "Measured 2026-11-29 on Linux (Ubuntu 26.04, hidraw) via the ROG Omni, Falchion RX LP profile 1: rounds of colour cycle (51 2c 02 00 1f 64 00 ff ff 00 00 00) then rainbow spectrum (chunks 51 2c 04 02 / 04 01 / 04 00 as in capture_4), all unsaved, through Squire's write path; every HID packet timestamped. Started after the settings window showed 'Lighting: error 02 ff aa' for a rainbow Apply.",
+      "echo_times_ms": "Echoes come in three bands: ~4 ms (a few rounds in a row, link in a fast mode), ~30 ms and ~255-275 ms (a slow radio slot). Replies via the Omni are sometimes shifted by one: a copy of the previous reply arrives first, then the real one.",
+      "refusal": "When the first chunk (04 02) is echoed in the slow slot (~260 ms), the second (04 01) is echoed fast and the last (04 00) is answered only with ff aa (twice), never echoed: the keyboard keeps its old effect. When the first chunk is echoed fast, the slow slot falls on 04 01 and all three are taken. Single-packet writes were never refused.",
+      "runs": [
+        {
+          "variant": "as before (no pause)",
+          "rainbow_ok": "6/10"
+        },
+        {
+          "variant": "100 ms pause before chunks 01 and 00",
+          "rainbow_ok": "6/10"
+        },
+        {
+          "variant": "A: listen up to 2 s after ff aa",
+          "rainbow_ok": "1/10",
+          "notes": "no late echo ever came: the chunk is refused, not slow"
+        },
+        {
+          "variant": "B: resend only the refused chunk after 300 ms",
+          "rainbow_ok": "5/10",
+          "notes": "the resent chunk was refused the same way"
+        },
+        {
+          "variant": "C: repeat the whole write (awake check, read, all chunks, read back) once after 300 ms",
+          "rainbow_ok": "10/10",
+          "notes": "4 first tries refused, every repeat went through"
+        }
+      ],
+      "rule": "Squire repeats a multi-chunk echoed write once in full, 300 ms after a chunk was answered with ff aa alone (squirelib.session.CHUNK_REPEAT_PAUSE_S, SquireProtocol.repeatsRefusedChunk). Approved by the owner 2026-11-29. Not seen over the cable."
     }
   },
   "bluetooth": {

@@ -53,6 +53,13 @@ class SettingsReader:
     parse: Callable
 
 
+# A multi-chunk write (keyboard gradient, quicksand) whose chunk the device answers only with ff aa is repeated once in
+# full after this pause: via the Omni the Falchion refuses the last chunk whenever the first one lands in the radio
+# link's slow slot (~260 ms echo instead of ~30), and a repeat lands in the fast one (protocol.json
+# keyboard_writes.omni_chunk_timing, 2026-11-29: 10/10 with the repeat, 1-6/10 without; a pause between chunks, a
+# longer wait or resending only the refused chunk did not help).
+CHUNK_REPEAT_PAUSE_S = 0.3
+REPEAT = object()   # attempt_write: try once more
 DRY_RUN_LABELS = {"omni": "Omni"}   # how --dry-run names a route ("… (Omni, 64 bytes)", "… (wired, 65 bytes)")
 
 
@@ -264,6 +271,59 @@ class Sessions:
         def sent(target, data):
             return self.packet(target.report_id, data, target.report_lens[0], write=True, device=device)
 
+        def attempt_write(dev, target, sent_so_far: list, last: bool):
+            """One try on an open device: awake check, read, write, read back, save. Returns (awake, WriteResult),
+            or REPEAT when a chunk of a multi-chunk echoed write was refused (ff aa) and `last` is False."""
+            nonlocal commands
+            awake = self.exchange(dev, target, target.query, debug)
+            if awake.status != "ok":
+                return False, WriteResult(awake.status, sent=sent_so_far, message=f"{device} not awake: nothing written")
+            result = WriteResult("error", sent=sent_so_far)
+            result.before = read_value(dev, target)
+            if build is not None:
+                if result.before is None:
+                    result.message = "could not read the current value: nothing written"
+                    return True, result
+                command = build(result.before)       # raises ValueError if not allowed
+                if not caps.is_allowed_write(command):
+                    raise ValueError(f"not on the {device} write allowlist: {command.hex(' ')}")
+                commands = [command]
+            if dry_run:
+                result.status, result.message = "dry-run", "nothing sent"
+                for c in commands:
+                    result.sent.append(sent(target, c)[:len(c) + 1].hex(" ") + f" … ({target.report_lens[0]} bytes)")
+                if save:
+                    result.sent.append(sent(target, save_command)[:3].hex(" ") + " …")
+                return True, result
+            chunked = len(commands) > 1
+            for c in commands:
+                # matched on devices.json's echo: a lighting chunk on command + effect + chunk index, so a late echo
+                # of the previous one is not taken for it
+                ex = self.exchange(dev, target, c, debug, write=True)
+                result.sent.append(sent(target, c)[:len(c) + 1].hex(" "))
+                if ex.status == "error" or ((chunked or caps.reply_expected(c)) and ex.status != "ok"):
+                    refused = ex.status == "asleep"          # only ff aa came back, no echo
+                    repeats = refused and chunked and not caps.reply_expected(c)
+                    if repeats and not last:
+                        return REPEAT
+                    what = "refused (ff aa)" if refused else ex.status
+                    again = ", also after one repeat" if repeats else ""
+                    result.message = (ex.raw if ex.status == "error" else
+                                      f"chunk {c[:4].hex(' ')}: {what}{again}; nothing saved")
+                    return True, result
+            result.after = read_value(dev, target)
+            result.status = "ok" if matches(result.after, result.before) else "mismatch"
+            if result.status == "ok" and save:
+                saved = self.exchange(dev, target, save_command, debug, write=True)
+                result.sent.append(sent(target, save_command)[:3].hex(" "))
+                # saved only when the device echoes the save; ff aa or silence = not confirmed
+                result.saved = saved.status == "ok"
+                if not result.saved:
+                    reason = {"asleep": "it answered ff aa", "no-response": "no reply"}.get(
+                        saved.status, saved.raw or saved.status)
+                    result.message = f"written, but the save ({save_command.hex(' ')}) was not confirmed: {reason}"
+            return True, result
+
         with device_lock():
             hid = hid or load_backend()
             result = WriteResult("not-found")
@@ -275,48 +335,14 @@ class Sessions:
                             result.status = "no-access"
                         continue
                     try:
-                        awake = self.exchange(dev, target, target.query, debug)
-                        if awake.status != "ok":
-                            result = WriteResult(awake.status, message=f"{device} not awake: nothing written")
-                            continue
-                        result = WriteResult("error")
-                        result.before = read_value(dev, target)
-                        if build is not None:
-                            if result.before is None:
-                                result.message = "could not read the current value: nothing written"
-                                return result
-                            command = build(result.before)       # raises ValueError if not allowed
-                            if not caps.is_allowed_write(command):
-                                raise ValueError(f"not on the {device} write allowlist: {command.hex(' ')}")
-                            commands = [command]
-                        if dry_run:
-                            result.status, result.message = "dry-run", "nothing sent"
-                            for c in commands:
-                                result.sent.append(sent(target, c)[:len(c) + 1].hex(" ")
-                                                   + f" … ({target.report_lens[0]} bytes)")
-                            if save:
-                                result.sent.append(sent(target, save_command)[:3].hex(" ") + " …")
-                            return result
-                        for c in commands:
-                            # matched on devices.json's echo: a lighting chunk on command + effect + chunk index, so
-                            # a late echo of the previous one is not taken for it
-                            ex = self.exchange(dev, target, c, debug, write=True)
-                            result.sent.append(sent(target, c)[:len(c) + 1].hex(" "))
-                            if ex.status == "error" or ((len(commands) > 1 or caps.reply_expected(c))
-                                                        and ex.status != "ok"):
-                                result.message = ex.raw or f"chunk {c[:4].hex(' ')}: {ex.status}; nothing saved"
-                                return result
-                        result.after = read_value(dev, target)
-                        result.status = "ok" if matches(result.after, result.before) else "mismatch"
-                        if result.status == "ok" and save:
-                            saved = self.exchange(dev, target, save_command, debug, write=True)
-                            result.sent.append(sent(target, save_command)[:3].hex(" "))
-                            # saved only when the device echoes the save; ff aa or silence = not confirmed
-                            result.saved = saved.status == "ok"
-                            if not result.saved:
-                                reason = {"asleep": "it answered ff aa", "no-response": "no reply"}.get(
-                                    saved.status, saved.raw or saved.status)
-                                result.message = f"written, but the save ({save_command.hex(' ')}) was not confirmed: {reason}"
+                        sent_so_far: list = []
+                        outcome = attempt_write(dev, target, sent_so_far, last=False)
+                        if outcome is REPEAT:
+                            time.sleep(CHUNK_REPEAT_PAUSE_S)
+                            outcome = attempt_write(dev, target, sent_so_far, last=True)
+                        awake, result = outcome
+                        if not awake:
+                            continue                 # asleep on this route; maybe it is on the other one
                         return result
                     finally:
                         dev.close()
