@@ -5,8 +5,8 @@ echoes the command (at [0] or [1], depending on the report-ID byte), or, for a f
 (`expect`, e.g. per-key colours c0 81 -> c0 82). `ff aa` is provisional: the receiver sometimes sends it right before
 the real reply, so it only means "asleep" when no valid reply follows.
 
-Which commands may be sent is not decided here: exchange() writes only what its `build` gives it, and squire.packet()
-(the allowlist) is the only builder Squire passes."""
+Which commands may be sent is not decided here: exchange() writes only what its `build` gives it, and
+core.SESSIONS.packet() (the allowlist) is the only builder Squire passes."""
 import sys
 from dataclasses import dataclass
 from typing import Callable, Optional

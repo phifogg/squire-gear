@@ -1,4 +1,9 @@
 """devices.json: the checker accepts the real file and refuses broken ones; squire.py's tables come from it."""
+# Before squire is imported: every file Squire keeps goes to a temp folder, never the real state directory.
+import os as _os  # noqa: E402
+import tempfile as _tempfile  # noqa: E402
+_os.environ["SQUIRE_STATE_DIR"] = _tempfile.mkdtemp(prefix="squire-test-state-")
+
 import copy
 import dataclasses
 import json

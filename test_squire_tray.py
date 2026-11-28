@@ -1,4 +1,9 @@
 """Tests for the Linux tray app's logic (linux/squire_tray.py). No GTK and no hardware needed."""
+# Before squire is imported: every file Squire keeps goes to a temp folder, never the real state directory.
+import os as _os  # noqa: E402
+import tempfile as _tempfile  # noqa: E402
+_os.environ["SQUIRE_STATE_DIR"] = _tempfile.mkdtemp(prefix="squire-test-state-")
+
 import os
 import sys
 import tempfile

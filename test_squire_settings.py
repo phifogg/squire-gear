@@ -1,4 +1,9 @@
 """Tests for the Linux settings window's logic (linux/squire_settings.py). No GTK and no hardware needed."""
+# Before squire is imported: every file Squire keeps goes to a temp folder, never the real state directory.
+import os as _os  # noqa: E402
+import tempfile as _tempfile  # noqa: E402
+_os.environ["SQUIRE_STATE_DIR"] = _tempfile.mkdtemp(prefix="squire-test-state-")
+
 import dataclasses
 import sys
 import unittest
@@ -654,8 +659,9 @@ class PageTests(unittest.TestCase):
             sent.append(([c.hex(" ") for c in ([built] if isinstance(built, bytes) else built)], save, device))
             return squire.WriteResult("ok", saved=save, after={"profile": 3, "light_mode": "static"})
         remembered = []
-        with mock.patch.object(squire, "write_verified", recorder), \
-                mock.patch.object(squire, "remember_keyboard_light", lambda *a: remembered.append(a)):
+        from squirelib import core, lighting_memory
+        with mock.patch.object(core, "write_verified", recorder), \
+                mock.patch.object(lighting_memory, "remember_keyboard_light", lambda *a: remembered.append(a)):
             for key in keys:
                 page.write(key, page.pending[key], save=bool(saved) and key == saved[-1])
         return sent, remembered
