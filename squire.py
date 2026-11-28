@@ -37,11 +37,12 @@ from squirelib.transport import (DRAIN_TIMEOUT_MS, READ_TIMEOUT_MS, HidrawBacken
 from squirelib.transport.bluez import bluez_objects  # noqa: E402,F401
 
 # Device models (ids, routes, commands, capability parameters) come from devices.json; load() refuses a file that
-# fails the checker. The module constants below are derived from it, so the rest of Squire reads them as before.
+# fails the checker. Devices are named by their model id ("keris-ii-origin") everywhere state is kept (sessions,
+# capabilities, batteries); kind is only for icons and wording. KEYBOARD / MOUSE and the constants below are the one
+# model of each kind Squire supports today, for the CLI and the editors.
 DEVICES = registry.load()
 KEYBOARD = DEVICES.by_kind("keyboard")   # Falchion RX Low Profile
 MOUSE = DEVICES.by_kind("mouse")         # Keris II Origin
-_hex = registry.byte
 
 
 def _pid(device, connection: str) -> int:
@@ -54,7 +55,7 @@ PID_FALCHION_RX_LP = _pid(KEYBOARD, "wired")
 PID_KERIS_II_ORIGIN = _pid(MOUSE, "wired")
 # Paired directly over Bluetooth LE (macOS 2026-11-26, Linux 2026-11-27): only the normal input collections, no
 # vendor page, so no 12 xx query. Squire reads only the standard battery level (GATT 180F / 2A19) the OS holds.
-BLUETOOTH_PIDS = {_pid(d, "bluetooth"): d.kind for d in DEVICES.devices if d.route("bluetooth")}
+BLUETOOTH_PIDS = {_pid(d, "bluetooth"): d.id for d in DEVICES.devices if d.route("bluetooth")}   # pid -> model id
 # Interface of the vendor collection per HID pid (Omni 2, wired keyboard 1, wired mouse 0).
 HID_INTERFACES = {int(r["pid"], 16): r["interface"] for d in DEVICES.devices for r in d.routes()
                   if r["connection"] != "bluetooth"}
@@ -83,10 +84,8 @@ KEYBOARD_SETTINGS_QUERIES = {n: c for n, c in KEYBOARD.reads().items() if n != K
 # The transport refuses anything not on the list of the device it talks to: the keyboard never gets a mouse
 # command and the other way round (same bytes can mean something else on the other device). Only commands
 # devices.json marks "confirmed" are on it.
-ALLOWED_READS = {d.kind: frozenset(d.reads().values()) for d in (KEYBOARD, MOUSE)}
-ALLOWED_COMMANDS = ALLOWED_READS["keyboard"] | ALLOWED_READS["mouse"]   # all reads, for checks over both
-# Report ID of each device on the Omni receiver; wired, both use unnumbered reports (None).
-REPORT_IDS = {d.kind: _hex(d.route("omni")["report_id"]) for d in (KEYBOARD, MOUSE)}
+ALLOWED_READS = {d.id: frozenset(d.reads().values()) for d in DEVICES.devices}   # model id -> confirmed reads
+ALLOWED_COMMANDS = frozenset().union(*ALLOWED_READS.values())   # all reads, for checks over every device
 
 
 # --- Capabilities ---------------------------------------------------------------------------------------------
@@ -94,12 +93,12 @@ REPORT_IDS = {d.kind: _hex(d.route("omni")["report_id"]) for d in (KEYBOARD, MOU
 # check of its writes, the parser of its part of the read replies and the read-back check of a write (a Change).
 # The write allowlist of a device = the writes its capabilities accept, with a prefix devices.json marks confirmed.
 # The names below are the ones Squire has always used (window, tray, tests); they point into the capabilities.
-CAPABILITIES = {d.kind: capabilities.for_device(d) for d in (KEYBOARD, MOUSE)}
-_M, _K = CAPABILITIES["mouse"], CAPABILITIES["keyboard"]
+CAPABILITIES = {d.id: capabilities.for_device(d) for d in DEVICES.devices}   # model id -> DeviceCapabilities
+_M, _K = CAPABILITIES[MOUSE.id], CAPABILITIES[KEYBOARD.id]
 _rgb = capabilities.rgb
 # Confirmed write prefixes per device (devices.json status): a write needs one of them. Changing this dict changes
 # nothing; the check reads DeviceCapabilities.confirmed_prefixes.
-WRITE_PREFIXES = {kind: caps.confirmed_prefixes for kind, caps in CAPABILITIES.items()}
+WRITE_PREFIXES = {device: caps.confirmed_prefixes for device, caps in CAPABILITIES.items()}
 
 # Mouse LED zones (51 28 zone 00 mode brightness r g b 00 00 00; 50 03 save): capabilities/led_zones.py
 _led = _M["led_zones"]
@@ -201,7 +200,7 @@ def reply_expected(command: bytes) -> Optional[bytes]:
 
 
 def is_allowed_write(command: bytes, device: str) -> bool:
-    """Writes are allowed per device: a mouse command is never sent to the keyboard and the other way round.
+    """Writes are allowed per device (model id): a mouse command is never sent to the keyboard and the other way round.
     The command must start with a prefix devices.json marks confirmed for the device, and pass the byte check of
     the capability that sends it."""
     caps = CAPABILITIES.get(device)
@@ -209,7 +208,7 @@ def is_allowed_write(command: bytes, device: str) -> bool:
 
 
 # Battery reply layout per device (devices.json capabilities.battery, capabilities/battery.py).
-BATTERY_LAYOUT = {kind: caps["battery"].params for kind, caps in CAPABILITIES.items()}
+BATTERY_LAYOUT = {device: caps["battery"].params for device, caps in CAPABILITIES.items()}
 
 
 def parse(device: str, reply: bytes, base: int) -> tuple[Optional[int], bool]:
@@ -229,7 +228,7 @@ def read_all(debug: bool = False, hid=None, bluetooth: Optional[Callable[[bool],
         results = _read_all(debug, hid)
     if bluetooth is None and hid is None and IS_LINUX:
         bluetooth = read_bluetooth
-    if bluetooth is None or (len(results) == 2 and all(b.percent is not None for b in results)):
+    if bluetooth is None or (len(results) == len(DEVICES.devices) and all(b.percent is not None for b in results)):
         return results   # nothing missing: no D-Bus call
     return merge_bluetooth(results, bluetooth(debug))
 
@@ -237,7 +236,7 @@ def read_all(debug: bool = False, hid=None, bluetooth: Optional[Callable[[bool],
 def merge_bluetooth(hid: list[Battery], bluetooth: list[Battery]) -> list[Battery]:
     """HID wins when it has a value; otherwise the Bluetooth reading, if any; otherwise HID's status
     (same rule as Bluetooth.merge in SquireCore; squirelib.routes.best_reading)."""
-    return routes.best_reading(hid, bluetooth)
+    return routes.best_reading(hid, bluetooth, [d.id for d in DEVICES.devices])
 
 
 def _modalias_pid(modalias: str) -> Optional[int]:
@@ -262,10 +261,10 @@ def parse_bluez_objects(objects: dict) -> list[Battery]:
         device = BLUETOOTH_PIDS.get(_modalias_pid(value(device_props, "Modalias") or "") or -1)
         if device is None:
             continue
-        name = next(t.name for t in TARGETS if t.device == device)
+        model = DEVICES.by_id(device)
         battery_props = interfaces.get("org.bluez.Battery1")
         level = value(battery_props, "Percentage") if battery_props else None
-        b = Battery(device, name, "bluetooth", None, raw=f"{path} Percentage={level}")
+        b = Battery(device, model.name, "bluetooth", None, raw=f"{path} Percentage={level}", kind=model.kind)
         if level is None:
             b.status = "no-response"
         elif not isinstance(level, int) or not 0 <= level <= 100:
@@ -276,7 +275,7 @@ def parse_bluez_objects(objects: dict) -> list[Battery]:
             b.percent = level
         if device not in found or (found[device].percent is None and b.percent is not None):
             found[device] = b
-    return [found[k] for k in ("keyboard", "mouse") if k in found]
+    return [found[d.id] for d in DEVICES.devices if d.id in found]
 
 
 def read_bluetooth(debug: bool = False) -> list[Battery]:
@@ -334,7 +333,7 @@ def read_mouse_settings(debug: bool = False, hid=None) -> MouseSettings:
     """Current settings of the Keris II Origin (active profile only; never switches profiles).
 
     Sends only the read commands in MOUSE_SETTINGS_QUERIES plus the battery query."""
-    return SESSIONS.read_settings("mouse", debug, hid)
+    return SESSIONS.read_settings(MOUSE.id, debug, hid)
 
 
 # --- Keyboard settings (Falchion RX Low Profile), read-only ---
@@ -367,17 +366,19 @@ def parse_keyboard_settings(s: KeyboardSettings, name: str, p: bytes) -> None:
 
 
 def read_keyboard_settings(debug: bool = False, hid=None) -> KeyboardSettings:
-    return SESSIONS.read_settings("keyboard", debug, hid)
+    return SESSIONS.read_settings(KEYBOARD.id, debug, hid)
 
 
 # --- Sessions (squirelib/session.py): every packet is built by SESSIONS.packet, the allowlist gate ---
-SESSIONS = session.Sessions(DEVICES, CAPABILITIES, TARGETS, {
+SETTINGS_READERS = {   # per kind: the settings object and parser its models share (one per kind today)
     "mouse": session.SettingsReader(lambda name, connection: MouseSettings(name, connection), parse_mouse_settings),
     "keyboard": session.SettingsReader(lambda name, connection: KeyboardSettings(name, connection),
                                        parse_keyboard_settings),
-})
+}
+SESSIONS = session.Sessions(DEVICES, CAPABILITIES, TARGETS,
+                            {d.id: SETTINGS_READERS[d.kind] for d in DEVICES.devices if d.kind in SETTINGS_READERS})
 packet, build_packet, exchange, query = SESSIONS.packet, SESSIONS.build_packet, SESSIONS.exchange, SESSIONS.query
-enumerate_paths, write_verified = SESSIONS.enumerate_paths, SESSIONS.write_verified
+enumerate_paths, write_verified, target = SESSIONS.enumerate_paths, SESSIONS.write_verified, SESSIONS.target
 
 
 def _read_all(debug: bool = False, hid=None) -> list[Battery]:
@@ -398,8 +399,8 @@ def print_keyboard_settings(s: KeyboardSettings) -> None:
     print(f"  Power:        {sleep}, low-battery warning {warning_text(s.low_warning)}")
 
 
-def _apply(change, save: bool, dry_run: bool, debug: bool, hid, device: str = "mouse") -> WriteResult:
-    """Run a capability's Change through write_verified (one device session)."""
+def _apply(change, save: bool, dry_run: bool, debug: bool, hid, device: str = MOUSE.id) -> WriteResult:
+    """Run a capability's Change through write_verified (one device session); device = model id."""
     return write_verified(change.command, change.reads, change.extract, change.matches, save, dry_run, debug, hid,
                           device=device)
 
@@ -523,7 +524,7 @@ def set_keyboard_light(effect: str, brightness: int, color: Optional[str] = "#ff
     readable on this keyboard (Armoury Crate keeps its own copy too), so the result says so. Once saved, the values
     are remembered for the active profile (remembered_keyboard_light) so the window can show them."""
     value = keyboard_light_value(effect, brightness, color, speed, gradient, direction, **options)
-    result = _apply(_kbl.change(value), save, dry_run, debug, hid, device="keyboard")
+    result = _apply(_kbl.change(value), save, dry_run, debug, hid, device=KEYBOARD.id)
     if result.status == "ok" and result.saved and result.after.get("profile"):
         remember_keyboard_light(result.after["profile"], value)
     if result.status == "ok" and not result.message:
@@ -543,7 +544,7 @@ def set_keyboard_key_colours(colours: dict, dry_run: bool = False, debug: bool =
     """Per-key colours {key id: (r, g, b)} (direct mode, c0 81). Each packet must be acknowledged (c0 82). Nothing to
     read back except the effect in 12 00 [9], which is reported. Never saved: 50 55 after it was tested (2026-11-25,
     protocol.json keyboard_writes.direct) and stores nothing, the profile keeps its effect."""
-    result = _apply(_per_key.change(colours), False, dry_run, debug, hid, device="keyboard")
+    result = _apply(_per_key.change(colours), False, dry_run, debug, hid, device=KEYBOARD.id)
     if result.status == "ok":
         result.message = (f"sent; effect now reads {result.after.get('light_mode')!r}; "
                           "key colours cannot be read back; lost at off/on")
@@ -679,13 +680,13 @@ def keyboard_keys_spec(spec: str, iso: Optional[bool] = None, path: Optional[Pat
 def set_keyboard_sleep(minutes: Optional[int], save: bool = False, dry_run: bool = False, debug: bool = False,
                        hid=None) -> WriteResult:
     """Sleep after 1/2/3/5/10 min (None = never), read back from 12 01 [6]."""
-    return _apply(_kb_sleep.change(minutes), save, dry_run, debug, hid, device="keyboard")
+    return _apply(_kb_sleep.change(minutes), save, dry_run, debug, hid, device=KEYBOARD.id)
 
 
 def set_keyboard_warning(percent: int, save: bool = False, dry_run: bool = False, debug: bool = False,
                          hid=None) -> WriteResult:
     """Low-battery warning level (10..50 %, 0 = never), read back from 12 01 [9]."""
-    return _apply(_kb_warning.change(percent), save, dry_run, debug, hid, device="keyboard")
+    return _apply(_kb_warning.change(percent), save, dry_run, debug, hid, device=KEYBOARD.id)
 
 
 def print_mouse_settings(s: MouseSettings) -> None:
@@ -802,7 +803,7 @@ def label(b: Battery, bolt: bool = True) -> str:
 def swiftbar(results: list[Battery]) -> str:
     if not results:
         return ":keyboard: – :computermouse: – | color=gray\n---\nNo ASUS devices found\nRefresh | refresh=true"
-    title = "  ".join(f"{SF_ICONS[b.device]} {label(b)}" for b in results)
+    title = "  ".join(f"{SF_ICONS.get(b.kind, ':questionmark:')} {label(b)}" for b in results)
     lowest = min((b for b in results if b.percent is not None), key=lambda b: b.percent, default=None)
     title_color = color_for(lowest) if lowest and color_for(lowest) in ("red", "orange") else ""
     lines = [title + (f" | color={title_color}" if title_color else ""), "---"]
@@ -812,7 +813,7 @@ def swiftbar(results: list[Battery]) -> str:
         detail = label(b, bolt=False) if b.percent is not None else status_text.get(b.status, b.status)
         extra = " (charging)" if b.charging else ""
         c = color_for(b)
-        lines.append(f"{b.name}: {detail}{extra} | sfimage={'keyboard' if b.device == 'keyboard' else 'computermouse'}"
+        lines.append(f"{b.name}: {detail}{extra} | sfimage={'keyboard' if b.kind == 'keyboard' else 'computermouse'}"
                      + (f" color={c}" if c else ""))
         lines.append(f"--Connection: {b.connection}")
     lines += ["---", "Refresh | refresh=true"]

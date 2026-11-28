@@ -9,10 +9,21 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).parent / "linux"))
 import squire_tray as tray  # noqa: E402
 from squire import Battery  # noqa: E402
+import squire  # noqa: E402
+
+
+# Devices are named by their model id (devices.json); the tests name them by kind and map here.
+KB, MS = squire.KEYBOARD.id, squire.MOUSE.id
+ID = {"keyboard": KB, "mouse": MS}
+
+
+def battery(kind, *args, **kwargs):
+    """A Battery for the one model of this kind (device = model id)."""
+    return squire.Battery(ID[kind], *args, kind=kind, **kwargs)
 
 
 def kb(pct, charging=False, warning=20, status="ok", connection="omni"):
-    return Battery("keyboard", "ROG Falchion RX LP", connection, pct, charging, status, low_warning=warning)
+    return battery("keyboard", "ROG Falchion RX LP", connection, pct, charging, status, low_warning=warning)
 
 
 class LabelTests(unittest.TestCase):
@@ -23,7 +34,7 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(tray.panel_label(None), "–")
 
     def test_panel_text_shows_both_devices_in_one_label(self):
-        text = tray.panel_text({"keyboard": kb(78, charging=True)})
+        text = tray.panel_text({KB: kb(78, charging=True)})
         self.assertEqual(text, f"\u2328\ufe0e 78%{tray.BOLT}  \U0001f5b1\ufe0e –")
         self.assertEqual(tray.panel_text({}), "\u2328\ufe0e –  \U0001f5b1\ufe0e –")
 

@@ -74,8 +74,9 @@ def demo_data() -> tuple[dict, "squire.MouseSettings"]:
     squire.parse_mouse_settings(s, "battery", bytes.fromhex(battery["reply"])[1:])
     for capture in data["mouse_settings"]["captures"]:
         squire.parse_mouse_settings(s, capture["command"], bytes.fromhex(capture["reply"])[1:])
-    batteries = {"mouse": squire.Battery("mouse", s.name, "omni", 80, low_warning=20),
-                 "keyboard": squire.Battery("keyboard", "ROG Falchion RX LP", "omni", 78, low_warning=20)}
+    mouse, keyboard = squire.MOUSE, squire.KEYBOARD
+    batteries = {mouse.id: squire.Battery(mouse.id, s.name, "omni", 80, low_warning=20, kind=mouse.kind),
+                 keyboard.id: squire.Battery(keyboard.id, keyboard.name, "omni", 78, low_warning=20, kind=keyboard.kind)}
     return batteries, s
 
 
@@ -210,17 +211,18 @@ def apply_status(s: squire.MouseSettings, pending: dict) -> str:
     return f"Not sent yet: {names}. Apply writes it to the mouse, reads it back and saves it."
 
 
-def planned_packets(s: squire.MouseSettings, pending: dict) -> list[str]:
-    """Exactly what Apply will send, for "Show bytes"."""
-    report_id = 0x03 if s.connection == "omni" else None
-    length = 64 if s.connection == "omni" else 65
+def planned_packets(s: squire.MouseSettings, pending: dict, device: str = squire.MOUSE.id) -> list[str]:
+    """Exactly what Apply will send to the mouse (model id `device`), for "Show bytes"; report ID and length from
+    the route it was read on."""
+    route = squire.target(device, s.connection)
+    report_id, length = route.report_id, route.report_lens[0]
     lines = []
     after = preview_settings(s, pending)
     for key in changes(s, pending):
         command = change_command(s, key, pending[key], after)
-        lines.append(squire.packet(report_id, command, length, write=True, device="mouse")[:len(command) + 1].hex(" ") + " …")
+        lines.append(squire.packet(report_id, command, length, write=True, device=device)[:len(command) + 1].hex(" ") + " …")
     if lines:
-        lines.append(squire.packet(report_id, squire.SAVE_COMMAND, length, write=True, device="mouse")[:3].hex(" ") + " …  (save)")
+        lines.append(squire.packet(report_id, squire.SAVE_COMMAND, length, write=True, device=device)[:3].hex(" ") + " …  (save)")
     return lines
 
 
@@ -266,7 +268,7 @@ class MousePage:
 
     @property
     def battery(self):
-        return self.window.batteries.get(self.model.kind)
+        return self.window.batteries.get(self.model.id)
 
     def read(self):
         """Read the settings (worker thread; --demo: the protocol.json captures)."""
@@ -397,7 +399,7 @@ class MousePage:
         return apply_status(self.settings, self.pending)
 
     def planned_packets(self) -> list:
-        return planned_packets(self.settings, self.pending)
+        return planned_packets(self.settings, self.pending, self.model.id)
 
     def change_title(self, key) -> str:
         return change_title(key)

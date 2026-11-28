@@ -24,9 +24,10 @@ from squire import Battery
 APP_ID = "squire-gear"
 DEBUG = "--debug" in sys.argv[1:]
 POLL_SECONDS = 60
-# device, symbol in the top bar label, name shown before the first read
-DEVICES = (("keyboard", "\u2328\ufe0e", "ROG Falchion RX LP"),
-           ("mouse", "\U0001f5b1\ufe0e", "ROG Keris II Origin"))
+# symbol in the top bar label per kind (U+FE0E: text style)
+SYMBOLS = {"keyboard": "\u2328\ufe0e", "mouse": "\U0001f5b1\ufe0e"}
+# model id, symbol, name shown before the first read: every model in devices.json, in its order
+DEVICES = tuple((m.id, SYMBOLS.get(m.kind, "?"), m.name) for m in squire.DEVICES.devices)
 TEXT_STYLE = "\ufe0e"    # variation selector: draw symbols as monochrome text, never as colour emoji
 BOLT = "\u26a1" + TEXT_STYLE
 ICON = "squire-gear-symbolic"   # shield with blade, linux/icons/
