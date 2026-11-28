@@ -240,7 +240,10 @@
           "receiver_firmware": null
         },
         "notes": "Wired on Linux (Ubuntu 26.04, hidraw), 2026-11-24, after the AC firmware update: interface 0 is its own hidraw node with only ff01 (not skipped). [4..6]=10 00 01 = 01.00.10, [11]=03 stage 3 (1600 DPI). The other reads (12 04 00/02/03, 12 03 00..02, 12 06) and the battery 12 07 00 00 37 02 14 bf 0f 01 (55 %, power-off 3 min, warning 20 %, 4031 mV, charging) parse as via the Omni; the Omni path answered ff aa meanwhile."
-      }
+      },
+      {"command": "led_logo", "reply": "12 03 00 00 01 48 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "expect": {"leds": {"logo": {"mode": "breathing", "brightness": 72, "color": "#ff0000"}}}, "notes": "Linux (Ubuntu 26.04, hidraw, pid 1c0c iface 0), 2026-11-29, squire --settings --debug over the cable: the reply echoes the zone byte (12 03 00), as via the Omni, so a zone read is matched on 3 bytes. [4] 01 breathing, [5] 0x48 = 72 %, [6..8] ff 00 00."},
+      {"command": "led_wheel", "reply": "12 03 01 00 01 48 00 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "expect": {"leds": {"wheel": {"mode": "breathing", "brightness": 72, "color": "#0000ff"}}}, "notes": "Linux (Ubuntu 26.04, hidraw, pid 1c0c iface 0), 2026-11-29, squire --settings --debug over the cable: the reply echoes the zone byte (12 03 01), as via the Omni, so a zone read is matched on 3 bytes. [4] 01 breathing, [5] 0x48 = 72 %, [6..8] 00 00 ff."},
+      {"command": "led_side", "reply": "12 03 02 00 01 48 00 3d ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00", "expect": {"leds": {"side": {"mode": "breathing", "brightness": 72, "color": "#003dff"}}}, "notes": "Linux (Ubuntu 26.04, hidraw, pid 1c0c iface 0), 2026-11-29, squire --settings --debug over the cable: the reply echoes the zone byte (12 03 02), as via the Omni, so a zone read is matched on 3 bytes. [4] 01 breathing, [5] 0x48 = 72 %, [6..8] 00 3d ff."}
     ]
   },
   "mouse_writes": {

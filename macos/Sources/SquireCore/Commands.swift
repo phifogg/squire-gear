@@ -140,7 +140,7 @@ public enum SettingsQuery: String, CaseIterable, Sendable {
         guard let bytes = MouseCapabilities.bundled.model.command(rawValue)?.bytes?.bytes else {
             fatalError("devices.json: no mouse read \(rawValue)")
         }
-        return Command(bytes)
+        return Command(bytes, echoLength: MouseCapabilities.bundled.model.echoLength(bytes))
     }
 
     public static func led(_ zone: LEDZone) -> SettingsQuery {

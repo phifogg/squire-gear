@@ -42,14 +42,14 @@ public struct MouseCapabilities: Sendable {
     /// A command one of these capabilities built: it must pass the whole allowlist (confirmed prefix included).
     public func checked(_ bytes: [UInt8]) throws -> Command {
         guard device.isAllowedWrite(bytes) else { throw CommandError.notAllowed(ReplyParser.hex(bytes)) }
-        return Command(bytes, isWrite: true, echoLength: 2)
+        return Command(bytes, isWrite: true, echoLength: model.echoLength(bytes))
     }
 
     /// The change's commands from the value read before (`current`), each checked against the whole allowlist.
     public func commands(_ change: Change<MouseSettings>, current: MouseSettings?) throws -> [Command] {
         try change.commands(current: current).map { c in
             guard device.isAllowedWrite(c.bytes) else { throw CommandError.notAllowed(ReplyParser.hex(c.bytes)) }
-            return c
+            return c.reply != nil ? c : Command(c.bytes, isWrite: true, echoLength: model.echoLength(c.bytes))
         }
     }
 

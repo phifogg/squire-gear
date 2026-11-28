@@ -19,7 +19,7 @@ public enum KeyboardQuery: String, CaseIterable, Sendable {
         guard let bytes = KeyboardCapabilities.bundled.model.command(rawValue)?.bytes?.bytes else {
             fatalError("devices.json: no keyboard read \(rawValue)")
         }
-        return Command(bytes)
+        return Command(bytes, echoLength: KeyboardCapabilities.bundled.model.echoLength(bytes))
     }
 }
 

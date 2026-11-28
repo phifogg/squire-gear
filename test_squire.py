@@ -67,6 +67,28 @@ def mouse_reply(pct, charging=0, rid=0x03):
 OMNI_KB, OMNI_MOUSE, WIRED_KB, WIRED_MOUSE = rb.TARGETS
 
 
+class EchoTests(unittest.TestCase):
+    """A reply counts only when it echoes as much of the command as devices.json says, so a late reply to the
+    previous command is not taken for this one."""
+
+    @staticmethod
+    def reply(rid, *head):
+        return [rid] + list(head) + [0] * (63 - len(head))
+
+    def test_a_late_zone_reply_is_not_taken_for_the_next_zone(self):
+        logo = self.reply(0x03, 0x12, 0x03, 0x00, 0x00, 0x02, 0x32, 0xFF, 0x00, 0x10)
+        wheel = self.reply(0x03, 0x12, 0x03, 0x01, 0x00, 0x00, 0x48, 0x00, 0x00, 0xFF)
+        ex = rb.exchange(FakeDevice([logo, wheel]), OMNI_MOUSE, rb.MOUSE_SETTINGS_QUERIES["led_wheel"])
+        self.assertEqual((ex.status, ex.payload[:3].hex(" ")), ("ok", "12 03 01"))
+
+    def test_a_late_lighting_echo_is_not_taken_for_the_next_write(self):
+        static = rb.keyboard_light_command("static", 50, "#00ff00")
+        late = self.reply(0x02, 0x51, 0x2C, 0x03, 0x00)                 # the reactive write sent before
+        echo = [0x02] + list(static) + [0] * (63 - len(static))
+        ex = rb.exchange(FakeDevice([late, echo]), OMNI_KB, static, write=True)
+        self.assertEqual((ex.status, ex.payload[:4].hex(" ")), ("ok", "51 2c 00 00"))
+
+
 class PacketTests(unittest.TestCase):
     def test_omni_keyboard_packet(self):
         p = rb.build_packet(OMNI_KB, 64)
