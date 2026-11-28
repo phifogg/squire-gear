@@ -37,16 +37,18 @@ public struct KeyboardCapabilities: Sendable {
     }()
 
     /// Command from bytes one of these capabilities built; it must pass the whole allowlist.
-    func checked(_ bytes: [UInt8], echoLength: Int = 2, reply: [UInt8]? = nil) throws -> Command {
+    func checked(_ bytes: [UInt8], echoLength: Int? = nil, reply: [UInt8]? = nil) throws -> Command {
         guard device.isAllowedWrite(bytes) else { throw CommandError.notAllowed(ReplyParser.hex(bytes)) }
-        return Command(bytes, isWrite: true, echoLength: echoLength, reply: reply)
+        return Command(bytes, isWrite: true, echoLength: echoLength ?? model.echoLength(bytes), reply: reply)
     }
 
     /// The change's commands, each checked against the whole allowlist.
     public func commands(_ change: Change<KeyboardSettings>, current: KeyboardSettings? = nil) throws -> [Command] {
         try change.commands(current: current).map { c in
             guard device.isAllowedWrite(c.bytes) else { throw CommandError.notAllowed(ReplyParser.hex(c.bytes)) }
-            return c
+            // echoed: matched on devices.json's echo (lighting: command + effect + chunk index); acknowledged
+            // commands (per-key colours) keep their reply
+            return c.reply != nil ? c : Command(c.bytes, isWrite: true, echoLength: model.echoLength(c.bytes))
         }
     }
 

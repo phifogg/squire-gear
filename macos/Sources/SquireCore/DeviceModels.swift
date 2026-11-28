@@ -65,6 +65,8 @@ public struct HexBytes: Codable, Hashable, Sendable {
 }
 
 public struct DeviceModels: Codable, Sendable {
+    /// Leading bytes of a write its reply echoes when the command has no "echo" (squirelib.registry.WRITE_ECHO).
+    public static let writeEcho = 2
     public let schema: Int
     public let vendorID: HexID
     public let receivers: [Receiver]
@@ -171,6 +173,7 @@ public struct DeviceModels: Codable, Sendable {
         public let bytes: HexBytes?           // reads: exact bytes
         public let prefixes: [HexBytes]?      // writes: allowed prefixes
         public let reply: HexBytes?           // acknowledgement when the command is not echoed
+        public let echo: Int?                 // leading bytes the reply echoes (default: whole read, 2 of a write)
         public let status: String
         public let approved: String?
         public var isWrite: Bool { write ?? false }
@@ -195,6 +198,23 @@ public struct DeviceModels: Codable, Sendable {
         }
         public var confirmedWritePrefixes: [[UInt8]] {
             commands.filter { $0.isWrite && $0.isConfirmed }.flatMap { $0.prefixes ?? [] }.map(\.bytes)
+        }
+        /// How many leading bytes of `bytes` the reply echoes (and is matched on): the command's "echo", else the
+        /// whole read / the first 2 bytes of a write (found by its longest prefix). Same rule as squirelib.registry.
+        public func echoLength(_ bytes: [UInt8]) -> Int {
+            if let read = commands.first(where: { !$0.isWrite && $0.bytes?.bytes == bytes }) {
+                return read.echo ?? bytes.count
+            }
+            var best: Command?
+            var length = 0
+            for command in commands where command.isWrite {
+                for prefix in (command.prefixes ?? []).map(\.bytes)
+                where bytes.starts(with: prefix) && prefix.count > length {
+                    best = command
+                    length = prefix.count
+                }
+            }
+            return min(best?.echo ?? DeviceModels.writeEcho, bytes.count)
         }
     }
 

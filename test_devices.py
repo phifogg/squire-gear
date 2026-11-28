@@ -55,6 +55,26 @@ class CheckerTests(unittest.TestCase):
                 registry.load(path)
         self.assertEqual(len(raised.exception.problems), 2)
 
+    def test_echo_lengths(self):
+        """devices.json says how much of a command its reply echoes: whole reads, 2 bytes of a write, 4 for lighting."""
+        kb, mouse = squire.KEYBOARD, squire.MOUSE
+        h = bytes.fromhex
+        self.assertEqual([mouse.echo_length(h(c)) for c in ("12 07", "12 00", "12 04 02", "12 03 01", "12 06")],
+                         [2, 2, 3, 3, 2])
+        self.assertEqual([mouse.echo_length(h(c)) for c in ("51 28 01 00 00 64 ff 00 00", "51 31 04 00 03", "50 03")],
+                         [2, 2, 2])
+        self.assertEqual(kb.echo_length(h("51 2c 04 02 3e 64 00 00 02")), 4)    # lighting: effect + chunk index
+        self.assertEqual(kb.echo_length(h("51 38 00 00 02")), 2)
+        self.assertEqual(kb.echo_length(h("12 12")), 2)
+
+    def test_echo_must_fit(self):
+        data = self.broken()
+        command(data, "mouse", "led_wheel")["echo"] = 4               # 12 03 01 has 3 bytes
+        self.assertProblem(data, "longer than the read")
+        data = self.broken()
+        command(data, "keyboard", "lighting")["echo"] = 1
+        self.assertProblem(data, "outside 2..63")
+
     def test_wrong_types(self):
         data = self.broken()
         device(data, "mouse")["capabilities"]["dpi"]["stages"] = "4"
