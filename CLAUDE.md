@@ -41,7 +41,11 @@ macos/             SwiftPM package + XcodeGen app project (project.yml)
                        Bluetooth, LowBattery (Swift Testing, read protocol.json)
   Sources/SquireHID    IOKitTransport, HIDReader (sessions), BluetoothReader (CoreBluetooth, GATT 2A19 only), DeviceLock
   Sources/squire-probe CLI diagnostics (--repeat N, --settings, --keyboard-settings, --bluetooth; read-only)
-  App/                 SwiftUI MenuBarExtra app + settings window (SettingsWindow, SettingsStore, drawings)
+  App/                 SwiftUI MenuBarExtra app; Settings/ = the settings window like linux/settings/: SettingsWindow
+                       (controller, sidebar, status pages, apply bar), SettingsStore, Pages/ (Mouse, Keyboard),
+                       Editors/ (one per capability), Drawings/ (per model id; Drawings.swift = registry, --plain),
+                       Widgets.swift. Sidebar rules + page zones in SquireCore (SettingsSidebar, PageZones); LED zones
+                       are still a fixed Swift enum (logo / wheel / side): another zone name needs a case
   scripts/             build-release.sh (universal, ad-hoc signed zip), make-icon.swift
 ```
 
@@ -51,7 +55,8 @@ python3 -m unittest -v                         # Python tests, no hardware
 cd macos && swift test                         # Swift core tests (macOS only)
 cd macos && swift run squire-probe [--settings|--keyboard-settings|--bluetooth|--repeat 60]
 Squire.app/Contents/MacOS/Squire --demo --settings          # window with protocol.json captures, sends nothing
-Squire.app/Contents/MacOS/Squire --demo --screenshot PATH [ZONE] [edit] [linked]  # PNG and quit
+Squire.app/Contents/MacOS/Squire --demo --screenshot PATH [ZONE] [edit] [linked]  # PNG and quit (no sidebar in it)
+Squire.app/Contents/MacOS/Squire --demo --settings --plain   # plain stage (no drawing) for every model
 ./install.sh ~/SwiftBar                        # install / update the SwiftBar plugin (macOS)
 "$HOME/Library/Application Support/squire-gear/venv/bin/python" ".../squire.py" --list   # macOS: venv, not system python
 # Linux (system python3, no hidapi):
@@ -229,7 +234,6 @@ Done so far: 0.1–0.4.1 (batteries, wired, notifications, macOS app, Linux tray
 keyboard configuration incl. per-key colours and presets on both platforms, Bluetooth battery); details in git
 history and PRs.
 - [ ] Refactoring stage 4 macOS + stage 5 (see Architecture)
-- [ ] macOS settings window lists only connected devices, hint when none (Linux done in stage 4)
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget

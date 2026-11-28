@@ -16,6 +16,7 @@ on:
       - macos/scripts/**
       - macos/project.yml
       - macos/Package.swift
+      - macos/App/**
       - macos/Sources/SquireCore/Resources/**
       - linux/packaging/**
       - linux/build-packages.sh
