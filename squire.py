@@ -95,6 +95,11 @@ ALLOWED_COMMANDS = frozenset().union(*ALLOWED_READS.values())   # all reads, for
 # The names below are the ones Squire has always used (window, tray, tests); they point into the capabilities.
 CAPABILITIES = {d.id: capabilities.for_device(d) for d in DEVICES.devices}   # model id -> DeviceCapabilities
 _M, _K = CAPABILITIES[MOUSE.id], CAPABILITIES[KEYBOARD.id]
+
+
+def capabilities_of(model) -> "capabilities.DeviceCapabilities":
+    """The capabilities of a devices.json model (the loaded ones from CAPABILITIES, any other one built on the spot)."""
+    return CAPABILITIES.get(model.id) or capabilities.for_device(model)
 _rgb = capabilities.rgb
 # Confirmed write prefixes per device (devices.json status): a write needs one of them. Changing this dict changes
 # nothing; the check reads DeviceCapabilities.confirmed_prefixes.
@@ -399,10 +404,16 @@ def print_keyboard_settings(s: KeyboardSettings) -> None:
     print(f"  Power:        {sleep}, low-battery warning {warning_text(s.low_warning)}")
 
 
-def _apply(change, save: bool, dry_run: bool, debug: bool, hid, device: str = MOUSE.id) -> WriteResult:
-    """Run a capability's Change through write_verified (one device session); device = model id."""
+def apply_change(change, device: str, save: bool = False, dry_run: bool = False, debug: bool = False,
+                 hid=None) -> WriteResult:
+    """Run one capability Change (caps[...].change(...)) through write_verified on the device with this model id:
+    awake check, read, write, read back, save only on a match. The settings window and the set_* calls below use it."""
     return write_verified(change.command, change.reads, change.extract, change.matches, save, dry_run, debug, hid,
                           device=device)
+
+
+def _apply(change, save: bool, dry_run: bool, debug: bool, hid, device: str = MOUSE.id) -> WriteResult:
+    return apply_change(change, device, save, dry_run, debug, hid)
 
 
 def set_led(zone: str, mode: str, brightness: int, color: str = "#000000", save: bool = False,
@@ -524,8 +535,13 @@ def set_keyboard_light(effect: str, brightness: int, color: Optional[str] = "#ff
     readable on this keyboard (Armoury Crate keeps its own copy too), so the result says so. Once saved, the values
     are remembered for the active profile (remembered_keyboard_light) so the window can show them."""
     value = keyboard_light_value(effect, brightness, color, speed, gradient, direction, **options)
-    result = _apply(_kbl.change(value), save, dry_run, debug, hid, device=KEYBOARD.id)
-    if result.status == "ok" and result.saved and result.after.get("profile"):
+    return keyboard_light_written(_apply(_kbl.change(value), save, dry_run, debug, hid, device=KEYBOARD.id), value)
+
+
+def keyboard_light_written(result: WriteResult, value: dict) -> WriteResult:
+    """After a lighting write: once saved, remember the values for the profile read back (the keyboard cannot
+    report them), and say that only the effect was read back."""
+    if result.status == "ok" and result.saved and (result.after or {}).get("profile"):
         remember_keyboard_light(result.after["profile"], value)
     if result.status == "ok" and not result.message:
         result.message = "effect read back; colour and brightness cannot be read from the keyboard"
@@ -544,9 +560,13 @@ def set_keyboard_key_colours(colours: dict, dry_run: bool = False, debug: bool =
     """Per-key colours {key id: (r, g, b)} (direct mode, c0 81). Each packet must be acknowledged (c0 82). Nothing to
     read back except the effect in 12 00 [9], which is reported. Never saved: 50 55 after it was tested (2026-11-25,
     protocol.json keyboard_writes.direct) and stores nothing, the profile keeps its effect."""
-    result = _apply(_per_key.change(colours), False, dry_run, debug, hid, device=KEYBOARD.id)
+    return keyboard_keys_written(_apply(_per_key.change(colours), False, dry_run, debug, hid, device=KEYBOARD.id))
+
+
+def keyboard_keys_written(result: WriteResult) -> WriteResult:
+    """After per-key colours: what can be said about them (nothing is readable but the effect)."""
     if result.status == "ok":
-        result.message = (f"sent; effect now reads {result.after.get('light_mode')!r}; "
+        result.message = (f"sent; effect now reads {(result.after or {}).get('light_mode')!r}; "
                           "key colours cannot be read back; lost at off/on")
     return result
 

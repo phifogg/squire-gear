@@ -37,6 +37,15 @@ class Change:
     extract: Callable
     matches: Callable
 
+    def commands(self, before=None) -> list:
+        """Every packet this change sends, in order. A command built from the value read just before needs
+        `before` (extract() of the settings it is built on); the builder raises ValueError if it refuses."""
+        if callable(self.command):
+            return [self.command(before)]
+        if isinstance(self.command, (bytes, bytearray)):
+            return [bytes(self.command)]
+        return list(self.command)
+
 
 class Capability:
     """Base class. `name` is the key in devices.json's capabilities; `write_commands()` names the write commands
