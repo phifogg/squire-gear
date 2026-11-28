@@ -6,6 +6,7 @@ import squire
 
 from .. import common
 from ..common import ROOT
+from . import packet_line
 
 
 MODE_NAMES = {"static": "Static", "breathing": "Breathing", "color-cycle": "Color cycle", "rainbow": "Rainbow",
@@ -145,52 +146,31 @@ def change_title(key: str) -> str:
     return ZONE_TITLES.get(key) if key in squire.LED_ZONES else OTHER_TITLES[key]
 
 
-def change_command(s: squire.MouseSettings, key: str, value, after: Optional[squire.MouseSettings] = None) -> bytes:
-    """The bytes for one change. Surface keeps the lift-off as last read; lift-off keeps the surface of `after` (the
-    preview: a new surface is written first). set_surface()/set_liftoff() read 12 06 again right before they write,
-    so what is sent keeps whatever the mouse has at that moment."""
-    if key in squire.LED_ZONES:
-        return squire.led_command(key, value["mode"], value["brightness"], value["color"])
+def mouse_change(caps, key: str, value):
+    """The capability Change for one pending edit; Show bytes lists its packets and Apply runs it. Surface and lift-off
+    are built from 12 06 read right before the write (each keeps the other one), DPI keeps nothing but the colour
+    chosen; the active stage and the stage count are checked against 12 00 read before."""
+    if key in caps["led_zones"].zones:
+        return caps["led_zones"].change(key, value["mode"], value["brightness"], value["color"])
     if key == "power":
-        return squire.power_command(value["power_off_minutes"], value["low_warning"])
+        return caps["power"].change(value["power_off_minutes"], value["low_warning"])
     if key == "angle_snapping":
-        return squire.angle_snapping_command(value)
+        return caps["sensor"].snapping_change(value)
+    if key == "angle_tuning":
+        return caps["sensor"].tuning_change(value)
     if key == "liftoff":
-        after = after or s
-        return squire.liftoff_command(value, after.surface_id, after.surface_params)
+        return caps["surface"].liftoff_change(value)
     if key == "surface_id":
-        return squire.surface_command(value, s.liftoff)
+        return caps["surface"].surface_change(value)
     if key == "polling_hz":
-        return squire.polling_command(value)
+        return caps["polling"].change(value)
     if key in DPI_KEYS:
-        return squire.dpi_command(int(key[4:]), value["dpi"], value["color"])
+        return caps["dpi"].change(int(key[4:]), value["dpi"], value["color"])
     if key == "dpi_stage":
-        return squire.active_stage_command(value)
+        return caps["dpi"].active_stage_change(value)
     if key == "dpi_stage_count":
-        return squire.stage_count_command(value)
-    return squire.angle_tuning_command(value)
-
-
-def write_change(key: str, value, save: bool) -> "squire.WriteResult":
-    if key in squire.LED_ZONES:
-        return squire.set_led(key, value["mode"], value["brightness"], value["color"], save=save)
-    if key == "power":
-        return squire.set_power(value["power_off_minutes"], value["low_warning"], save=save)
-    if key == "angle_snapping":
-        return squire.set_angle_snapping(value, save=save)
-    if key == "liftoff":
-        return squire.set_liftoff(value, save=save)
-    if key == "surface_id":
-        return squire.set_surface(value, save=save)
-    if key == "polling_hz":
-        return squire.set_polling(value, save=save)
-    if key in DPI_KEYS:
-        return squire.set_dpi(int(key[4:]), value["dpi"], color=value["color"], save=save)
-    if key == "dpi_stage":
-        return squire.set_active_stage(value, save=save)
-    if key == "dpi_stage_count":
-        return squire.set_stage_count(value, save=save)
-    return squire.set_angle_tuning(value, save=save)
+        return caps["dpi"].stage_count_change(value)
+    raise ValueError(f"no mouse setting {key!r}")
 
 
 def edit_other(s: squire.MouseSettings, pending: dict, key: str, value) -> dict:
@@ -212,17 +192,23 @@ def apply_status(s: squire.MouseSettings, pending: dict) -> str:
 
 
 def planned_packets(s: squire.MouseSettings, pending: dict, device: str = squire.MOUSE.id) -> list[str]:
-    """Exactly what Apply will send to the mouse (model id `device`), for "Show bytes"; report ID and length from
-    the route it was read on."""
-    route = squire.target(device, s.connection)
-    report_id, length = route.report_id, route.report_lens[0]
+    """Exactly what Apply will send to the mouse (model id `device`), for "Show bytes": the packets of each change's
+    Change, in Apply's order. A change built from a read (surface, lift-off, DPI stages) is built on the settings as
+    they will be when it is written: the read, with the changes before it applied."""
+    caps = squire.CAPABILITIES[device]
+    keys = changes(s, pending)
     lines = []
-    after = preview_settings(s, pending)
-    for key in changes(s, pending):
-        command = change_command(s, key, pending[key], after)
-        lines.append(squire.packet(report_id, command, length, write=True, device=device)[:len(command) + 1].hex(" ") + " …")
+    for i, key in enumerate(keys):
+        change = mouse_change(caps, key, pending[key])
+        before = change.extract(preview_settings(s, {k: pending[k] for k in keys[:i]}))
+        try:
+            commands = change.commands(before)
+        except ValueError as error:
+            lines.append(f"{change_title(key)}: not sent ({error})")
+            continue
+        lines += [packet_line(device, s.connection, command) for command in commands]
     if lines:
-        lines.append(squire.packet(report_id, squire.SAVE_COMMAND, length, write=True, device=device)[:3].hex(" ") + " …  (save)")
+        lines.append(packet_line(device, s.connection, caps.save_command, "  (save)"))
     return lines
 
 
@@ -248,6 +234,7 @@ class MousePage:
     def __init__(self, window, model):
         self.window = window
         self.model = model             # the devices.json model (id, name, kind)
+        self.caps = squire.capabilities_of(model)   # its capabilities: every edit becomes one of their Changes
         self.zones = mouse_zones(model)
         self.settings: Optional[squire.MouseSettings] = None
         self.selected = "logo" if "logo" in dict(self.zones) else self.zones[0][0]
@@ -405,7 +392,7 @@ class MousePage:
         return change_title(key)
 
     def write(self, key, value, save) -> "squire.WriteResult":
-        return write_change(key, value, save)
+        return squire.apply_change(mouse_change(self.caps, key, value), self.model.id, save=save)
 
     def success_title(self, work) -> str:
         return "Saved to the mouse"
@@ -415,7 +402,7 @@ class MousePage:
         if not (result.status == "ok" and result.saved):
             return False
         s = self.settings
-        if key in squire.LED_ZONES:
+        if key in self.caps["led_zones"].zones:
             s.leds[key] = result.after or value
         elif key == "power":
             s.power_off_minutes = value["power_off_minutes"]
@@ -427,9 +414,9 @@ class MousePage:
         else:
             setattr(s, key, value)
         if key == "surface_id":
-            s.surface_params = squire.SURFACE_PARAMS.get(value)
+            s.surface_params = self.caps["surface"].surface_params.get(value)
         elif key == "polling_hz" and s.polling_raw is not None:
-            s.polling_raw = (s.polling_raw & 0xF8) | squire.POLLING_WRITE_HZ[value]
+            s.polling_raw = (s.polling_raw & 0xF8) | self.caps["polling"].write_hz[value]
         self.pending.pop(key, None)
         return True
 
