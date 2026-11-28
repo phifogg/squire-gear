@@ -6,6 +6,7 @@ import squire
 
 from .. import common
 from ..common import ROOT
+from . import packet_line
 
 
 def demo_keyboard() -> "squire.KeyboardSettings":
@@ -137,53 +138,31 @@ def kb_key_colours(value: dict) -> dict:
     return {key: tuple(bytes.fromhex(color[1:])) for key, color in value.items()}
 
 
-def kb_command(key: str, value) -> bytes:
+def kb_change(caps, key: str, value):
+    """The capability Change for one pending edit; Show bytes lists its packets and Apply runs it. Lighting is the
+    normalised value (a gradient is three packets, quicksand two), per-key colours up to five packets."""
     if key == "kb_sleep":
-        return squire.keyboard_sleep_command(value)
+        return caps["kb_sleep"].change(value)
     if key == "kb_warning":
-        return squire.keyboard_warning_command(value)
-    raise ValueError("lighting: use kb_commands")
-
-
-def kb_commands(key: str, value) -> list:
-    """Every packet one change sends (a gradient is three, quicksand two, per-key colours up to five)."""
-    if key == "kb_keys":
-        return squire.keyboard_direct_packets(kb_key_colours(value))
+        return caps["kb_warning"].change(value)
     if key == "kb_light":
-        return squire.keyboard_light_packets(squire.keyboard_light_from(value))
-    return [kb_command(key, value)]
-
-
-def kb_write(key: str, value, save: bool) -> "squire.WriteResult":
+        return caps["kb_lighting"].change(caps["kb_lighting"].value_from(value))
     if key == "kb_keys":
-        return squire.set_keyboard_key_colours(kb_key_colours(value))      # never saved
-    if key == "kb_sleep":
-        return squire.set_keyboard_sleep(value, save=save)
-    if key == "kb_warning":
-        return squire.set_keyboard_warning(value, save=save)
-    v = squire.keyboard_light_from(value)
-    return squire.set_keyboard_light(v["effect"], v["brightness"], v["color"], v["speed"], v["gradient"],
-                                     v["direction"], save=save, thickness=v["thickness"], mode=v["mode"],
-                                     color2=v["color2"], background=v["background"])
+        return caps["per_key"].change(kb_key_colours(value))
+    raise ValueError(f"no keyboard setting {key!r}")
 
 
 def kb_planned_packets(k: "squire.KeyboardSettings", pending: dict, device: str = squire.KEYBOARD.id) -> list[str]:
-    """Exactly what Apply will send to the keyboard (model id `device`), for "Show bytes"; report ID and length
-    from the route it was read on."""
-    route = squire.target(device, k.connection)
-    report_id, length = route.report_id, route.report_lens[0]
-    lines = []
-    for key in kb_saved_changes(pending):
-        for command in kb_commands(key, pending[key]):
-            lines.append(squire.packet(report_id, command, length, write=True,
-                                       device=device)[:len(command) + 1].hex(" ") + " …")
+    """Exactly what Apply will send to the keyboard (model id `device`), for "Show bytes": the saved changes and
+    the save, then the per-key colours (never saved)."""
+    caps = squire.CAPABILITIES[device]
+    lines = [packet_line(device, k.connection, command)
+             for key in kb_saved_changes(pending) for command in kb_change(caps, key, pending[key]).commands()]
     if lines:
-        lines.append(squire.packet(report_id, squire.KEYBOARD_SAVE_COMMAND, length, write=True,
-                                   device=device)[:3].hex(" ") + " …  (save)")
+        lines.append(packet_line(device, k.connection, caps.save_command, "  (save)"))
     if "kb_keys" in pending:
-        for command in kb_commands("kb_keys", pending["kb_keys"]):
-            lines.append(squire.packet(report_id, command, length, write=True,
-                                       device=device)[:len(command) + 1].hex(" ") + " …")
+        lines += [packet_line(device, k.connection, command)
+                  for command in kb_change(caps, "kb_keys", pending["kb_keys"]).commands()]
         lines[-1] += "  (per-key colors, not saved)"
     return lines
 
@@ -233,6 +212,7 @@ class KeyboardPage:
     def __init__(self, window, model):
         self.window = window
         self.model = model                         # the devices.json model (id, name, kind)
+        self.caps = squire.capabilities_of(model)  # its capabilities: every edit becomes one of their Changes
         self.zones = keyboard_zones(model)
         self.keyboard: Optional[squire.KeyboardSettings] = None
         self.selected = "kb_light" if "kb_light" in dict(self.zones) else self.zones[0][0]
@@ -437,7 +417,13 @@ class KeyboardPage:
         return KB_CHANGE_TITLES[key]
 
     def write(self, key, value, save) -> "squire.WriteResult":
-        return kb_write(key, value, save)
+        change = kb_change(self.caps, key, value)
+        if key == "kb_keys":   # RAM only: 50 55 stores nothing
+            return squire.keyboard_keys_written(squire.apply_change(change, self.model.id))
+        result = squire.apply_change(change, self.model.id, save=save)
+        if key == "kb_light":  # remembered for the profile once saved: the keyboard cannot report it
+            return squire.keyboard_light_written(result, self.caps["kb_lighting"].value_from(value))
+        return result
 
     def success_title(self, work) -> str:
         return "Sent to the keyboard (not stored on it)" if list(work) == ["kb_keys"] else "Saved to the keyboard"
@@ -458,7 +444,7 @@ class KeyboardPage:
             self.keyboard.low_warning = value
         else:
             self.keyboard.light_mode = value["effect"]
-            self.known = kb_light_sent(value)   # set_keyboard_light remembered it as well
+            self.known = kb_light_sent(value)   # write() remembered it as well (keyboard_light_written)
             self.keys_active = None             # the effect replaces per-key colours
         self.pending.pop(key, None)
         return True
