@@ -6,11 +6,12 @@ read list, writes that its capabilities accept (DeviceCapabilities.is_allowed_wr
 report ID of that device. Every packet of every session is built there.
 
 - read_batteries(): battery level + charging of every device (the menu / top bar), stops at the first route with a value.
-- read_settings(kind): the device's whole confirmed read list, each reply parsed by its capabilities.
+- read_settings(device): the device's whole confirmed read list, each reply parsed by its capabilities.
 - write_verified(): the one write path: awake check, read the value, write (chunks each echoed or acknowledged before
   the next), read back, and save only when asked and only if the read-back matched and the save was echoed.
 
-squire.py builds one Sessions object from devices.json and re-exports its methods under the old names."""
+Devices are named by their model id from devices.json ("keris-ii-origin"), never by kind: two models of a kind are
+two devices. squire.py builds one Sessions object from devices.json and re-exports its methods under the old names."""
 import sys
 import time
 from dataclasses import dataclass, field
@@ -23,7 +24,7 @@ from .transport import device_lock, load_backend
 
 @dataclass
 class Battery:
-    device: str              # "keyboard" | "mouse"
+    device: str              # model id from devices.json ("keris-ii-origin"): the identity
     name: str
     connection: str          # "omni" | "wired" | "bluetooth" (level only: no charging flag, no warning level)
     percent: Optional[int]   # None = not reachable
@@ -31,6 +32,7 @@ class Battery:
     status: str = "ok"       # ok | asleep | no-response | no-access | error
     low_warning: Optional[int] = None  # device-configured low-battery warning level in %
     raw: str = ""
+    kind: str = ""           # "keyboard" | "mouse": icons and wording only
 
 
 @dataclass
@@ -51,6 +53,9 @@ class SettingsReader:
     parse: Callable
 
 
+DRY_RUN_LABELS = {"omni": "Omni"}   # how --dry-run names a route ("… (Omni, 64 bytes)", "… (wired, 65 bytes)")
+
+
 def read_match(command: bytes) -> int:
     """How many bytes of a read's echo must match: 12 04 xx carries the sub-command in the echo, the others are
     matched on 2 bytes (12 03 xx LED zones echo only 12 03)."""
@@ -62,15 +67,15 @@ class Sessions:
         self.vendor_id = devices.vendor_id
         self.caps = caps                    # kind -> DeviceCapabilities
         self.targets = targets              # HID routes in the order they are tried
-        self.readers = readers              # kind -> SettingsReader
-        self.kinds = tuple(d.kind for d in devices.devices)
+        self.readers = readers              # model id -> SettingsReader
+        self.order = tuple(d.id for d in devices.devices)
         # Confirmed reads per device: the transport refuses anything not on the list of the device it talks to.
-        self.allowed_reads = {d.kind: frozenset(d.reads().values()) for d in devices.devices}
+        self.allowed_reads = {d.id: frozenset(d.reads().values()) for d in devices.devices}
         # Read name -> bytes per device, the battery query included ("battery").
-        self.read_commands = {d.kind: d.reads() for d in devices.devices}
-        self.battery_reads = {d.kind: d.capability("battery")["read"] for d in devices.devices}
-        # Report ID of each device on the Omni receiver; wired, both use unnumbered reports (None).
-        self.report_ids = {d.kind: registry.byte(d.route("omni")["report_id"]) for d in devices.devices}
+        self.read_commands = {d.id: d.reads() for d in devices.devices}
+        self.battery_reads = {d.id: d.capability("battery")["read"] for d in devices.devices}
+        # Report IDs of each device, one per HID route (Omni 02 / 03; None = unnumbered, wired).
+        self.report_ids = {d.id: frozenset(t.report_id for t in targets if t.device == d.id) for d in devices.devices}
         # Interface of the vendor collection per HID pid (Omni 2, wired keyboard 1, wired mouse 0).
         self.interfaces = {int(r["pid"], 16): r["interface"] for d in devices.devices for r in d.routes()
                            if r["connection"] != "bluetooth"}
@@ -81,11 +86,12 @@ class Sessions:
                device: str) -> bytes:
         """The only place packets are built. Reads must be on the device's confirmed read list; writes must pass
         its capabilities (is_allowed_write) AND be sent with write=True, so a read path can never send a write.
-        The report ID must be the device's own on the Omni (or None, wired)."""
+        The report ID must be one of the device's own routes (None = an unnumbered route, wired)."""
         if device not in self.report_ids:
             raise ValueError(f"unknown device {device!r}")
-        if report_id is not None and report_id != self.report_ids[device]:
-            raise ValueError(f"report ID {report_id:02x} is not the {device}'s")
+        if report_id not in self.report_ids[device]:
+            shown = "none" if report_id is None else f"{report_id:02x}"
+            raise ValueError(f"report ID {shown} is not one of the {device}'s")
         if write:
             if not self.caps[device].is_allowed_write(command):
                 raise ValueError(f"write {command.hex(' ')} is not on the {device} allowlist")
@@ -106,6 +112,14 @@ class Sessions:
             lambda length: self.packet(target.report_id, command, length, write=write, device=target.device),
             expect=self.caps[target.device].reply_expected(command), debug=debug, match=match)
 
+    def targets_of(self, device: str) -> list:
+        """The device's HID routes, in the order they are tried."""
+        return [t for t in self.targets if t.device == device]
+
+    def target(self, device: str, connection: str) -> Optional[Target]:
+        """The device's route over one connection ("omni", "wired"), None if it has none."""
+        return next((t for t in self.targets_of(device) if t.connection == connection), None)
+
     def enumerate_paths(self, hid, pid: int) -> list:
         """Unique HID paths for vendor-defined collections of a product, on the vendor interface of its route."""
         return transport.enumerate_paths(hid, self.vendor_id, pid, self.interfaces.get(pid))
@@ -124,7 +138,7 @@ class Sessions:
     # --- battery ----------------------------------------------------------------------------------------------
 
     def query(self, dev, target: Target, debug: bool = False) -> Battery:
-        result = Battery(target.device, target.name, target.connection, None)
+        result = Battery(target.device, target.name, target.connection, None, kind=target.kind)
         ex = self.exchange(dev, target, target.query, debug)
         result.raw = ex.raw
         if ex.status != "ok":
@@ -154,7 +168,7 @@ class Sessions:
                     if isinstance(error, PermissionError) and target.device not in found:
                         # Linux without the udev rule: say so instead of "not found"
                         found[target.device] = Battery(target.device, target.name, target.connection, None,
-                                                       status="no-access", raw=str(error))
+                                                       status="no-access", raw=str(error), kind=target.kind)
                     continue
                 try:
                     result = self.query(dev, target, debug)
@@ -166,23 +180,23 @@ class Sessions:
                 if result.percent is not None:
                     break
                 time.sleep(0.05)
-        return [found[k] for k in self.kinds if k in found]
+        return [found[k] for k in self.order if k in found]
 
     # --- settings ---------------------------------------------------------------------------------------------
 
-    def read_command(self, kind: str, name: str) -> bytes:
-        return self.read_commands[kind][name]
+    def read_command(self, device: str, name: str) -> bytes:
+        return self.read_commands[device][name]
 
-    def read_settings(self, kind: str, debug: bool = False, hid=None):
+    def read_settings(self, device: str, debug: bool = False, hid=None):
         """Current settings of one device (active profile only; never switches profiles). Sends the battery query
         (awake check) and then every other confirmed read of the device, each parsed by its capabilities."""
-        reader = self.readers[kind]
-        name = next(t.name for t in self.targets if t.device == kind)
+        reader = self.readers[device]
+        name = self.targets_of(device)[0].name
         with device_lock():
             hid = hid or load_backend()
             result = reader.new(name, "")
             result.status = "not-found"
-            for target in (t for t in self.targets if t.device == kind):
+            for target in self.targets_of(device):
                 for path in self.enumerate_paths(hid, target.pid):
                     dev, error = self._open(hid, path, target, debug)
                     if dev is None:
@@ -198,8 +212,8 @@ class Sessions:
                             continue   # asleep here; maybe it is on the other connection
                         settings.raw["battery"] = battery.payload.hex(" ")
                         reader.parse(settings, "battery", battery.payload)
-                        for read, command in self.read_commands[kind].items():
-                            if read == self.battery_reads[kind]:
+                        for read, command in self.read_commands[device].items():
+                            if read == self.battery_reads[device]:
                                 continue
                             ex = self.exchange(dev, target, command, debug, match=read_match(command))
                             if ex.status != "ok":
@@ -215,7 +229,7 @@ class Sessions:
     # --- writes -----------------------------------------------------------------------------------------------
 
     def write_verified(self, command, read_name, extract, matches, save: bool = False, dry_run: bool = False,
-                       debug: bool = False, hid=None, device: str = "mouse") -> WriteResult:
+                       debug: bool = False, hid=None, *, device: str) -> WriteResult:
         """The one write path: check the device is awake, read the setting, write, read it back, and save (mouse
         50 03, keyboard 50 55) only when asked and only if the read-back matched. `extract` picks the value from
         parsed settings; `matches(after, before)` judges the read-back. `command` is the bytes, or a function of the
@@ -231,14 +245,13 @@ class Sessions:
                 raise ValueError(f"not on the {device} write allowlist: {c.hex(' ')}")
         read_names = (read_name,) if isinstance(read_name, str) else tuple(read_name)   # DPI: X/Y and colours
         if dry_run and build is None:
-            rid, sent = self.report_ids[device], []
-            for c in commands:
-                sent += [self.packet(rid, c, 64, write=True, device=device)[:len(c) + 1].hex(" ") + " … (Omni, 64 bytes)"]
-            for c in commands:
-                sent += [self.packet(None, c, 65, write=True, device=device)[:len(c) + 1].hex(" ") + " … (wired, 65 bytes)"]
-            if save:
-                sent += [self.packet(rid, save_command, 64, write=True, device=device)[:3].hex(" ") + " … (Omni, 64 bytes)",
-                         self.packet(None, save_command, 65, write=True, device=device)[:3].hex(" ") + " … (wired, 65 bytes)"]
+            # no device needed: the bytes for every route of the device, then the save for every route
+            sent = []
+            for shown in (commands, [save_command] if save else []):
+                for target in self.targets_of(device):
+                    length, where = target.report_lens[0], DRY_RUN_LABELS.get(target.connection, target.connection)
+                    sent += [self.packet(target.report_id, c, length, write=True, device=device)[:len(c) + 1].hex(" ")
+                             + f" … ({where}, {length} bytes)" for c in shown]
             return WriteResult("dry-run", sent, message="nothing sent")
 
         def read_value(dev, target):
@@ -257,9 +270,9 @@ class Sessions:
         with device_lock():
             hid = hid or load_backend()
             result = WriteResult("not-found")
-            for target in (t for t in self.targets if t.device == device):
+            for target in self.targets_of(device):
                 for path in self.enumerate_paths(hid, target.pid):
-                    dev, error = self._open(hid, path, target, False)
+                    dev, error = self._open(hid, path, target, debug)
                     if dev is None:
                         if isinstance(error, PermissionError):
                             result.status = "no-access"
