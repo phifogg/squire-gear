@@ -38,7 +38,7 @@ private func named(_ table: [(String, UInt8)]) -> [String] { table.map { "\($0.0
         #expect(k.echoLength([0x51, 0x38, 0x00, 0x00, 0x02]) == 2)
         #expect(try Command.setLED(.logo, LEDState(mode: .static, brightness: 100, color: RGB(0x3d, 0x8b, 0xff))).echoLength == 2)
         #expect(try KeyboardLighting.commands(KeyboardLight(effect: "static")).map { $0.echoLength } == [4])
-        let keys = try KeyboardKeys.commands([0x01: RGB(255, 0, 0)])
+        let keys = try KeyboardDirect.commands([0x01: RGB(255, 0, 0)])
         #expect(keys.map { $0.expectedReply } == [[0xc0, 0x82, 0x01, 0x00]])     // acknowledged, not echoed
     }
 }
