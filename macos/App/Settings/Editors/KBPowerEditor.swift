@@ -1,0 +1,37 @@
+import SwiftUI
+import SquireCore
+
+/// Sleep and low-battery warning of the keyboard (51 38 / 51 3a), editable when the value read is one Squire can
+/// write back.
+struct KeyboardPowerEditor: View {
+    @ObservedObject var store: SettingsStore
+    let settings: KeyboardSettings
+
+    var body: some View {
+        let p = store.keyboardPreview?.settings ?? settings
+        if let b = store.batteries[.keyboard], let percent = b.percent {
+            InfoRow("Battery", "\(percent) %", subtitle: b.charging ? "charging" : "")
+        }
+        if KeyboardEditing.canEditSleep(settings) {
+            Picker("Sleep after", selection: Binding(get: { p.sleepMinutes ?? 0 },
+                                                     set: { store.editKeyboardSleep($0 == 0 ? nil : $0) })) {
+                ForEach([1, 2, 3, 5, 10], id: \.self) { Text("\($0) min").tag($0) }
+                Text("Never").tag(0)
+            }
+        } else {
+            InfoRow("Sleep after", settings.sleepMinutes.map { "\($0) min" } ?? "Never",
+                    subtitle: "Not a value Squire can write back, so it is shown only")
+        }
+        if KeyboardEditing.canEditWarning(settings) {
+            Picker(selection: Binding(get: { p.lowWarning ?? 20 }, set: { store.editKeyboardWarning($0) })) {
+                ForEach(Command.keyboardWarningLevels, id: \.self) { Text($0 == 0 ? "Never" : "\($0) %").tag($0) }
+            } label: {
+                Text("Low-battery warning")
+                Text("Squire's notification uses this level")
+            }
+        } else {
+            InfoRow("Low-battery warning", KeyboardSettings.warningText(settings.lowWarning),
+                    subtitle: "Not a level Squire can write back (10–50 % or never), so it is shown only")
+        }
+    }
+}

@@ -14,14 +14,17 @@ struct SquireApp: App {
     /// (`keyboard edit`: a sample lighting edit on the keyboard page, `keyboard keys`: a per-key preset; never sent)
     /// also saves it as PNG and quits (`linked`: the edit with "Same effect on all zones" on; `clean`: no bytes shown,
     /// for README pictures); `--demo` shows the
-    /// protocol.json captures and sends nothing.
+    /// protocol.json captures and sends nothing; `--plain` shows the plain stage (no drawing) for every model.
     private static func handleLaunchArguments() {
         let args = CommandLine.arguments
         guard args.contains("--settings") || args.contains("--screenshot") else { return }
         DispatchQueue.main.async {
             SettingsWindowController.shared.show()
             guard let i = args.firstIndex(of: "--screenshot"), i + 1 < args.count else { return }
-            if i + 2 < args.count, let zone = SettingsZone(rawValue: args[i + 2]) { SettingsStore.shared.selected = zone }
+            if i + 2 < args.count, let zone = SettingsZone(rawValue: args[i + 2]) {   // a mouse zone: the mouse page
+                SettingsStore.shared.selected = zone
+                SettingsStore.shared.device = .mouse
+            }
             if i + 2 < args.count, args[i + 2] == "keyboard" { SettingsStore.shared.device = .keyboard }
             if args.contains("keys") {   // sample per-key edit, never sent: the "Fixed rainbow" default preset
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
