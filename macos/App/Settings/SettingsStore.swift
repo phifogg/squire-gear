@@ -16,7 +16,8 @@ final class SettingsStore: ObservableObject {
     /// The selected part of the keyboard page (keys = lighting, or a chip).
     @Published var keyboardZone: KeyboardZone = .light
     @Published private(set) var batteries: [Battery.Device: Battery] = [:]
-    @Published var device: Battery.Device? = .mouse
+    /// The page shown; nil before the first read and when no device was found.
+    @Published var device: Battery.Device?
     @Published var selected: SettingsZone = .logo
     @Published private(set) var pending: [LEDZone: LEDState] = [:]
     /// Pending power and sensor edits.
@@ -37,6 +38,17 @@ final class SettingsStore: ObservableObject {
     @Published var keyboardBrush = "#ff0000"
     @Published private(set) var keyboardPreset: String?
     @Published private(set) var userKeyPresets: [String: [UInt8: String]] = KeyPresets.load()
+
+    /// The devices the sidebar lists, in devices.json order: the ones a read found (SettingsSidebar.isPresent).
+    var listed: [Battery.Device] {
+        SettingsSidebar.kinds().filter { kind in
+            SettingsSidebar.isPresent(battery: batteries[kind], status: kind == .keyboard ? keyboard?.status : settings?.status)
+        }
+    }
+
+    /// The zones each page offers, from the model's capabilities (PageZones).
+    let mouseZones = DeviceModels.bundled.model(.mouse).map(SettingsZone.zones) ?? []
+    let keyboardZones = DeviceModels.bundled.model(.keyboard).map(KeyboardZone.zones) ?? []
 
     var preview: MouseSettings? { settings.map { SettingsEditing.preview($0, pending: pending, other: other) } }
     var changes: [SettingChange] { settings.map { SettingsEditing.changes($0, pending: pending, other: other) } ?? [] }
@@ -71,6 +83,11 @@ final class SettingsStore: ObservableObject {
                 self.batteries = Dictionary(uniqueKeysWithValues: merged.map { ($0.device, $0) })
                 self.settings = settings
                 self.keyboard = keyboard
+                self.device = SettingsSidebar.pick(self.listed, current: self.device)
+                if !self.mouseZones.contains(self.selected), let first = self.mouseZones.first { self.selected = first }
+                if !self.keyboardZones.contains(self.keyboardZone), let first = self.keyboardZones.first {
+                    self.keyboardZone = first
+                }
                 self.keyboardKnown = demo ? nil
                     : KeyboardLightMemory.remembered(profile: keyboard.profile, effect: keyboard.lightMode)
                 // keep pending edits only for zones the mouse still reports
