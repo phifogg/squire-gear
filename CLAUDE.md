@@ -90,8 +90,9 @@ gets the plain stage (one card per zone, same editors). The sidebar lists only d
 access, Bluetooth only), "No devices found" + hint otherwise.
 
 Status: stages 1–3 (devices.json, transport/route/protocol split, capabilities, Swift runtime loading + capability
-split) merged in PRs #13–#15. Stage 4 (windows on editors): Linux done on branch `refactor-editors` (pushed, not
-merged); still to do: the macOS SettingsWindow.swift split + "only devices found" sidebar (on the Mac). Stage 5: a
+split) merged in PRs #13–#15. Stage 4 (windows on editors): Linux merged in PR #18 (2026-11-28, .deb tested by
+the owner on Ubuntu 26.04); still to do: the macOS SettingsWindow.swift split + "only devices found" sidebar (on the
+Mac, own PR). Stage 5: a
 second model as proof, ideally another ASUS mouse on the same protocol (a Reddit user may test; owner asks then).
 Process (owner): merge each stage via PR, no release until the whole refactoring is done. Test each stage on the
 .deb: /usr/share/squire-gear has every new file, squire --version / --list / --debug / --settings /
