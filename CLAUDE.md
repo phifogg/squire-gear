@@ -177,6 +177,10 @@ Swift scope stays pragmatic: no split of SquireCore into separate SwiftPM target
     `... 00 <stops>` (stop = pos % + RGB, 2..7 stops ascending; dir 00..08, ripple ff; thickness 00/01/02).
     Quicksand 07: `51 2c 07 01 <speed> <brightness> <mode 00/01> <dir 02/06> ff <3 RGB>` + `51 2c 07 00 <3 RGB>`.
     Off = `51 2c 00 00 ff 04 00 ff ff 00 00 00`. Only AC's speed values (table below). Each chunk echoed before the next.
+    Via the Omni the keyboard refuses the last chunk (`ff aa`, no echo) whenever the first lands in the radio link's
+    slow slot (~260 ms echo): a multi-chunk write whose chunk gets `ff aa` alone is repeated once in full after 300 ms
+    (approved 2026-11-29; measured in protocol.json `keyboard_writes.omni_chunk_timing`: pause, longer wait or
+    resending the chunk alone did not help). Never for single packets or per-key colours.
   - Per-key `c0 81 <n> 00` + n x `<key id> <r g b>` (n 1..14, the Omni's 64 bytes), key id = column * 8 + row
     (columns 0..14, rows 1..5; ids in squire.KEYBOARD_KEY_IDS, ISO 69 / ANSI 68 keys). Reply `c0 82 <n> 00`, each
     acked before the next. Stops the effect animation, blocks profile switching, 12 00 [9] keeps the saved effect;

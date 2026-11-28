@@ -211,39 +211,55 @@ public final class HIDReader {
             let devices = transport.listDevices(log: &log)
             var result = KeyboardWriteResult(status: .notFound)
             for target in Target.keyboardTargets {
-                for device in transport.candidates(devices, productID: target.productID) {
-                    let awake = exchange(device, target: target, command: .keyboardBattery, log: &log)
-                    guard awake.status == .ok else {
-                        result = KeyboardWriteResult(status: Self.writeStatus(awake.status),
-                                                     message: "keyboard not awake: nothing written")
-                        if awake.status == .asleep { break }
-                        continue
-                    }
-                    result = KeyboardWriteResult(status: .error)
-                    result.before = readKeyboard(device, target: target, query: change.readBack, log: &log)
-                    for command in commands {
-                        let written = exchange(device, target: target, command: command, log: &log)
-                        result.sent.append(Self.describe(target: target, command: command, prefix: command.bytes.count + 1))
-                        // several chunks, or a command that is acknowledged: each must be answered before the next
-                        if written.status == .error || ((commands.count > 1 || command.reply != nil) && written.status != .ok) {
-                            result.message = written.status == .error ? written.raw
-                                : "chunk \(ReplyParser.hex(Array(command.bytes.prefix(4)))): \(written.status.rawValue); nothing saved"
-                            return (result, log)
+                candidates: for device in transport.candidates(devices, productID: target.productID) {
+                    var sentBefore: [String] = []
+                    // a multi-chunk write refused on a chunk (ff aa only) is repeated once in full (as squire.py)
+                    attempts: for attempt in 1...2 {
+                        let awake = exchange(device, target: target, command: .keyboardBattery, log: &log)
+                        guard awake.status == .ok else {
+                            result = KeyboardWriteResult(status: Self.writeStatus(awake.status),
+                                                         message: "keyboard not awake: nothing written")
+                            result.sent = sentBefore
+                            if awake.status == .asleep { break candidates }
+                            continue candidates
                         }
-                    }
-                    result.after = readKeyboard(device, target: target, query: change.readBack, log: &log)
-                    result.status = result.after.map { change.matches($0, before: result.before) } == true ? .ok : .mismatch
-                    if result.status == .ok && save && change.isSaved {
-                        let saved = exchange(device, target: target, command: .keyboardSave, log: &log)
-                        result.sent.append(Self.describe(target: target, command: .keyboardSave, prefix: 3))
-                        // saved only when the keyboard echoes 50 55 (as squire.py)
-                        result.saved = saved.status == .ok
-                        if !result.saved {
-                            result.message = "written, but the save (50 55) was not confirmed: "
-                                + (saved.status == .asleep ? "it answered ff aa" : saved.status == .noResponse ? "no reply" : saved.raw)
+                        result = KeyboardWriteResult(status: .error)
+                        result.sent = sentBefore
+                        result.before = readKeyboard(device, target: target, query: change.readBack, log: &log)
+                        for command in commands {
+                            let written = exchange(device, target: target, command: command, log: &log)
+                            result.sent.append(Self.describe(target: target, command: command, prefix: command.bytes.count + 1))
+                            // several chunks, or a command that is acknowledged: each must be answered before the next
+                            if written.status == .error || ((commands.count > 1 || command.reply != nil) && written.status != .ok) {
+                                let repeats = SquireProtocol.repeatsRefusedChunk(written.status, chunks: commands.count,
+                                                                                 acknowledged: command.reply != nil)
+                                if repeats && attempt == 1 {
+                                    sentBefore = result.sent
+                                    log.append("[\(target.connection.rawValue)] chunk refused (ff aa): repeating the write once")
+                                    Thread.sleep(forTimeInterval: Double(SquireProtocol.chunkRepeatPauseMs) / 1000)
+                                    continue attempts
+                                }
+                                let what = written.status == .asleep ? "refused (ff aa)" : written.status.rawValue
+                                result.message = written.status == .error ? written.raw
+                                    : "chunk \(ReplyParser.hex(Array(command.bytes.prefix(4)))): \(what)"
+                                        + (repeats ? ", also after one repeat" : "") + "; nothing saved"
+                                return (result, log)
+                            }
                         }
+                        result.after = readKeyboard(device, target: target, query: change.readBack, log: &log)
+                        result.status = result.after.map { change.matches($0, before: result.before) } == true ? .ok : .mismatch
+                        if result.status == .ok && save && change.isSaved {
+                            let saved = exchange(device, target: target, command: .keyboardSave, log: &log)
+                            result.sent.append(Self.describe(target: target, command: .keyboardSave, prefix: 3))
+                            // saved only when the keyboard echoes 50 55 (as squire.py)
+                            result.saved = saved.status == .ok
+                            if !result.saved {
+                                result.message = "written, but the save (50 55) was not confirmed: "
+                                    + (saved.status == .asleep ? "it answered ff aa" : saved.status == .noResponse ? "no reply" : saved.raw)
+                            }
+                        }
+                        return (result, log)
                     }
-                    return (result, log)
                 }
             }
             return (result, log)
