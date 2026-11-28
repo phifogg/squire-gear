@@ -230,7 +230,7 @@ per-key mode. Sources: G-Helper `app/Peripherals/{Keyboard/AsusKeyboard.cs, Mous
 Windows capture setup (owner's PC): USBPcap, Omni = \\.\USBPcap2 device 8, USBPcapCMD via Start-Process (hidden).
 
 ## Roadmap (open)
-Done so far: 0.1–0.4.1 (batteries, wired, notifications, macOS app, Linux tray, About + icon-only mode, mouse and
+Done so far: 0.1–0.5.0 (batteries, wired, notifications, macOS app, Linux tray, About + icon-only mode, mouse and
 keyboard configuration incl. per-key colours and presets on both platforms, Bluetooth battery); details in git
 history and PRs.
 - [ ] Refactoring stage 5: a second model (see Architecture)
