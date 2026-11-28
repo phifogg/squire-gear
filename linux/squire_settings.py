@@ -31,12 +31,12 @@ from settings.common import (  # noqa: E402,F401
     APP_DIR, ROOT, bluetooth_status, swatch_svg)
 from settings.pages.mouse import (  # noqa: E402,F401
     MODE_NAMES, ZONE_TITLES, ZONE_KINDS, mode_name, shows_color, zone_summary, demo_data, DPI_KEYS, OTHER_KEYS,
-    OTHER_TITLES, current_other, preview_settings, changed_zones, changes, change_title, change_command,
-    write_change, edit_other, apply_status, planned_packets)
+    OTHER_TITLES, current_other, preview_settings, changed_zones, changes, change_title, mouse_change,
+    edit_other, apply_status, planned_packets)
 from settings.pages.keyboard import (  # noqa: E402,F401
     demo_keyboard, KEYBOARD_EFFECT_NAMES, same_effect, keyboard_effect_name, keyboard_groups, KB_ZONE_TITLES,
     keyboard_zone_summary, KB_KEYS, KB_SAVED_KEYS, KB_CHANGE_TITLES, kb_light_sent, kb_current, kb_edit, kb_changes,
-    kb_saved_changes, kb_key_colours, kb_command, kb_commands, kb_write, kb_planned_packets, kb_apply_status,
+    kb_saved_changes, kb_key_colours, kb_change, kb_planned_packets, kb_apply_status,
     kb_preview)
 from settings.drawings.mouse import (  # noqa: E402,F401
     STAGE_W, STAGE_H, DRAWING, HOTSPOTS, CALLOUTS, LINES, CALLOUT_TITLES, CHIPS, _led_paint, SHIELD, mouse_svg)

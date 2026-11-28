@@ -526,7 +526,7 @@ class PerKeyTests(unittest.TestCase):
         self.assertNotIn("50 55", " ".join(ui.kb_planned_packets(self.iso, only_keys)))
         self.assertIn("until it is switched off", ui.kb_apply_status(only_keys))
         self.assertIn("not saved", ui.kb_apply_status(pending))
-        for command in ui.kb_commands("kb_keys", pending["kb_keys"]):
+        for command in ui.kb_change(squire.CAPABILITIES[KB], "kb_keys", pending["kb_keys"]).commands():
             self.assertTrue(squire.is_allowed_write(command, KB))
 
     def test_effect_choices_sorted_by_name(self):
@@ -642,6 +642,58 @@ class PageTests(unittest.TestCase):
         self.assertEqual((page.keyboard.light_mode, page.keys_active), ("static", None))
         self.assertEqual(page.known, ui.kb_light_sent(light))
 
+    def run_apply(self, page, state):
+        """Every page.write of Apply, recorded instead of sent: (packets as hex, save, device) per change. A change
+        built from a read is built on state(i) = the settings with the changes before it applied."""
+        from unittest import mock
+        keys, sent = page.changes(), []
+        saved = page.saved_changes({k: page.pending[k] for k in keys})
+
+        def recorder(command, reads, extract, matches, save=False, dry_run=False, debug=False, hid=None, *, device):
+            built = command(extract(state(len(sent)))) if callable(command) else command
+            sent.append(([c.hex(" ") for c in ([built] if isinstance(built, bytes) else built)], save, device))
+            return squire.WriteResult("ok", saved=save, after={"profile": 3, "light_mode": "static"})
+        remembered = []
+        with mock.patch.object(squire, "write_verified", recorder), \
+                mock.patch.object(squire, "remember_keyboard_light", lambda *a: remembered.append(a)):
+            for key in keys:
+                page.write(key, page.pending[key], save=bool(saved) and key == saved[-1])
+        return sent, remembered
+
+    @staticmethod
+    def shown(lines):
+        """Show bytes lines -> the command hex (no report ID, no "…" or note)."""
+        return [line[3:].split(" …")[0] for line in lines if " …" in line]
+
+    def test_show_bytes_is_what_apply_sends_mouse(self):
+        page, s = self.mouse, self.mouse.settings
+        page.pending = {"logo": {"mode": "static", "brightness": 80, "color": "#3d8bff"}, "surface_id": 0x0B,
+                        "liftoff": "high", "dpi_2": {"dpi": 1600, "color": "#ff00ff"}, "polling_hz": 500}
+        keys = page.changes()
+        sent, _ = self.run_apply(page, lambda i: ui.preview_settings(s, {k: page.pending[k] for k in keys[:i]}))
+        lines = page.planned_packets()
+        self.assertEqual(self.shown(lines), [c for commands, _, _ in sent for c in commands] + ["50 03"])
+        self.assertEqual([save for _, save, _ in sent], [False] * (len(keys) - 1) + [True])   # one save, the last
+        self.assertEqual({device for _, _, device in sent}, {squire.MOUSE.id})
+
+    def test_show_bytes_is_what_apply_sends_keyboard(self):
+        page, k = self.keyboard, self.keyboard.keyboard
+        light = squire.keyboard_light_value("rainbow", 90, None, gradient="sunset", direction="left")
+        keys = {0x01: "#ff0000", 0x75: "#0000ff"}
+        page.pending = {"kb_sleep": 5, "kb_light": light, "kb_keys": keys}
+        sent, remembered = self.run_apply(page, lambda i: k)
+        lines = page.planned_packets()
+        commands = [c for cs, _, _ in sent for c in cs]
+        self.assertEqual(self.shown(lines), commands[:4] + ["50 55"] + commands[4:])   # sleep + 3 chunks, save, keys
+        self.assertEqual([save for _, save, _ in sent], [False, True, False])          # per-key colours never saved
+        self.assertEqual(remembered, [(3, light)])           # the saved lighting is remembered for the profile read
+
+    def test_a_refused_build_shows_as_not_sent(self):
+        s = dataclasses.replace(self.mouse.settings, dpi_xy=[list(xy) for xy in self.mouse.settings.dpi_xy])
+        s.dpi_xy[1] = [1000, 1200]                          # separate X / Y: Squire would set both alike
+        lines = ui.planned_packets(s, {"dpi_2": {"dpi": 1600, "color": "#ff00ff"}})
+        self.assertTrue(lines[0].startswith("DPI stage 2: not sent (stage 2 has X 1000 / Y 1200"), lines[0])
+
 
 class SidebarTests(unittest.TestCase):
     """The sidebar lists only the devices found (settings/pages: is_present, pick, sidebar_text)."""
@@ -684,16 +736,6 @@ class SidebarTests(unittest.TestCase):
 class PlainPageTests(unittest.TestCase):
     """Zones come from the model's capabilities; a model without a drawing gets the plain page."""
 
-    class Model:
-        def __init__(self, model_id, capabilities):
-            self.id, self.name, self.capabilities = model_id, "Some mouse", capabilities
-
-        def has(self, capability):
-            return capability in self.capabilities
-
-        def capability(self, name):
-            return self.capabilities[name]
-
     def test_zones_of_todays_models(self):
         from settings.pages.keyboard import keyboard_zones
         from settings.pages.mouse import mouse_zones
@@ -711,8 +753,19 @@ class PlainPageTests(unittest.TestCase):
     def test_a_new_model_gets_its_own_zones_and_no_drawing(self):
         from settings.drawings import has_drawing
         from settings.pages.mouse import MousePage, mouse_zones, zone_title
-        model = self.Model("some-mouse", {"led_zones": {"zones": [{"name": "wheel"}, {"name": "rear"}]},
-                                          "power": {}})
+        import copy
+        import json
+        from squirelib import registry
+        # a devices.json model of its own: the Keris with a wheel and a rear light, power only
+        data = json.loads((Path(__file__).parent / "devices.json").read_text())
+        data["devices"] = [copy.deepcopy(next(d for d in data["devices"] if d["kind"] == "mouse"))]
+        entry = data["devices"][0]
+        entry["id"], entry["name"] = "some-mouse", "Some mouse"
+        entry["capabilities"] = {name: cap for name, cap in entry["capabilities"].items()
+                                 if name in ("battery", "led_zones", "power")}
+        entry["capabilities"]["led_zones"]["zones"] = [{"name": "wheel", "index": "01", "read": "led_wheel"},
+                                                       {"name": "rear", "index": "02", "read": "led_side"}]
+        model = registry.Registry(data).devices[0]
         self.assertEqual(mouse_zones(model), [("wheel", "Scroll wheel"), ("rear", "Rear"), ("power", "Power")])
         self.assertFalse(has_drawing(model))
         self.assertEqual(zone_title("rear"), "Rear light")
