@@ -225,10 +225,9 @@ extension Capabilities.KBLighting {
     public func change(_ light: KeyboardLight) -> Change<KeyboardSettings> {
         Change(reads: ["profile"],
                build: { _ in
-                   let chunks = try chunks(light)
-                   // a chunk is echoed as command + effect + chunk index: a late echo of the previous one is not taken for it
-                   let echo = chunks.count > 1 ? 4 : 2
-                   return chunks.map { writeCommand($0, echoLength: echo) }
+                   // matched on devices.json's echo for "lighting" (command + effect + chunk index, so a late echo
+                   // of the previous chunk is not taken for it): KeyboardCapabilities.commands sets it
+                   try chunks(light).map { writeCommand($0) }
                },
                matches: { k, before in
                    k.lightMode == Self.effectRead(light.effect) && k.profile != nil

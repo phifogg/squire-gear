@@ -56,12 +56,6 @@ class SettingsReader:
 DRY_RUN_LABELS = {"omni": "Omni"}   # how --dry-run names a route ("… (Omni, 64 bytes)", "… (wired, 65 bytes)")
 
 
-def read_match(command: bytes) -> int:
-    """How many bytes of a read's echo must match: 12 04 xx carries the sub-command in the echo, the others are
-    matched on 2 bytes (12 03 xx LED zones echo only 12 03)."""
-    return 3 if command[1] == 0x04 else 2
-
-
 class Sessions:
     def __init__(self, devices: registry.Registry, caps: dict, targets: list, readers: dict):
         self.vendor_id = devices.vendor_id
@@ -69,6 +63,7 @@ class Sessions:
         self.targets = targets              # HID routes in the order they are tried
         self.readers = readers              # model id -> SettingsReader
         self.order = tuple(d.id for d in devices.devices)
+        self.models = {d.id: d for d in devices.devices}
         # Confirmed reads per device: the transport refuses anything not on the list of the device it talks to.
         self.allowed_reads = {d.id: frozenset(d.reads().values()) for d in devices.devices}
         # Read name -> bytes per device, the battery query included ("battery").
@@ -102,15 +97,17 @@ class Sessions:
     def build_packet(self, target: Target, length: int) -> bytes:
         return self.packet(target.report_id, target.query, length, device=target.device)
 
-    def exchange(self, dev, target: Target, command: bytes, debug: bool = False, match: Optional[int] = None,
-                 write: bool = False) -> protocol.Exchange:
-        """Send one allowlisted command and wait for the reply that echoes it (first `match` bytes), or for its
-        acknowledgement where the device answers with other bytes (reply_expected: per-key colours). Every packet is
-        built by packet(), so the allowlist of the target's device applies to each candidate length."""
+    def exchange(self, dev, target: Target, command: bytes, debug: bool = False, write: bool = False
+                 ) -> protocol.Exchange:
+        """Send one allowlisted command and wait for the reply that echoes it (its first echo_length() bytes, from
+        devices.json), or for its acknowledgement where the device answers with other bytes (reply_expected: per-key
+        colours). Every packet is built by packet(), so the allowlist of the target's device applies to each
+        candidate length."""
         return protocol.exchange(
             dev, target, command,
             lambda length: self.packet(target.report_id, command, length, write=write, device=target.device),
-            expect=self.caps[target.device].reply_expected(command), debug=debug, match=match)
+            expect=self.caps[target.device].reply_expected(command), debug=debug,
+            match=self.models[target.device].echo_length(command))
 
     def targets_of(self, device: str) -> list:
         """The device's HID routes, in the order they are tried."""
@@ -215,7 +212,7 @@ class Sessions:
                         for read, command in self.read_commands[device].items():
                             if read == self.battery_reads[device]:
                                 continue
-                            ex = self.exchange(dev, target, command, debug, match=read_match(command))
+                            ex = self.exchange(dev, target, command, debug)
                             if ex.status != "ok":
                                 settings.raw[read] = ex.status
                                 continue
@@ -258,7 +255,7 @@ class Sessions:
             tmp = reader.new("", target.connection)
             for name in read_names:
                 read_command = self.read_command(device, name)
-                ex = self.exchange(dev, target, read_command, debug, match=read_match(read_command))
+                ex = self.exchange(dev, target, read_command, debug)
                 if ex.status != "ok":
                     return None
                 reader.parse(tmp, name, ex.payload)
@@ -301,9 +298,9 @@ class Sessions:
                                 result.sent.append(sent(target, save_command)[:3].hex(" ") + " …")
                             return result
                         for c in commands:
-                            # a chunk is matched on command + effect + chunk index, so a late echo of the previous one
-                            # is not taken for it
-                            ex = self.exchange(dev, target, c, debug, match=4 if len(commands) > 1 else 2, write=True)
+                            # matched on devices.json's echo: a lighting chunk on command + effect + chunk index, so
+                            # a late echo of the previous one is not taken for it
+                            ex = self.exchange(dev, target, c, debug, write=True)
                             result.sent.append(sent(target, c)[:len(c) + 1].hex(" "))
                             if ex.status == "error" or ((len(commands) > 1 or caps.reply_expected(c))
                                                         and ex.status != "ok"):
@@ -312,7 +309,7 @@ class Sessions:
                         result.after = read_value(dev, target)
                         result.status = "ok" if matches(result.after, result.before) else "mismatch"
                         if result.status == "ok" and save:
-                            saved = self.exchange(dev, target, save_command, debug, match=2, write=True)
+                            saved = self.exchange(dev, target, save_command, debug, write=True)
                             result.sent.append(sent(target, save_command)[:3].hex(" "))
                             # saved only when the device echoes the save; ff aa or silence = not confirmed
                             result.saved = saved.status == "ok"

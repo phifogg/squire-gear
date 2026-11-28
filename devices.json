@@ -4,6 +4,7 @@
     "Hex values are strings: ids and byte values as two (or four) hex digits, commands as space-separated bytes like protocol.json. Byte offsets are relative to the echoed command (no report ID).",
     "kind (keyboard / mouse) is only for icons and wording; code that keeps state keys on id.",
     "commands: every request Squire may send to the device. Reads are exact bytes, writes are prefixes (the capability code checks the rest). Only status 'confirmed' is ever sent; anything else is --dry-run only.",
+    "echo (optional): how many leading bytes of a command its reply echoes and is matched on. Default: the whole read (the sub-command too, e.g. 12 03 01), the first 2 bytes of a write.",
     "Sources: CLAUDE.md (Rules, Protocol), protocol.json captures, G-Helper (GPL-3.0, facts only), Armoury Crate captures."
   ],
   "schema": 1,
@@ -32,7 +33,8 @@
         {"name": "profile", "bytes": "12 00", "status": "confirmed", "approved": "2026-11-13"},
         {"name": "layout", "bytes": "12 12", "status": "confirmed", "approved": "2026-11-13"},
         {"name": "save", "write": true, "prefixes": ["50 55"], "status": "confirmed", "approved": "2026-11-22"},
-        {"name": "lighting", "write": true, "prefixes": ["51 2c"], "status": "confirmed", "approved": "2026-11-22"},
+        {"name": "lighting", "write": true, "prefixes": ["51 2c"], "echo": 4, "status": "confirmed", "approved": "2026-11-22",
+         "note": "echo 4 = command + effect + chunk index: a late echo of the previous chunk is not taken for the next"},
         {"name": "sleep", "write": true, "prefixes": ["51 38"], "status": "confirmed", "approved": "2026-11-22"},
         {"name": "warning", "write": true, "prefixes": ["51 3a"], "status": "confirmed", "approved": "2026-11-22"},
         {"name": "per_key", "write": true, "prefixes": ["c0 81"], "reply": "c0 82", "status": "confirmed",
