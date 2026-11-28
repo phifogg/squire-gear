@@ -1,0 +1,263 @@
+import AppKit
+import SwiftUI
+import SquireCore
+
+/// The settings window, opened from "Settings…" in the popover. Same layout as the Linux window: devices on the
+/// left; the selected device drawn in the middle with clickable zones and callouts; the selected zone's settings
+/// on the right, with Show bytes / Revert / Apply below (mouse and keyboard).
+///
+/// An AppKit-managed window (not a SwiftUI `Window` scene): it opens only on request, never at launch.
+@MainActor
+final class SettingsWindowController: NSObject, NSWindowDelegate {
+    static let shared = SettingsWindowController()
+    private var window: NSWindow?
+
+    func show() {
+        if window == nil {
+            let host = NSHostingController(rootView: SettingsView(store: SettingsStore.shared))
+            let window = NSWindow(contentViewController: host)
+            window.title = "Squire"
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            window.setContentSize(NSSize(width: 1320, height: 800))
+            window.contentMinSize = NSSize(width: 1000, height: 640)
+            // Kept after closing on purpose: a window rebuilt on every open drew the switch and slider knobs
+            // only after a focus change (owner, 2026-11-13). The few MB are not worth it.
+            window.isReleasedWhenClosed = false
+            // The window is kept after closing; without this it reopens on the Space it was first shown on,
+            // not on the desktop where "Settings…" was clicked.
+            window.collectionBehavior.insert(.moveToActiveSpace)
+            window.delegate = self
+            window.center()
+            window.setFrameAutosaveName("SquireSettings")
+            self.window = window
+        }
+        // LSUIElement keeps Squire out of the Dock and ⌘-Tab; while the window is open it is a regular app, so the
+        // window can be found there like any other (and like the Linux window in GNOME's dock / Alt+Tab).
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+        SettingsStore.shared.refresh()
+    }
+
+    /// Back to menu bar only once the window is closed.
+    func windowWillClose(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    /// `--screenshot PATH`: save the window as PNG (development aid, like the Linux window's --screenshot).
+    func screenshot(to path: String) {
+        guard let view = window?.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+}
+
+struct SettingsView: View {
+    @ObservedObject var store: SettingsStore
+
+    var body: some View {
+        NavigationSplitView {
+            // only the devices found, in devices.json order (SettingsStore.listed)
+            List(selection: $store.device) {
+                ForEach(store.listed, id: \.self) { device in
+                    DeviceSidebarRow(device: device, battery: store.batteries[device]).tag(device)
+                }
+                if store.listed.isEmpty && store.settings != nil {
+                    Text(SettingsSidebar.noDevices.title).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)   // no tag: not selectable
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 300)
+        } detail: {
+            VStack(spacing: 0) {
+                header
+                Divider()
+                content
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let toast = store.toast {
+                Text(toast)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+                    .shadow(radius: 4)
+                    .padding(.bottom, 24)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: store.toast)
+        .alert("Not applied", isPresented: Binding(get: { store.failure != nil }, set: { if !$0 { store.failure = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(store.failure ?? "")
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button {
+                    store.refresh()
+                } label: {
+                    Label("Read again", systemImage: "arrow.clockwise")
+                }
+                .disabled(store.loading || store.applying)
+                .help("Read the settings again")
+                if store.loading && store.settings != nil { ProgressView().controlSize(.small) }
+                Spacer()
+                if store.demo { Text("Demo: protocol.json captures, nothing is sent").font(.caption).foregroundStyle(.secondary) }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            if store.device != nil {   // nothing to apply without a device
+                Text(bluetoothOnly ? "Connected over Bluetooth: battery level only, no settings."
+                     : store.device == .keyboard
+                     ? "Lighting, sleep and the low-battery warning can be changed. Nothing is sent until you click Apply."
+                     : "Lights, DPI, sensor and power settings can be changed. Nothing is sent until you click Apply.")
+                    .font(.callout)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6).padding(.horizontal, 12)
+                    .background(Color.accentColor.opacity(0.15))
+            }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if store.device == nil {
+            if store.settings == nil {   // before the first read
+                StatusPage(systemImage: nil, title: "Reading your devices…",
+                           text: "Squire reads the current settings. This takes about a second.")
+            } else {
+                StatusPage(systemImage: "magnifyingglass", title: SettingsSidebar.noDevices.title,
+                           text: SettingsSidebar.noDevices.text)
+            }
+        } else if store.device == .keyboard {
+            if let keyboard = store.keyboard {
+                if keyboard.status == .ok {
+                    KeyboardSettingsView(store: store, settings: keyboard)
+                } else if let page = bluetoothPage(.keyboard) {
+                    page
+                } else {
+                    let (title, text) = Self.keyboardStatusTexts[keyboard.status]
+                        ?? ("Could not read the keyboard", keyboard.status.rawValue)
+                    StatusPage(systemImage: "keyboard", title: title, text: text)
+                }
+            } else {
+                StatusPage(systemImage: nil, title: "Reading the keyboard…",
+                           text: "Squire reads the current settings. This takes about a second.")
+            }
+        } else if let settings = store.settings {
+            if settings.status == .ok {
+                MouseSettingsView(store: store, settings: settings)
+            } else if let page = bluetoothPage(.mouse) {
+                page
+            } else {
+                let (title, text) = Self.statusTexts[settings.status] ?? ("Could not read the mouse", settings.status.rawValue)
+                StatusPage(systemImage: "computermouse", title: title, text: text)
+            }
+        } else {
+            StatusPage(systemImage: nil, title: "Reading the mouse…",
+                       text: "Squire reads the current settings. This takes about a second.")
+        }
+    }
+
+    /// The selected device has no settings read (HID) but a Bluetooth battery level.
+    private var bluetoothOnly: Bool {
+        let status: MouseSettings.Status? = store.device == .keyboard ? store.keyboard?.status : store.settings?.status
+        guard let device = store.device, let status, status != .ok else { return false }
+        return bluetoothPage(device) != nil
+    }
+
+    /// No settings over Bluetooth (no vendor HID collection there), but the device is connected: say so instead of
+    /// "not found" / "asleep".
+    private func bluetoothPage(_ device: Battery.Device) -> StatusPage? {
+        guard let battery = store.batteries[device], battery.connection == .bluetooth, battery.percent != nil else {
+            return nil
+        }
+        let name = device == .mouse ? "mouse" : "keyboard"
+        return StatusPage(systemImage: device == .mouse ? "computermouse" : "keyboard",
+                          title: "The \(name) is connected over Bluetooth",
+                          text: "Over Bluetooth Squire can only read the battery level. To change settings, connect the "
+                              + "\(name) through the Omni receiver or the USB cable, then read again.")
+    }
+
+    static let statusTexts: [MouseSettings.Status: (String, String)] = [
+        .asleep: ("The mouse is asleep", "Move the mouse, then read again."),
+        .noResponse: ("No answer from the mouse", "Move the mouse, then read again."),
+        .notFound: ("Mouse not found", "Plug in the Omni receiver or the USB cable."),
+        .noAccess: ("No access to the receiver", "macOS refused to open the receiver."),
+    ]
+
+    static let keyboardStatusTexts: [MouseSettings.Status: (String, String)] = [
+        .asleep: ("The keyboard is asleep", "Press a key, then read again."),
+        .noResponse: ("No answer from the keyboard", "Press a key, then read again."),
+        .notFound: ("Keyboard not found", "Plug in the Omni receiver or the USB cable."),
+        .noAccess: ("No access to the receiver", "macOS refused to open the receiver."),
+    ]
+}
+
+struct DeviceSidebarRow: View {
+    let device: Battery.Device
+    let battery: Battery?
+
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(DeviceModels.bundled.model(device)?.name ?? device.rawValue)
+                Text(SettingsSidebar.subtitle(battery)).font(.caption).foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: device == .mouse ? "computermouse" : "keyboard")
+        }
+        .padding(.vertical, 3)
+    }
+}
+
+struct StatusPage: View {
+    let systemImage: String?
+    let title: String
+    let text: String
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if let systemImage {
+                Image(systemName: systemImage).font(.system(size: 48)).foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+            }
+            Text(title).font(.title2).bold()
+            Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .padding(40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - apply bar
+
+struct ApplyBar: View {
+    @ObservedObject var store: SettingsStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(store.applyStatus).font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Toggle("Show bytes", isOn: $store.showBytes).toggleStyle(.button)
+                Spacer()
+                Button("Revert") { store.revert() }
+                    .disabled(!store.isDirty || store.applying)
+                Button("Apply") { store.apply() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!store.isDirty || store.applying)
+            }
+            if store.showBytes {
+                let lines = store.plannedPackets
+                Text(lines.isEmpty ? "Nothing to send." : lines.joined(separator: "\n"))
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(12)
+    }
+}
