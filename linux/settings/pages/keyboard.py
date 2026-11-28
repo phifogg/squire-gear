@@ -167,22 +167,23 @@ def kb_write(key: str, value, save: bool) -> "squire.WriteResult":
                                      color2=v["color2"], background=v["background"])
 
 
-def kb_planned_packets(k: "squire.KeyboardSettings", pending: dict) -> list[str]:
-    """Exactly what Apply will send to the keyboard, for "Show bytes"."""
-    report_id = 0x02 if k.connection == "omni" else None
-    length = 64 if k.connection == "omni" else 65
+def kb_planned_packets(k: "squire.KeyboardSettings", pending: dict, device: str = squire.KEYBOARD.id) -> list[str]:
+    """Exactly what Apply will send to the keyboard (model id `device`), for "Show bytes"; report ID and length
+    from the route it was read on."""
+    route = squire.target(device, k.connection)
+    report_id, length = route.report_id, route.report_lens[0]
     lines = []
     for key in kb_saved_changes(pending):
         for command in kb_commands(key, pending[key]):
             lines.append(squire.packet(report_id, command, length, write=True,
-                                       device="keyboard")[:len(command) + 1].hex(" ") + " …")
+                                       device=device)[:len(command) + 1].hex(" ") + " …")
     if lines:
         lines.append(squire.packet(report_id, squire.KEYBOARD_SAVE_COMMAND, length, write=True,
-                                   device="keyboard")[:3].hex(" ") + " …  (save)")
+                                   device=device)[:3].hex(" ") + " …  (save)")
     if "kb_keys" in pending:
         for command in kb_commands("kb_keys", pending["kb_keys"]):
             lines.append(squire.packet(report_id, command, length, write=True,
-                                       device="keyboard")[:len(command) + 1].hex(" ") + " …")
+                                       device=device)[:len(command) + 1].hex(" ") + " …")
         lines[-1] += "  (per-key colors, not saved)"
     return lines
 
@@ -254,7 +255,7 @@ class KeyboardPage:
 
     @property
     def battery(self):
-        return self.window.batteries.get(self.model.kind)
+        return self.window.batteries.get(self.model.id)
 
     def read(self):
         """Read the settings (worker thread; --demo: the protocol.json captures)."""
@@ -430,7 +431,7 @@ class KeyboardPage:
         return kb_apply_status(self.pending)
 
     def planned_packets(self) -> list:
-        return kb_planned_packets(self.keyboard, self.pending)
+        return kb_planned_packets(self.keyboard, self.pending, self.model.id)
 
     def change_title(self, key) -> str:
         return KB_CHANGE_TITLES[key]

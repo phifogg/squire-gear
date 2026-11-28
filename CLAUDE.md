@@ -91,8 +91,20 @@ access, Bluetooth only), "No devices found" + hint otherwise.
 
 Status: stages 1–3 (devices.json, transport/route/protocol split, capabilities, Swift runtime loading + capability
 split) merged in PRs #13–#15. Stage 4 (windows on editors) merged on 2026-11-28: Linux in PR #18 (.deb tested
-by the owner on Ubuntu 26.04), macOS in PR #20 (tested on the owner's Mac). Next, stage 5: a second model as proof,
-ideally another ASUS mouse on the same protocol (a Reddit user may test; owner asks then).
+by the owner on Ubuntu 26.04), macOS in PR #20 (tested on the owner's Mac). Review after stage 4 (2026-11-28): runtime
+code still keyed on kind, so two models of a kind would collide. Before stage 5, five cleanup steps (no new bytes, checked
+with behaviour snapshots and --demo screenshots), each its own branch + PR:
+1. Model id as identity (Python): `Target.device`, `Battery.device`, `Sessions` and the capability maps keyed by model
+   id (`kind` a field next to it); report IDs and packet lengths only from the `Target`, no route assumed (no Omni
+   lookup per device). `--json` shows `device` = model id plus `kind`.
+2. Pages on capabilities: a page holds `caps = CAPABILITIES[model.id]` and maps each pending key to one `Change`;
+   Show bytes and Apply come from the same object, the window no longer calls `squire.set_*` / `*_command`.
+3. Echo match length per command in devices.json (today `read_match()` and the chunk rule in session.py).
+4. squire.py down to CLI + `__version__`: settings dataclasses, Bluetooth parsing, key presets, lighting memory,
+   notifications and SwiftBar output into squirelib; the re-exported constants go away once nothing uses them.
+5. Swift the same: model id as identity in SettingsStore / HIDReader / Battery, pages generic like Linux.
+Then stage 5: a second model as proof, ideally another ASUS mouse on the same protocol (a Reddit user may test; owner
+asks then).
 Process (owner): merge each stage via PR, no release until the whole refactoring is done. Test each stage on the
 .deb: /usr/share/squire-gear has every new file, squire --version / --list / --debug / --settings /
 --keyboard-settings, tray + Settings… with both devices; on the Mac swift test, squire-probe, the app.
@@ -233,7 +245,7 @@ Windows capture setup (owner's PC): USBPcap, Omni = \\.\USBPcap2 device 8, USBPc
 Done so far: 0.1–0.5.0 (batteries, wired, notifications, macOS app, Linux tray, About + icon-only mode, mouse and
 keyboard configuration incl. per-key colours and presets on both platforms, Bluetooth battery); details in git
 history and PRs.
-- [ ] Refactoring stage 5: a second model (see Architecture)
+- [ ] Cleanup steps 1–5, then refactoring stage 5: a second model (see Architecture)
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget

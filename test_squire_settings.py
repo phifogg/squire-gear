@@ -11,6 +11,16 @@ import squire_tray as tray  # noqa: E402
 import squire  # noqa: E402
 
 
+# Devices are named by their model id (devices.json); the tests name them by kind and map here.
+KB, MS = squire.KEYBOARD.id, squire.MOUSE.id
+ID = {"keyboard": KB, "mouse": MS}
+
+
+def battery(kind, *args, **kwargs):
+    """A Battery for the one model of this kind (device = model id)."""
+    return squire.Battery(ID[kind], *args, kind=kind, **kwargs)
+
+
 class DemoDataTests(unittest.TestCase):
     """--demo shows the real captures from protocol.json."""
 
@@ -33,13 +43,13 @@ class DemoDataTests(unittest.TestCase):
 
 class BluetoothPageTests(unittest.TestCase):
     def test_page_only_for_a_bluetooth_level(self):
-        ble = squire.Battery("keyboard", "ROG Falchion RX LP", "bluetooth", 58)
+        ble = battery("keyboard", "ROG Falchion RX LP", "bluetooth", 58)
         title, text = ui.bluetooth_status(ble, "keyboard")
         self.assertEqual(title, "The keyboard is connected over Bluetooth")
         self.assertIn("Omni receiver or the USB cable", text)
         self.assertIsNone(ui.bluetooth_status(None, "keyboard"))
-        self.assertIsNone(ui.bluetooth_status(squire.Battery("keyboard", "k", "omni", 58), "keyboard"))
-        self.assertIsNone(ui.bluetooth_status(squire.Battery("keyboard", "k", "bluetooth", None, status="asleep"),
+        self.assertIsNone(ui.bluetooth_status(battery("keyboard", "k", "omni", 58), "keyboard"))
+        self.assertIsNone(ui.bluetooth_status(battery("keyboard", "k", "bluetooth", None, status="asleep"),
                                               "keyboard"))
 
 
@@ -517,7 +527,7 @@ class PerKeyTests(unittest.TestCase):
         self.assertIn("until it is switched off", ui.kb_apply_status(only_keys))
         self.assertIn("not saved", ui.kb_apply_status(pending))
         for command in ui.kb_commands("kb_keys", pending["kb_keys"]):
-            self.assertTrue(squire.is_allowed_write(command, "keyboard"))
+            self.assertTrue(squire.is_allowed_write(command, KB))
 
     def test_effect_choices_sorted_by_name(self):
         names = [ui.keyboard_effect_name(e) for e in ui.KB_EFFECT_CHOICES]
@@ -637,7 +647,7 @@ class SidebarTests(unittest.TestCase):
     """The sidebar lists only the devices found (settings/pages: is_present, pick, sidebar_text)."""
 
     def battery(self, status="ok", percent=80, connection="omni"):
-        return squire.Battery("mouse", "ROG Keris II Origin", connection, percent, status=status)
+        return battery("mouse", "ROG Keris II Origin", connection, percent, status=status)
 
     def settings(self, status):
         return squire.MouseSettings("ROG Keris II Origin", "", status=status)

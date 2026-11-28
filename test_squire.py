@@ -10,6 +10,16 @@ from pathlib import Path
 import squire as rb
 
 
+# Devices are named by their model id (devices.json); the tests name them by kind and map here.
+KB, MS = rb.KEYBOARD.id, rb.MOUSE.id
+ID = {"keyboard": KB, "mouse": MS}
+
+
+def battery(kind, *args, **kwargs):
+    """A Battery for the one model of this kind (device = model id)."""
+    return rb.Battery(ID[kind], *args, kind=kind, **kwargs)
+
+
 class FakeDevice:
     def __init__(self, replies, write_result=None, fail_lengths=()):
         self.replies = list(replies)
@@ -137,7 +147,7 @@ class RealCaptureTests(unittest.TestCase):
         from pathlib import Path
         data = json.loads((Path(__file__).parent / "protocol.json").read_text())
         targets = {("keyboard", 2): OMNI_KB, ("mouse", 3): OMNI_MOUSE, ("keyboard", None): WIRED_KB,
-                   ("mouse", None): WIRED_MOUSE}
+                   ("mouse", None): WIRED_MOUSE}   # protocol.json vectors name the device by kind
         for v in data["vectors"]:
             with self.subTest(device=v["device"]):
                 reply = list(bytes.fromhex(v["reply"]))
@@ -180,9 +190,74 @@ class EnumerateAndReadAllTests(unittest.TestCase):
 
     def test_read_all_via_omni(self):
         results = rb.read_all(hid=self.hid)
-        self.assertEqual([(b.device, b.percent) for b in results], [("keyboard", 90), ("mouse", 12)])
+        self.assertEqual([(b.device, b.percent) for b in results], [(KB, 90), (MS, 12)])
         self.assertTrue(all(d.closed for d in self.devices["all"]))
         self.assertTrue(all(d.path == b"omni-if2" for d in self.devices["all"]))
+
+
+class ModelIdentityTests(unittest.TestCase):
+    """Devices are named by model id, not kind: a second mouse model is a second device, and a device needs no Omni
+    route (report IDs and lengths come from its own routes)."""
+
+    def setUp(self):
+        import copy
+        from squirelib import capabilities, registry, routes, session
+        data = json.loads((Path(__file__).parent / "devices.json").read_text())
+        second = copy.deepcopy(next(d for d in data["devices"] if d["kind"] == "mouse"))
+        second["id"], second["name"] = "test-mouse", "Test Mouse"
+        second["routes"] = [{"connection": "wired", "pid": "1c99", "interface": 0, "report_lengths": [65]}]
+        data["devices"].append(second)
+        self.devices = registry.Registry(data)
+        self.sessions = session.Sessions(
+            self.devices, {d.id: capabilities.for_device(d) for d in self.devices.devices},
+            routes.build_targets(self.devices), {d.id: rb.SETTINGS_READERS[d.kind] for d in self.devices.devices})
+        infos = [{"path": b"omni-if2", "product_id": rb.PID_OMNI, "usage_page": 0xFF00, "interface_number": 2},
+                 {"path": b"test-if0", "product_id": 0x1C99, "usage_page": 0xFF01, "interface_number": 0}]
+
+        class FakeHid(types.ModuleType):
+            def enumerate(self, vid, pid):
+                return [i for i in infos if pid in (0, i["product_id"])]
+
+            def device(self):
+                dev = FakeDevice([])
+                orig_write = dev.write
+
+                def write(data):
+                    rid = data[0]
+                    dev.replies = [kb_reply(90) if rid == 0x02 else mouse_reply(12) if rid == 0x03
+                                   else mouse_reply(55, rid=None)]
+                    return orig_write(data)
+                dev.write = write
+                return dev
+
+        self.hid = FakeHid("hid")
+
+    def test_two_mice_are_two_devices(self):
+        results = self.sessions.read_batteries(hid=self.hid)
+        self.assertEqual([(b.device, b.kind, b.connection, b.percent) for b in results],
+                         [(KB, "keyboard", "omni", 90), (MS, "mouse", "omni", 12),
+                          ("test-mouse", "mouse", "wired", 55)])
+
+    def test_a_device_without_an_omni_route(self):
+        self.assertEqual(self.sessions.report_ids["test-mouse"], {None})
+        command = rb.power_command(3, 20)
+        self.assertEqual(self.sessions.packet(None, command, 65, write=True, device="test-mouse")[:2].hex(" "), "00 51")
+        with self.assertRaises(ValueError):   # 03 is the Keris's report ID on the Omni, not this mouse's
+            self.sessions.packet(0x03, command, 64, write=True, device="test-mouse")
+        result = self.sessions.write_verified(command, "battery", lambda s: None, lambda a, b: True, save=True,
+                                              dry_run=True, device="test-mouse")
+        self.assertEqual(result.sent, ["00 51 37 00 00 02 00 14 … (wired, 65 bytes)", "00 50 03 … (wired, 65 bytes)"])
+        self.assertIsNone(self.sessions.target("test-mouse", "omni"))
+        self.assertEqual(self.sessions.target("test-mouse", "wired").pid, 0x1C99)
+
+    def test_best_reading_keeps_two_mice_apart(self):
+        from squirelib import routes
+        hid = [rb.Battery(MS, "Keris", "omni", None, status="asleep", kind="mouse"),
+               rb.Battery("test-mouse", "Test", "wired", 40, kind="mouse")]
+        ble = [rb.Battery(MS, "Keris", "bluetooth", 70, kind="mouse")]
+        merged = routes.best_reading(hid, ble, [KB, MS, "test-mouse"])
+        self.assertEqual([(b.device, b.connection, b.percent) for b in merged],
+                         [(MS, "bluetooth", 70), ("test-mouse", "wired", 40)])
 
 
 def bluez_device(path, modalias, connected=True, percentage=None):
@@ -200,15 +275,17 @@ class BluetoothTests(unittest.TestCase):
     def test_real_bluez_capture(self):
         data = json.loads((Path(__file__).parent / "protocol.json").read_text())["bluetooth"]["bluez_linux"]
         results = rb.parse_bluez_objects(data["objects"])
-        self.assertEqual([{"device": b.device, "connection": b.connection, "percent": b.percent, "status": b.status}
+        # protocol.json (shared with the Swift tests) names the device by kind
+        self.assertEqual([{"device": b.kind, "connection": b.connection, "percent": b.percent, "status": b.status}
                           for b in results], data["expect"])
+        self.assertEqual([b.device for b in results], [KB, MS])
         self.assertEqual([b.name for b in results], ["ROG Falchion RX LP", "ROG Keris II Origin"])
         self.assertFalse(results[0].charging)
         self.assertIsNone(results[0].low_warning)     # no warning level over Bluetooth
 
     def test_pids_match_the_mac_capture(self):
         devices = json.loads((Path(__file__).parent / "protocol.json").read_text())["bluetooth"]["devices"]
-        self.assertEqual({int(d["product_id"], 16): k for k, d in devices.items()}, rb.BLUETOOTH_PIDS)
+        self.assertEqual({int(d["product_id"], 16): ID[k] for k, d in devices.items()}, rb.BLUETOOTH_PIDS)
 
     def test_modalias(self):
         self.assertEqual(rb._modalias_pid("usb:v0B05p1C0Fd0100"), 0x1C0F)
@@ -225,7 +302,7 @@ class BluetoothTests(unittest.TestCase):
         objects.update(bluez_device("/d", "usb:v054Cp0CE6d0100", percentage=70))                   # someone else
         objects["/org/bluez/hci0"] = {"org.bluez.Adapter1": {}}
         self.assertEqual([(b.device, b.percent, b.connection) for b in rb.parse_bluez_objects(objects)],
-                         [("mouse", 52, "bluetooth")])
+                         [(MS, 52, "bluetooth")])
 
     def test_zero_is_asleep_missing_is_no_response_out_of_range_is_error(self):
         self.assertEqual(rb.parse_bluez_objects(bluez_device("/a", "usb:v0B05p1B08d0001", percentage=0))[0].status,
@@ -235,16 +312,16 @@ class BluetoothTests(unittest.TestCase):
         self.assertEqual((b.percent, b.status), (None, "error"))
 
     def test_merge_hid_wins(self):
-        omni = rb.Battery("keyboard", "k", "omni", 70)
-        ble = rb.Battery("keyboard", "k", "bluetooth", 60)
+        omni = battery("keyboard", "k", "omni", 70)
+        ble = battery("keyboard", "k", "bluetooth", 60)
         self.assertEqual(rb.merge_bluetooth([omni], [ble]), [omni])
 
     def test_merge_bluetooth_fills_asleep_or_missing(self):
-        asleep = rb.Battery("keyboard", "k", "omni", None, status="asleep")
-        kb = rb.Battery("keyboard", "k", "bluetooth", 60)
-        mouse = rb.Battery("mouse", "m", "bluetooth", 52)
+        asleep = battery("keyboard", "k", "omni", None, status="asleep")
+        kb = battery("keyboard", "k", "bluetooth", 60)
+        mouse = battery("mouse", "m", "bluetooth", 52)
         self.assertEqual(rb.merge_bluetooth([asleep], [mouse, kb]), [kb, mouse])
-        no_reply = rb.Battery("mouse", "m", "bluetooth", None, status="no-response")
+        no_reply = battery("mouse", "m", "bluetooth", None, status="no-response")
         self.assertEqual(rb.merge_bluetooth([asleep], [no_reply]), [asleep, no_reply])
         self.assertEqual(rb.merge_bluetooth([], []), [])
 
@@ -257,10 +334,10 @@ class BluetoothTests(unittest.TestCase):
 
         def ble(debug):
             calls.append(debug)
-            return [rb.Battery("keyboard", "k", "bluetooth", 58)]
+            return [battery("keyboard", "k", "bluetooth", 58)]
 
         results = rb.read_all(hid=NoHid(), bluetooth=ble)
-        self.assertEqual([(b.device, b.connection, b.percent) for b in results], [("keyboard", "bluetooth", 58)])
+        self.assertEqual([(b.device, b.connection, b.percent) for b in results], [(KB, "bluetooth", 58)])
         self.assertEqual(calls, [False])
 
     def test_read_all_with_a_fake_hid_never_calls_busctl(self):
@@ -374,7 +451,7 @@ class HidrawBackendTests(unittest.TestCase):
         backend = self.backend
         backend.device = lambda: Denied([])
         results = rb.read_all(hid=backend)
-        self.assertEqual([(b.device, b.status) for b in results], [("keyboard", "no-access"), ("mouse", "no-access")])
+        self.assertEqual([(b.device, b.status) for b in results], [(KB, "no-access"), (MS, "no-access")])
 
 
 class HidrawDeviceTests(unittest.TestCase):
@@ -423,7 +500,7 @@ class AllowlistTests(unittest.TestCase):
         for command in (bytes([0x51, 0x28, 0x00]), bytes([0x50, 0x02, 0x01]), bytes([0x50, 0x03]),
                         bytes([0x51, 0x31, 0x00]), bytes([0x12, 0x99])):
             with self.subTest(command=command.hex(" ")), self.assertRaises(ValueError):
-                rb.packet(0x03, command, 64, device="mouse")
+                rb.packet(0x03, command, 64, device=MS)
 
     def test_exact_bytes_omni(self):
         expected = {
@@ -434,14 +511,14 @@ class AllowlistTests(unittest.TestCase):
         self.assertEqual(set(expected), set(rb.MOUSE_SETTINGS_QUERIES))
         for name, prefix in expected.items():
             with self.subTest(name=name):
-                data = rb.packet(0x03, rb.MOUSE_SETTINGS_QUERIES[name], 64, device="mouse")
+                data = rb.packet(0x03, rb.MOUSE_SETTINGS_QUERIES[name], 64, device=MS)
                 head = bytes.fromhex(prefix)
                 self.assertEqual(len(data), 64)
                 self.assertEqual(data[:len(head)], head)
                 self.assertEqual(set(data[len(head):]), {0})
 
     def test_exact_bytes_wired(self):
-        data = rb.packet(None, rb.MOUSE_SETTINGS_QUERIES["led_side"], 65, device="mouse")
+        data = rb.packet(None, rb.MOUSE_SETTINGS_QUERIES["led_side"], 65, device=MS)
         self.assertEqual((len(data), data[:4]), (65, bytes.fromhex("00 12 03 02")))
 
 
@@ -667,7 +744,7 @@ class LedWriteTests(unittest.TestCase):
     def test_exact_bytes_static_red_logo(self):
         command = rb.led_command("logo", "static", 100, "#ff0000")
         self.assertEqual(command.hex(" "), "51 28 00 00 00 64 ff 00 00 00 00 00")
-        data = rb.packet(0x03, command, 64, write=True, device="mouse")
+        data = rb.packet(0x03, command, 64, write=True, device=MS)
         self.assertEqual((len(data), data[:13].hex(" ")), (64, "03 51 28 00 00 00 64 ff 00 00 00 00 00"))
         self.assertEqual(set(data[13:]), {0})
 
@@ -680,7 +757,7 @@ class LedWriteTests(unittest.TestCase):
         # tested on the device: the Keris ignores it, so the allowlist keeps [9..11] at 00
         command = rb.led_command("logo", "color-cycle", 50, "#ff0000")
         self.assertEqual(command[9:], b"\0\0\0")
-        self.assertFalse(rb.is_allowed_write(command[:11] + b"\x05", "mouse"))
+        self.assertFalse(rb.is_allowed_write(command[:11] + b"\x05", MS))
 
     def test_invalid_values_are_refused(self):
         for args in (("bottom", "static", 50), ("logo", "rainbow", 50), ("logo", "static", 101),
@@ -691,15 +768,15 @@ class LedWriteTests(unittest.TestCase):
     def test_reads_cannot_send_writes_and_writes_need_the_flag(self):
         command = rb.led_command("logo", "static", 100, "#ff0000")
         with self.assertRaises(ValueError):
-            rb.packet(0x03, command, 64, device="mouse")                    # write without write=True
+            rb.packet(0x03, command, 64, device=MS)                    # write without write=True
         with self.assertRaises(ValueError):
-            rb.packet(0x03, rb.MOUSE_QUERY, 64, write=True, device="mouse")  # a read is not a write
+            rb.packet(0x03, rb.MOUSE_QUERY, 64, write=True, device=MS)  # a read is not a write
         tampered = command[:9] + b"\x01\x00\x00"           # direction byte set: still refused
         with self.assertRaises(ValueError):
-            rb.packet(0x03, tampered, 64, write=True, device="mouse")
-        self.assertEqual(rb.packet(0x03, rb.SAVE_COMMAND, 64, write=True, device="mouse")[:3].hex(" "), "03 50 03")
+            rb.packet(0x03, tampered, 64, write=True, device=MS)
+        self.assertEqual(rb.packet(0x03, rb.SAVE_COMMAND, 64, write=True, device=MS)[:3].hex(" "), "03 50 03")
         with self.assertRaises(ValueError):
-            rb.packet(0x03, bytes([0x50, 0x02, 0x01]), 64, write=True, device="mouse")   # profile switch: never
+            rb.packet(0x03, bytes([0x50, 0x02, 0x01]), 64, write=True, device=MS)   # profile switch: never
 
     def test_dry_run_touches_no_device(self):
         class NoBackend:
@@ -722,7 +799,7 @@ class RealWriteVectorTests(unittest.TestCase):
                 command = rb.led_command(a["zone"], a["mode"], a["brightness"], a["color"])
                 head = bytes.fromhex(w["packet"])
                 wired = w.get("connection") == "wired"     # over the cable: no report ID (00), 65 bytes
-                packet = rb.packet(None if wired else 0x03, command, 65 if wired else 64, write=True, device="mouse")
+                packet = rb.packet(None if wired else 0x03, command, 65 if wired else 64, write=True, device=MS)
                 self.assertEqual(packet[:len(head)], head)
                 self.assertEqual(set(packet[len(head):]), {0})
                 self.assertTrue(rb.led_matches(a, w["read_back"]))
@@ -737,7 +814,7 @@ class RealSettingsWriteVectorTests(unittest.TestCase):
             with self.subTest(name=w["name"]):
                 command = getattr(rb, w["function"])(*w["args"])
                 head = bytes.fromhex(w["packet"])
-                packet = rb.packet(0x03, command, 64, write=True, device="mouse")
+                packet = rb.packet(0x03, command, 64, write=True, device=MS)
                 self.assertEqual(packet[:len(head)], head)
                 self.assertEqual(set(packet[len(head):]), {0})
 
@@ -857,7 +934,7 @@ class PowerAndSensorWriteTests(unittest.TestCase):
         self.assertEqual(rb.angle_snapping_command(False).hex(" "), "51 31 06 00 00")
         self.assertEqual(rb.angle_tuning_command(-20).hex(" "), "51 31 0b 00 ec ff")
         self.assertEqual(rb.angle_tuning_command(15).hex(" "), "51 31 0b 00 0f 00")
-        data = rb.packet(None, rb.power_command(3, 20), 65, write=True, device="mouse")
+        data = rb.packet(None, rb.power_command(3, 20), 65, write=True, device=MS)
         self.assertEqual((len(data), data[:8].hex(" ")), (65, "00 51 37 00 00 02 00 14"))
         self.assertEqual(set(data[8:]), {0})
 
@@ -888,9 +965,9 @@ class PowerAndSensorWriteTests(unittest.TestCase):
                      "51 37 00 01 03 00 14",     # reserved byte set
                      "50 02 01"):                # profile switch: never
             with self.subTest(command=hex_):
-                self.assertFalse(rb.is_allowed_write(bytes.fromhex(hex_), "mouse"))
+                self.assertFalse(rb.is_allowed_write(bytes.fromhex(hex_), MS))
                 with self.assertRaises(ValueError):
-                    rb.packet(0x03, bytes.fromhex(hex_), 64, write=True, device="mouse")
+                    rb.packet(0x03, bytes.fromhex(hex_), 64, write=True, device=MS)
 
     def make(self, awake=True):
         """Fake mouse on the Omni that keeps power-off code, warning, snapping and tuning like the real one."""
@@ -1010,7 +1087,7 @@ class LiftoffWriteTests(unittest.TestCase):
         data = json.loads((Path(__file__).parent / "protocol.json").read_text())["mouse_writes"]["armoury_crate"]
         captures = {c["name"]: c for c in data["captures"]}
         sheath = captures["lift-off low -> high (surface ROG Sheath)"]
-        self.assertEqual(rb.packet(0x03, rb.liftoff_command("high", 0x01, "1c 34 16"), 64, write=True, device="mouse")[:11].hex(" "),
+        self.assertEqual(rb.packet(0x03, rb.liftoff_command("high", 0x01, "1c 34 16"), 64, write=True, device=MS)[:11].hex(" "),
                          sheath["packets"][0])
         for name, (liftoff, sid, params) in {sheath["name"]: ("high", 0x01, "1c 34 16"),
                                              "surface ROG Sheath -> Balteus Qi": ("low", 0x0B, "1a 32 20")}.items():
@@ -1025,7 +1102,7 @@ class LiftoffWriteTests(unittest.TestCase):
                     " (second tile, same name)", " (2)"))
                 command = rb.liftoff_command("low", sid, preset["params"])
                 expected = preset.get("packet") or f"03 51 35 00 00 {preset['id']} 00 00 {preset['params']}"
-                self.assertEqual(rb.packet(0x03, command, 64, write=True, device="mouse")[:len(command) + 1].hex(" "), expected)
+                self.assertEqual(rb.packet(0x03, command, 64, write=True, device=MS)[:len(command) + 1].hex(" "), expected)
         self.assertEqual(len(rb.SURFACES), len(presets) - 1)
 
     def make(self, surface=(0x01, b"\x1c\x34\x16"), liftoff=0, keep_surface=True):
@@ -1153,7 +1230,7 @@ class DpiWriteTests(unittest.TestCase):
         after = capture["after"]
         built = [rb.dpi_command(i + 1, after["dpi"][i], after["dpi_colors"][i]) for i in range(4)]
         built += [rb.stage_count_command(4), rb.active_stage_command(after["dpi_stage"])]
-        built = {rb.packet(0x03, c, 64, write=True, device="mouse")[:len(c) + 1].hex(" ") for c in built}
+        built = {rb.packet(0x03, c, 64, write=True, device=MS)[:len(c) + 1].hex(" ") for c in built}
         self.assertLessEqual(built, set(capture["packets"]))
 
     def make(self, xy=None, colors=None, stage=4, count=4):
@@ -1252,7 +1329,7 @@ class LowBatteryNotificationTests(unittest.TestCase):
 
     @staticmethod
     def mouse(pct, charging=False, warning=20, status="ok"):
-        return rb.Battery("mouse", "ROG Keris II Origin", "omni", pct, charging, status, low_warning=warning)
+        return battery("mouse", "ROG Keris II Origin", "omni", pct, charging, status, low_warning=warning)
 
     def test_warning_level_is_parsed_from_reply(self):
         r = mouse_reply(50)
@@ -1269,7 +1346,7 @@ class LowBatteryNotificationTests(unittest.TestCase):
             self.assertIsNone(rb.query(FakeDevice([r]), OMNI_MOUSE).low_warning)
 
     def test_notifies_at_device_level_not_a_fixed_one(self):
-        self.assertEqual(self.run_check(self.mouse(25, warning=30)), ["mouse"])
+        self.assertEqual(self.run_check(self.mouse(25, warning=30)), [MS])
         self.assertIn("device warning level 30%", self.sent[0][1])
 
     def test_no_notification_above_device_level(self):
@@ -1291,19 +1368,19 @@ class LowBatteryNotificationTests(unittest.TestCase):
         self.assertEqual(len(self.sent), 1)
 
     def test_falls_back_to_default_without_device_level(self):
-        self.assertEqual(self.run_check(self.mouse(rb.DEFAULT_LOW_WARNING, warning=None)), ["mouse"])
+        self.assertEqual(self.run_check(self.mouse(rb.DEFAULT_LOW_WARNING, warning=None)), [MS])
 
     def test_corrupt_state_file_is_ignored(self):
         self.state.parent.mkdir(parents=True)
         self.state.write_text("not json")
-        self.assertEqual(self.run_check(self.mouse(5)), ["mouse"])
+        self.assertEqual(self.run_check(self.mouse(5)), [MS])
 
 
 class SwiftBarTests(unittest.TestCase):
     def test_title_and_low_color(self):
         out = rb.swiftbar([
-            rb.Battery("keyboard", "ROG Falchion RX LP", "omni", 82),
-            rb.Battery("mouse", "ROG Keris II Origin", "omni", 12),
+            battery("keyboard", "ROG Falchion RX LP", "omni", 82),
+            battery("mouse", "ROG Keris II Origin", "omni", 12),
         ])
         first = out.splitlines()[0]
         self.assertIn("82%", first)
@@ -1312,7 +1389,7 @@ class SwiftBarTests(unittest.TestCase):
         self.assertIn("sfimage=computermouse", out)
 
     def test_asleep_device(self):
-        out = rb.swiftbar([rb.Battery("mouse", "ROG Keris II Origin", "omni", None, status="asleep")])
+        out = rb.swiftbar([battery("mouse", "ROG Keris II Origin", "omni", None, status="asleep")])
         self.assertIn(":computermouse: –", out.splitlines()[0])
         self.assertIn("asleep", out)
 
@@ -1331,35 +1408,35 @@ class PerDeviceAllowlistTests(unittest.TestCase):
     def test_writes_only_for_their_own_device(self):
         for command in PerDeviceAllowlistTests.MOUSE_WRITES():
             with self.subTest(mouse=command.hex(" ")):
-                self.assertTrue(rb.is_allowed_write(command, "mouse"))
-                self.assertFalse(rb.is_allowed_write(command, "keyboard"))
+                self.assertTrue(rb.is_allowed_write(command, MS))
+                self.assertFalse(rb.is_allowed_write(command, KB))
                 with self.assertRaises(ValueError):
-                    rb.packet(0x02, command, 64, write=True, device="keyboard")
+                    rb.packet(0x02, command, 64, write=True, device=KB)
                 with self.assertRaises(ValueError):
-                    rb.packet(None, command, 65, write=True, device="keyboard")
+                    rb.packet(None, command, 65, write=True, device=KB)
         for command in PerDeviceAllowlistTests.KEYBOARD_WRITES():
             with self.subTest(keyboard=command.hex(" ")):
-                self.assertTrue(rb.is_allowed_write(command, "keyboard"))
-                self.assertFalse(rb.is_allowed_write(command, "mouse"))
+                self.assertTrue(rb.is_allowed_write(command, KB))
+                self.assertFalse(rb.is_allowed_write(command, MS))
                 with self.assertRaises(ValueError):
-                    rb.packet(0x03, command, 64, write=True, device="mouse")
+                    rb.packet(0x03, command, 64, write=True, device=MS)
 
     def test_reads_only_for_their_own_device(self):
         with self.assertRaises(ValueError):
-            rb.packet(0x02, rb.MOUSE_QUERY, 64, device="keyboard")
+            rb.packet(0x02, rb.MOUSE_QUERY, 64, device=KB)
         with self.assertRaises(ValueError):
-            rb.packet(0x02, rb.MOUSE_SETTINGS_QUERIES["led_logo"], 64, device="keyboard")
+            rb.packet(0x02, rb.MOUSE_SETTINGS_QUERIES["led_logo"], 64, device=KB)
         with self.assertRaises(ValueError):
-            rb.packet(0x03, rb.KEYBOARD_QUERY, 64, device="mouse")
+            rb.packet(0x03, rb.KEYBOARD_QUERY, 64, device=MS)
         with self.assertRaises(ValueError):
-            rb.packet(0x03, rb.KEYBOARD_SETTINGS_QUERIES["layout"], 64, device="mouse")
-        self.assertEqual(rb.packet(0x02, rb.KEYBOARD_QUERY, 64, device="keyboard")[:3].hex(" "), "02 12 01")
+            rb.packet(0x03, rb.KEYBOARD_SETTINGS_QUERIES["layout"], 64, device=MS)
+        self.assertEqual(rb.packet(0x02, rb.KEYBOARD_QUERY, 64, device=KB)[:3].hex(" "), "02 12 01")
 
     def test_report_id_must_match_the_device(self):
         with self.assertRaises(ValueError):
-            rb.packet(0x03, rb.keyboard_sleep_command(3), 64, write=True, device="keyboard")
+            rb.packet(0x03, rb.keyboard_sleep_command(3), 64, write=True, device=KB)
         with self.assertRaises(ValueError):
-            rb.packet(0x02, rb.power_command(3, 20), 64, write=True, device="mouse")
+            rb.packet(0x02, rb.power_command(3, 20), 64, write=True, device=MS)
         with self.assertRaises(ValueError):
             rb.packet(0x02, rb.KEYBOARD_QUERY, 64, device="printer")
         with self.assertRaises(TypeError):
@@ -1367,7 +1444,7 @@ class PerDeviceAllowlistTests(unittest.TestCase):
 
     def test_g_helper_keyboard_warning_is_refused(self):
         # G-Helper's 51 37 for the keyboard: AC sends 51 3a; 51 37 is the mouse's power command
-        self.assertFalse(rb.is_allowed_write(bytes.fromhex("51 37 00 00 03 00 14"), "keyboard"))
+        self.assertFalse(rb.is_allowed_write(bytes.fromhex("51 37 00 00 03 00 14"), KB))
 
 
 class KeyboardDirectTests(unittest.TestCase):
@@ -1376,9 +1453,9 @@ class KeyboardDirectTests(unittest.TestCase):
     def test_one_key_packet(self):
         commands = rb.keyboard_direct_packets(rb.keyboard_keys_value("01=ff0000"))
         self.assertEqual(commands, [bytes.fromhex("c0 81 01 00 01 ff 00 00")])
-        self.assertEqual(rb.packet(0x02, commands[0], 64, write=True, device="keyboard"),
+        self.assertEqual(rb.packet(0x02, commands[0], 64, write=True, device=KB),
                          bytes.fromhex("02 c0 81 01 00 01 ff 00 00").ljust(64, b"\0"))
-        self.assertEqual(rb.packet(None, commands[0], 65, write=True, device="keyboard")[:9],
+        self.assertEqual(rb.packet(None, commands[0], 65, write=True, device=KB)[:9],
                          bytes.fromhex("00 c0 81 01 00 01 ff 00 00"))
 
     def test_keys_sorted_and_all_in_15_key_packets(self):
@@ -1387,15 +1464,15 @@ class KeyboardDirectTests(unittest.TestCase):
         commands = rb.keyboard_direct_packets(rb.keyboard_keys_value("all=010203"))
         self.assertEqual([c[2] for c in commands], [14, 14, 14, 14, 14, 5])
         self.assertEqual(sum(c[2] for c in commands), 75)
-        self.assertTrue(all(rb.is_allowed_write(c, "keyboard") for c in commands))
+        self.assertTrue(all(rb.is_allowed_write(c, KB) for c in commands))
         for c in commands:                       # fits the Omni's 64-byte report with its ID
-            self.assertEqual(len(rb.packet(0x02, c, 64, write=True, device="keyboard")), 64)
+            self.assertEqual(len(rb.packet(0x02, c, 64, write=True, device=KB)), 64)
 
     def test_allowlist(self):
         ok = bytes.fromhex("c0 81 01 00 74 ff ff ff")
-        self.assertTrue(rb.is_allowed_write(ok, "keyboard"))
-        self.assertFalse(rb.is_allowed_write(ok, "mouse"))
-        self.assertFalse(rb.is_allowed_write(bytes.fromhex("c0 81 0f 00" + "01 ff ff ff" * 15), "keyboard"))
+        self.assertTrue(rb.is_allowed_write(ok, KB))
+        self.assertFalse(rb.is_allowed_write(ok, MS))
+        self.assertFalse(rb.is_allowed_write(bytes.fromhex("c0 81 0f 00" + "01 ff ff ff" * 15), KB))
         for bad in ("c0 81 01 00 00 ff ff ff",          # row 0 is not on the RX LP
                     "c0 81 01 00 06 ff ff ff",          # row 6 does not exist
                     "c0 81 01 00 79 ff ff ff",          # column 15 (65 %: 0..14)
@@ -1403,9 +1480,9 @@ class KeyboardDirectTests(unittest.TestCase):
                     "c0 81 00 00",                      # no keys
                     "c0 81 01 01 00 ff ff ff"):         # byte [3] not 00
             with self.subTest(bad=bad):
-                self.assertFalse(rb.is_allowed_write(bytes.fromhex(bad), "keyboard"))
+                self.assertFalse(rb.is_allowed_write(bytes.fromhex(bad), KB))
         with self.assertRaises(ValueError):
-            rb.packet(0x03, ok, 64, write=True, device="keyboard")
+            rb.packet(0x03, ok, 64, write=True, device=KB)
 
     def test_bad_specs_refused(self):
         for spec in ("", "00=ff0000", "06=ff0000", "00", "00=red", "zz=ff0000"):
@@ -1417,7 +1494,7 @@ class KeyboardDirectTests(unittest.TestCase):
         for w in data:
             if "packets" in w:                       # several packets, each acknowledged
                 with self.subTest(name=w["name"]):
-                    built = [rb.packet(0x02, c, 64, write=True, device="keyboard")
+                    built = [rb.packet(0x02, c, 64, write=True, device=KB)
                              for c in rb.keyboard_direct_packets(rb.keyboard_keys_value(w["keys"]))]
                     self.assertEqual([p[:len(bytes.fromhex(h))].hex(" ") for p, h in zip(built, w["packets"])],
                                      w["packets"])
@@ -1428,19 +1505,19 @@ class KeyboardDirectTests(unittest.TestCase):
             with self.subTest(name=w["name"]):
                 head = bytes.fromhex(w["packet"])
                 command = head[1:]
-                self.assertEqual(rb.is_allowed_write(command, "keyboard"), not w["keys"].startswith("00="))
+                self.assertEqual(rb.is_allowed_write(command, KB), not w["keys"].startswith("00="))
                 if w["keys"].startswith("00="):
                     continue                         # row 0 does not exist on the RX LP
                 wired = w.get("connection") == "wired"
                 built = rb.packet(None if wired else 0x02, rb.keyboard_direct_packets(rb.keyboard_keys_value(w["keys"]))[0],
-                                  65 if wired else 64, write=True, device="keyboard")
+                                  65 if wired else 64, write=True, device=KB)
                 self.assertEqual(built[:len(head)], head)
                 self.assertEqual(set(built[len(head):]), {0})
 
     def test_each_packet_waits_for_its_acknowledgement(self):
         self.assertEqual(rb.reply_expected(bytes.fromhex("c0 81 0e 00 01 ff 00 00")), bytes.fromhex("c0 82 0e 00"))
         self.assertIsNone(rb.reply_expected(bytes.fromhex("51 2c 00 00")))
-        target = next(t for t in rb.TARGETS if t.device == "keyboard" and t.pid == rb.PID_OMNI)
+        target = next(t for t in rb.TARGETS if t.device == KB and t.pid == rb.PID_OMNI)
 
         class Dev:
             def __init__(self, replies):
@@ -1527,7 +1604,7 @@ class KeyPresetTests(unittest.TestCase):
         self.assertEqual(colours[0x09], (0, 0, 0))
         packets = rb.keyboard_direct_packets(colours)
         self.assertEqual([c[2] for c in packets], [14, 14, 14, 14, 13])
-        self.assertTrue(all(rb.is_allowed_write(c, "keyboard") for c in packets))
+        self.assertTrue(all(rb.is_allowed_write(c, KB) for c in packets))
         with self.assertRaises(ValueError):
             rb.keyboard_keys_spec("@missing", True, self.path)
         self.assertEqual(rb.keyboard_keys_spec("01=00ff00", True, self.path), {1: (0, 0xFF, 0)})
@@ -1542,7 +1619,7 @@ class BuiltinKeyPresetTests(unittest.TestCase):
                 with self.subTest(iso=iso, name=name):
                     self.assertEqual(len(keys), count)
                     for packet in rb.keyboard_direct_packets(rb.key_preset_colours(keys, iso)):
-                        self.assertTrue(rb.is_allowed_write(packet, "keyboard"))
+                        self.assertTrue(rb.is_allowed_write(packet, KB))
         gaming = rb.builtin_key_presets(True)["Gaming"]
         self.assertEqual({gaming[k] for k in rb.KEY_GROUPS["wasd"] + rb.KEY_GROUPS["arrows"]}, {"#ff0000"})
         self.assertEqual(rb.builtin_key_presets(True)["Typing"][0x23], "#0000ff")      # F
@@ -1580,7 +1657,7 @@ class KeyboardWriteTests(unittest.TestCase):
             speeds = {v: k for k, v in rb.KEYBOARD_LIGHT_SPEEDS[effect].items()}
             with self.subTest(name=w["name"]):
                 command = rb.keyboard_light_command(effect, raw[6], "#" + raw[10:13].hex(), speeds[raw[5]])
-                self.assertEqual(rb.packet(0x02, command, 64, write=True, device="keyboard"), raw)
+                self.assertEqual(rb.packet(0x02, command, 64, write=True, device=KB), raw)
                 checked += 1
         self.assertGreaterEqual(checked, 17)     # every single-colour packet AC sent, starry night etc. included
 
@@ -1597,7 +1674,7 @@ class KeyboardWriteTests(unittest.TestCase):
             effect, gradient, direction = cases[w["name"]]
             with self.subTest(name=w["name"]):
                 commands = rb.keyboard_light_commands(effect, 50, gradient=gradient, direction=direction)
-                built = [rb.packet(0x02, c, 64, write=True, device="keyboard") for c in commands]
+                built = [rb.packet(0x02, c, 64, write=True, device=KB) for c in commands]
                 self.assertEqual(built, [bytes.fromhex(p) for p in w["packets"]])
 
     def test_gradient_chunks_are_checked_one_by_one(self):
@@ -1611,9 +1688,9 @@ class KeyboardWriteTests(unittest.TestCase):
                     last[:3] + b"\x03" + last[4:],                # chunk index 03
                     bytes.fromhex("51 2c 07 01 0f 32 00 01 ff ff f6 00 01 ff 00 00 fa ff")):   # quicksand [7] 01
             with self.subTest(command=bad.hex(" ")):
-                self.assertFalse(rb.is_allowed_write(bad, "keyboard"))
-                self.assertFalse(rb.is_allowed_write(bad, "mouse"))
-        self.assertTrue(all(rb.is_allowed_write(c, "keyboard") for c in (first, middle, last)))
+                self.assertFalse(rb.is_allowed_write(bad, KB))
+                self.assertFalse(rb.is_allowed_write(bad, MS))
+        self.assertTrue(all(rb.is_allowed_write(c, KB) for c in (first, middle, last)))
         with self.assertRaises(ValueError):
             rb.keyboard_light_commands("rainbow", 50, gradient="aurora")
         with self.assertRaises(ValueError):
@@ -1679,8 +1756,8 @@ class KeyboardWriteTests(unittest.TestCase):
                 raw = bytes.fromhex(w["packet"])
                 with self.subTest(block=block, name=w["name"]):
                     if raw[0] == 0x03:                       # AC's lighting off also sends 51 36 to the mouse
-                        self.assertFalse(rb.is_allowed_write(raw[1:7], "mouse"))
-                        self.assertFalse(rb.is_allowed_write(raw[1:7], "keyboard"))
+                        self.assertFalse(rb.is_allowed_write(raw[1:7], MS))
+                        self.assertFalse(rb.is_allowed_write(raw[1:7], KB))
                         continue
                     if raw[1:3] == rb.KEYBOARD_WARNING_WRITE:
                         commands = [rb.keyboard_warning_command(raw[5])]
@@ -1696,16 +1773,16 @@ class KeyboardWriteTests(unittest.TestCase):
                                            background="#" + raw[16:19].hex())
                         commands = rb.keyboard_light_commands(effect, raw[6], "#" + raw[10:13].hex(), speed, **options)
                     self.assertEqual(len(commands), 1)
-                    self.assertEqual(rb.packet(0x02, commands[0], 64, write=True, device="keyboard"), raw)
+                    self.assertEqual(rb.packet(0x02, commands[0], 64, write=True, device=KB), raw)
                     checked += 1
         self.assertGreaterEqual(checked, 90)
-        self.assertEqual(rb.packet(0x02, rb.KEYBOARD_SAVE_COMMAND, 64, write=True, device="keyboard"),
+        self.assertEqual(rb.packet(0x02, rb.KEYBOARD_SAVE_COMMAND, 64, write=True, device=KB),
                          bytes.fromhex(data["warning_levels"]["save"]))
 
     def test_off_is_acs_black_static(self):
         off = bytes.fromhex(self.captures()["capture_4"]["brightness_off"]["writes"][-1]["packet"])
         self.assertEqual(rb.packet(0x02, rb.keyboard_light_command("off", 100, "#ff0000"), 64, write=True,
-                                   device="keyboard"), off)                  # brightness and colour are fixed
+                                   device=KB), off)                  # brightness and colour are fixed
         value = rb.keyboard_light_value("off", 80)
         self.assertEqual((value["brightness"], value["color"], rb.keyboard_effect_read("off")), (4, "#000000", "static"))
 
@@ -1738,18 +1815,18 @@ class KeyboardWriteTests(unittest.TestCase):
                      "51 2c 05 02 64 32 00 00 02 07 0e f5 00 ff 1d 00 06 ff",   # ripple with a direction
                      "51 2c 04 02 3e 32 00 00 02 01 0e f5 00 ff"):              # one stop
             with self.subTest(command=hex_):
-                self.assertFalse(rb.is_allowed_write(bytes.fromhex(hex_), "keyboard"))
+                self.assertFalse(rb.is_allowed_write(bytes.fromhex(hex_), KB))
 
     def test_warning_never(self):
         self.assertEqual(rb.keyboard_warning_command(0).hex(" "), "51 3a 00 00 00")
         s = rb.KeyboardSettings("k", "omni")
         rb.parse_keyboard_settings(s, "battery", bytes.fromhex("12 01 00 00 00 46 02 01 00 00 46 81 0f 00"))
         self.assertEqual((s.low_warning, rb.warning_text(s.low_warning)), (0, "never"))
-        self.assertEqual(rb.parse_warning("keyboard", bytes.fromhex("12 01 00 00 00 46 02 01 00 00 46"), 0), 0)
-        self.assertIsNone(rb.parse_warning("mouse", bytes.fromhex("12 07 00 00 46 02 00 00 00 00"), 0))
-        battery = rb.Battery("keyboard", "Falchion", "omni", 3, low_warning=0)
+        self.assertEqual(rb.parse_warning(KB, bytes.fromhex("12 01 00 00 00 46 02 01 00 00 46"), 0), 0)
+        self.assertIsNone(rb.parse_warning(MS, bytes.fromhex("12 07 00 00 46 02 00 00 00 00"), 0))
+        low = battery("keyboard", "Falchion", "omni", 3, low_warning=0)
         notes = []
-        self.assertEqual(rb.check_low_battery([battery], Path(self.tmp.name) / "state.json",
+        self.assertEqual(rb.check_low_battery([low], Path(self.tmp.name) / "state.json",
                                               lambda *a: notes.append(a)), [])
         self.assertEqual(notes, [])                                           # set to never: Squire is quiet too
 
@@ -1773,16 +1850,16 @@ class KeyboardWriteTests(unittest.TestCase):
                     command = rb.keyboard_sleep_command(rb.POWER_OFF_MINUTES[raw[5]])
                 else:
                     command = rb.keyboard_warning_command(raw[5])
-                self.assertEqual(rb.packet(0x02, command, 64, write=True, device="keyboard"), raw)
+                self.assertEqual(rb.packet(0x02, command, 64, write=True, device=KB), raw)
         save = bytes.fromhex(self.captures()["save"]["packet"])
-        self.assertEqual(rb.packet(0x02, rb.KEYBOARD_SAVE_COMMAND, 64, write=True, device="keyboard"), save)
+        self.assertEqual(rb.packet(0x02, rb.KEYBOARD_SAVE_COMMAND, 64, write=True, device=KB), save)
 
     def test_squire_writes_confirmed_on_the_device(self):
         data = self.captures()["squire_writes"]["writes"]
         for w in data:
             with self.subTest(name=w["name"]):
                 if w["function"] == "keyboard_light_commands":
-                    built = [rb.packet(0x02, c, 64, write=True, device="keyboard")
+                    built = [rb.packet(0x02, c, 64, write=True, device=KB)
                              for c in rb.keyboard_light_commands(*w["args"], **w.get("kwargs", {}))]
                     heads = [bytes.fromhex(p) for p in w["packets"]]
                     self.assertEqual([p[:len(h)] for p, h in zip(built, heads)], heads)
@@ -1791,7 +1868,7 @@ class KeyboardWriteTests(unittest.TestCase):
                     continue
                 command = getattr(rb, w["function"])(*w["args"])
                 head = bytes.fromhex(w["packet"])
-                packet = rb.packet(0x02, command, 64, write=True, device="keyboard")
+                packet = rb.packet(0x02, command, 64, write=True, device=KB)
                 self.assertEqual(packet[:len(head)], head)
                 self.assertEqual(set(packet[len(head):]), {0})
                 if "read_back" in w and w["function"] == "keyboard_light_command":
@@ -1808,7 +1885,7 @@ class KeyboardWriteTests(unittest.TestCase):
                         rb.parse_keyboard_settings(s, "battery", bytes.fromhex(w["after_power_cycle"])[1:])
                         self.assertEqual({k: getattr(s, k) for k in w["expect"]}, w["expect"])
                 if w.get("save"):
-                    self.assertEqual(rb.packet(0x02, rb.KEYBOARD_SAVE_COMMAND, 64, write=True, device="keyboard")[:3].hex(" "),
+                    self.assertEqual(rb.packet(0x02, rb.KEYBOARD_SAVE_COMMAND, 64, write=True, device=KB)[:3].hex(" "),
                                      w["save_packet"])
 
     def test_defaults_and_wired_framing(self):
@@ -1817,7 +1894,7 @@ class KeyboardWriteTests(unittest.TestCase):
         self.assertEqual(rb.keyboard_light_command("reactive", 100, "#0002ff")[4], 0x0F)   # AC's normal
         self.assertEqual(rb.keyboard_light_command("color-cycle", 50, "#ff0000")[9:], b"\0\0\0")
         self.assertEqual(rb.keyboard_sleep_command(None).hex(" "), "51 38 00 00 ff")
-        data = rb.packet(None, rb.keyboard_sleep_command(3), 65, write=True, device="keyboard")
+        data = rb.packet(None, rb.keyboard_sleep_command(3), 65, write=True, device=KB)
         self.assertEqual((len(data), data[:6].hex(" ")), (65, "00 51 38 00 00 02"))
 
     def test_invalid_values_are_refused(self):
@@ -1842,7 +1919,7 @@ class KeyboardWriteTests(unittest.TestCase):
                      "51 38 00 00 05", "51 38 00 01 02", "51 3a 00 00 3c", "51 3a 00 00 19",
                      "50 03", "50 02 01", "51 28 00 00 00 64 ff 00 00 00 00 00"):
             with self.subTest(command=hex_):
-                self.assertFalse(rb.is_allowed_write(bytes.fromhex(hex_), "keyboard"))
+                self.assertFalse(rb.is_allowed_write(bytes.fromhex(hex_), KB))
 
     def make(self, awake=True, keep=True, save_echo=True, chunk_echo=True):
         """Fake Falchion on the Omni: keeps effect, sleep and warning like the real one; never reports a colour."""
@@ -1982,7 +2059,7 @@ class KeyboardWriteTests(unittest.TestCase):
         backend, sent, _ = self.make()
         for command in (rb.power_command(5, 20), lambda before: rb.power_command(5, 20)):
             with self.assertRaises(ValueError):
-                rb.write_verified(command, "battery", lambda s: {}, lambda a, b: True, hid=backend, device="keyboard")
+                rb.write_verified(command, "battery", lambda s: {}, lambda a, b: True, hid=backend, device=KB)
         self.assertNotIn("51 37", [p[1:3].hex(" ") for p in sent])
 
 

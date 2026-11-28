@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import Optional
 
 from . import registry
-from .transport import enumerate_paths
 
 HID_CONNECTIONS = ("omni", "wired")   # in the order they are tried; Bluetooth has no vendor collection
 CONNECTION_LABELS = {"omni": "Omni receiver", "wired": "Wired", "bluetooth": "Bluetooth"}
@@ -15,7 +14,7 @@ CONNECTION_LABELS = {"omni": "Omni receiver", "wired": "Wired", "bluetooth": "Bl
 
 @dataclass(frozen=True)
 class Target:
-    device: str                # kind: "keyboard" | "mouse"
+    device: str                # model id from devices.json ("keris-ii-origin"): the identity, keys all state
     name: str
     pid: int
     report_id: Optional[int]   # None = unnumbered report (leading 0x00, 64-byte payload)
@@ -23,6 +22,7 @@ class Target:
     report_lens: tuple         # candidate total write sizes (incl. report-ID byte), tried in order
     connection: str = "omni"   # "omni" | "wired"
     interface: Optional[int] = None   # USB interface of the vendor collection (Omni 2, keyboard 1, mouse 0)
+    kind: str = ""             # "keyboard" | "mouse": icons and wording only
 
 
 def build_targets(devices) -> list:
@@ -35,25 +35,21 @@ def build_targets(devices) -> list:
                 continue
             report_id = registry.byte(route["report_id"]) if "report_id" in route else None
             query = device.read(device.capability("battery")["read"])
-            targets.append(Target(device.kind, device.name, int(route["pid"], 16), report_id, query,
-                                  tuple(route["report_lengths"]), connection, route.get("interface")))
+            targets.append(Target(device.id, device.name, int(route["pid"], 16), report_id, query,
+                                  tuple(route["report_lengths"]), connection, route.get("interface"), device.kind))
     return targets
-
-
-def target_paths(hid, vendor_id: int, target: Target) -> list:
-    """Paths of the target's vendor collection (only the route's interface)."""
-    return enumerate_paths(hid, vendor_id, target.pid, target.interface)
 
 
 def connection_label(connection: str) -> str:
     return CONNECTION_LABELS.get(connection, connection)
 
 
-def best_reading(hid: list, bluetooth: list, kinds=("keyboard", "mouse")) -> list:
+def best_reading(hid: list, bluetooth: list, order) -> list:
     """Best available route per device: HID wins when it has a value; otherwise the Bluetooth reading, if any;
-    otherwise HID's status (same rule as Bluetooth.merge in SquireCore). Readings need .device and .percent."""
+    otherwise HID's status (same rule as Bluetooth.merge in SquireCore). Readings need .device (model id) and
+    .percent; `order` = the model ids in devices.json order."""
     merged = []
-    for device in kinds:
+    for device in order:
         wired = next((b for b in hid if b.device == device), None)
         ble = next((b for b in bluetooth if b.device == device and b.percent is not None), None)
         choice = wired if wired is not None and wired.percent is not None else \
