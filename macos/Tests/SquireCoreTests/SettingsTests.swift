@@ -72,7 +72,8 @@ private func json() throws -> [String: Any] {
                 #expect(s.receiverFirmware == nil && expect["receiver_firmware"] is NSNull)
             }
             for (zone, value) in expect["leds"] as? [String: [String: Any]] ?? [:] {
-                let led = try #require(s.leds[try #require(LEDZone(rawValue: zone))])
+                let ledZone = try #require(LEDZone(rawValue: zone))
+                let led = try #require(s.leds[ledZone])
                 #expect(led.mode.name == value["mode"] as? String)
                 #expect(led.brightness == value["brightness"] as? Int)
                 #expect(led.color.hex == value["color"] as? String)
