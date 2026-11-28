@@ -257,3 +257,20 @@ private func decodeSingle(_ raw: [UInt8]) -> KeyboardLight? {
         #expect(!KeyboardEditing.canEditSleep(unknown))                          // code 05: not "never"
     }
 }
+
+/// A multi-chunk write refused on a chunk (ff aa only) is repeated once in full; nothing else is (same rule as
+/// squirelib.session.write_verified, measured 2026-11-29: protocol.json keyboard_writes.omni_chunk_timing).
+@Suite struct ChunkRepeatTests {
+    @Test func onlyRefusedChunksOfEchoedMultiChunkWrites() throws {
+        let rainbow = try KeyboardLighting.commands(KeyboardLight(effect: "rainbow"))
+        #expect(rainbow.count == 3 && rainbow.allSatisfy { $0.reply == nil })
+        #expect(SquireProtocol.repeatsRefusedChunk(.asleep, chunks: rainbow.count, acknowledged: false))
+        #expect(!SquireProtocol.repeatsRefusedChunk(.noResponse, chunks: 3, acknowledged: false))   // silence: no
+        #expect(!SquireProtocol.repeatsRefusedChunk(.error, chunks: 3, acknowledged: false))        // write failed
+        #expect(!SquireProtocol.repeatsRefusedChunk(.asleep, chunks: 1, acknowledged: false))       // one packet
+        let keys = try KeyboardDirect.commands(Dictionary(uniqueKeysWithValues: KeyboardDirect.keys.map { ($0, RGB(255, 0, 0)) }))
+        #expect(keys.count > 1 && keys.allSatisfy { $0.reply != nil })
+        #expect(!SquireProtocol.repeatsRefusedChunk(.asleep, chunks: keys.count, acknowledged: true))  // per-key colours
+        #expect(SquireProtocol.chunkRepeatPauseMs == 300)
+    }
+}
