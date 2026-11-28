@@ -74,6 +74,7 @@ class DeviceCapabilities:
 
     def __init__(self, device: registry.Device):
         self.device = device
+        self.id = device.id           # the model id: what CAPABILITIES is keyed by
         self.kind = device.kind
         self.confirmed_prefixes = device.confirmed_write_prefixes()
         self.items = {name: CLASSES_BY_NAME[name](device, self) for name in device.data["capabilities"]}

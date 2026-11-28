@@ -9,6 +9,16 @@ from pathlib import Path
 import squire
 from squirelib import capabilities, registry
 
+
+# Devices are named by their model id (devices.json); the tests name them by kind and map here.
+KB, MS = squire.KEYBOARD.id, squire.MOUSE.id
+ID = {"keyboard": KB, "mouse": MS}
+
+
+def battery(kind, *args, **kwargs):
+    """A Battery for the one model of this kind (device = model id)."""
+    return squire.Battery(ID[kind], *args, kind=kind, **kwargs)
+
 ROOT = Path(__file__).parent
 DATA = json.loads((ROOT / "devices.json").read_text())
 PROTOCOL = json.loads((ROOT / "protocol.json").read_text())
@@ -168,7 +178,7 @@ class ModelTests(unittest.TestCase):
 
     def test_write_must_have_a_confirmed_prefix(self):
         polling = squire.polling_command(500)
-        self.assertTrue(squire.is_allowed_write(polling, "mouse"))
+        self.assertTrue(squire.is_allowed_write(polling, MS))
         data = copy.deepcopy(DATA)
         command(data, "mouse", "polling")["status"] = "unconfirmed"
         caps = capabilities.for_device(registry.Registry(data).by_kind("mouse"))
@@ -183,12 +193,12 @@ class ModelTests(unittest.TestCase):
         for kind, caps in squire.CAPABILITIES.items():
             for prefix in caps.confirmed_prefixes:
                 self.assertIsNotNone(caps.owner_of(prefix), f"{kind} {prefix.hex(' ')} has no capability")
-        self.assertIs(squire.CAPABILITIES["mouse"].owner_of(squire.polling_command(500)).name, "polling")
-        self.assertIs(squire.CAPABILITIES["mouse"].owner_of(squire.dpi_command(1, 800, "#ff0000")).name, "dpi")
-        self.assertIs(squire.CAPABILITIES["mouse"].owner_of(squire.angle_tuning_command(5)).name, "sensor")
-        self.assertIsNone(squire.CAPABILITIES["keyboard"].owner_of(squire.polling_command(500)))
-        self.assertEqual(squire.CAPABILITIES["mouse"].save_command, bytes([0x50, 0x03]))
-        self.assertEqual(squire.CAPABILITIES["keyboard"].save_command, bytes([0x50, 0x55]))
+        self.assertIs(squire.CAPABILITIES[MS].owner_of(squire.polling_command(500)).name, "polling")
+        self.assertIs(squire.CAPABILITIES[MS].owner_of(squire.dpi_command(1, 800, "#ff0000")).name, "dpi")
+        self.assertIs(squire.CAPABILITIES[MS].owner_of(squire.angle_tuning_command(5)).name, "sensor")
+        self.assertIsNone(squire.CAPABILITIES[KB].owner_of(squire.polling_command(500)))
+        self.assertEqual(squire.CAPABILITIES[MS].save_command, bytes([0x50, 0x03]))
+        self.assertEqual(squire.CAPABILITIES[KB].save_command, bytes([0x50, 0x55]))
 
     def test_every_capability_in_the_model_has_a_module(self):
         for device in squire.DEVICES.devices:
@@ -199,7 +209,7 @@ class ModelTests(unittest.TestCase):
         """Moving the profile / firmware offsets in devices.json moves what the parser reads (no hard-coded copy)."""
         p = bytes([0x12, 0x00, 0, 0, 0x08, 0x00, 0x07, 0, 0, 0, 0x02, 0, 0, 0, 0x0a, 0x00, 0x01, 0, 0, 0, 0x03] + [0] * 43)
         s = squire.MouseSettings("", "omni")
-        squire.CAPABILITIES["mouse"]["profile"].parse(s, "profile", p)
+        squire.CAPABILITIES[MS]["profile"].parse(s, "profile", p)
         self.assertEqual((s.profile, s.firmware, s.receiver_firmware), (3, "01.00.0A", "07.00.08"))
         data = copy.deepcopy(DATA)
         device(data, "mouse")["capabilities"]["profile"].update(profile=20, profile_base=1, receiver_firmware=14,
@@ -246,11 +256,11 @@ class ModelTests(unittest.TestCase):
         self.assertIsNone(s.profile)
 
     def test_never_switch_profile_or_debounce(self):
-        for kind in ("keyboard", "mouse"):
-            prefixes = squire.WRITE_PREFIXES[kind]
+        for device in (KB, MS):
+            prefixes = squire.WRITE_PREFIXES[device]
             self.assertFalse(any(bytes([0x50, 0x02]).startswith(p) or p.startswith(bytes([0x50, 0x02]))
                                  for p in prefixes))
-        self.assertFalse(squire.is_allowed_write(bytes([0x51, 0x31, 0x05, 0x00, 0x01]), "mouse"))
+        self.assertFalse(squire.is_allowed_write(bytes([0x51, 0x31, 0x05, 0x00, 0x01]), MS))
 
     def test_routes_in_priority_order(self):
         mouse = squire.DEVICES.by_kind("mouse")
@@ -259,18 +269,18 @@ class ModelTests(unittest.TestCase):
         self.assertEqual((omni["pid"], omni["interface"], omni["report_lengths"]), ("1ace", 2, [64]))
 
     def test_targets_unchanged(self):
-        self.assertEqual([(t.device, t.name, hex(t.pid), t.report_id, t.query.hex(), t.report_lens)
+        self.assertEqual([(t.device, t.kind, t.name, hex(t.pid), t.report_id, t.query.hex(), t.report_lens)
                           for t in squire.TARGETS], [
-            ("keyboard", "ROG Falchion RX LP", "0x1ace", 0x02, "1201", (64,)),
-            ("mouse", "ROG Keris II Origin", "0x1ace", 0x03, "1207", (64,)),
-            ("keyboard", "ROG Falchion RX LP", "0x1b04", None, "1201", (65,)),
-            ("mouse", "ROG Keris II Origin", "0x1c0c", None, "1207", (65, 64)),
+            ("falchion-rx-lp", "keyboard", "ROG Falchion RX LP", "0x1ace", 0x02, "1201", (64,)),
+            ("keris-ii-origin", "mouse", "ROG Keris II Origin", "0x1ace", 0x03, "1207", (64,)),
+            ("falchion-rx-lp", "keyboard", "ROG Falchion RX LP", "0x1b04", None, "1201", (65,)),
+            ("keris-ii-origin", "mouse", "ROG Keris II Origin", "0x1c0c", None, "1207", (65, 64)),
         ])
         self.assertEqual(squire.HID_INTERFACES, {0x1ACE: 2, 0x1B04: 1, 0x1C0C: 0})
 
     def test_bluetooth_matches_protocol_json(self):
         devices = PROTOCOL["bluetooth"]["devices"]
-        self.assertEqual({int(d["product_id"], 16): k for k, d in devices.items()}, squire.BLUETOOTH_PIDS)
+        self.assertEqual({int(d["product_id"], 16): ID[k] for k, d in devices.items()}, squire.BLUETOOTH_PIDS)
 
     def test_by_kind_needs_exactly_one(self):
         data = copy.deepcopy(DATA)
@@ -295,7 +305,7 @@ class LayerTests(unittest.TestCase):
 
     def test_targets_carry_connection_and_interface_from_the_routes(self):
         self.assertEqual([(t.device, t.connection, t.interface) for t in squire.TARGETS], [
-            ("keyboard", "omni", 2), ("mouse", "omni", 2), ("keyboard", "wired", 1), ("mouse", "wired", 0)])
+            (KB, "omni", 2), (MS, "omni", 2), (KB, "wired", 1), (MS, "wired", 0)])
 
     def test_exchange_writes_only_what_build_returns(self):
         from squirelib import protocol
