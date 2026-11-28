@@ -90,10 +90,9 @@ gets the plain stage (one card per zone, same editors). The sidebar lists only d
 access, Bluetooth only), "No devices found" + hint otherwise.
 
 Status: stages 1–3 (devices.json, transport/route/protocol split, capabilities, Swift runtime loading + capability
-split) merged in PRs #13–#15. Stage 4 (windows on editors): Linux merged in PR #18 (2026-11-28, .deb tested by
-the owner on Ubuntu 26.04); still to do: the macOS SettingsWindow.swift split + "only devices found" sidebar (on the
-Mac, own PR). Stage 5: a
-second model as proof, ideally another ASUS mouse on the same protocol (a Reddit user may test; owner asks then).
+split) merged in PRs #13–#15. Stage 4 (windows on editors) merged on 2026-11-28: Linux in PR #18 (.deb tested
+by the owner on Ubuntu 26.04), macOS in PR #20 (tested on the owner's Mac). Next, stage 5: a second model as proof,
+ideally another ASUS mouse on the same protocol (a Reddit user may test; owner asks then).
 Process (owner): merge each stage via PR, no release until the whole refactoring is done. Test each stage on the
 .deb: /usr/share/squire-gear has every new file, squire --version / --list / --debug / --settings /
 --keyboard-settings, tray + Settings… with both devices; on the Mac swift test, squire-probe, the app.
@@ -234,7 +233,7 @@ Windows capture setup (owner's PC): USBPcap, Omni = \\.\USBPcap2 device 8, USBPc
 Done so far: 0.1–0.4.1 (batteries, wired, notifications, macOS app, Linux tray, About + icon-only mode, mouse and
 keyboard configuration incl. per-key colours and presets on both platforms, Bluetooth battery); details in git
 history and PRs.
-- [ ] Refactoring stage 4 macOS + stage 5 (see Architecture)
+- [ ] Refactoring stage 5: a second model (see Architecture)
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget
