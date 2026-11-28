@@ -97,11 +97,14 @@ with behaviour snapshots and --demo screenshots), each its own branch + PR:
 1. (done, PR #23) Model id as identity (Python): `Target.device`, `Battery.device`, `Sessions` and the capability maps keyed by model
    id (`kind` a field next to it); report IDs and packet lengths only from the `Target`, no route assumed (no Omni
    lookup per device). `--json` shows `device` = model id plus `kind`.
-2. Pages on capabilities: a page holds `caps = squire.capabilities_of(model)` and maps each pending key to one
+2. (done, PR #24) Pages on capabilities: a page holds `caps = squire.capabilities_of(model)` and maps each pending key to one
    `Change` (`mouse_change` / `kb_change`); Show bytes lists `Change.commands(before)` (built on the read with the
    earlier changes applied), Apply runs `squire.apply_change(change, model.id)`; no `squire.set_*` / `*_command` in
    the window.
-3. Echo match length per command in devices.json (today `read_match()` and the chunk rule in session.py).
+3. Echo match length per command in devices.json: optional `"echo"` on a command; default = the whole read (incl.
+   the sub-command: `12 03 01` echoes the zone, captures in mouse_settings), 2 bytes of a write; lighting `"echo": 4`
+   (command + effect + chunk index). `Device.echo_length()` / `Model.echoLength()`; replaces `read_match()` and the
+   chunk rule (Python matched `12 03 xx` on 2 bytes, Swift on 3).
 4. squire.py down to CLI + `__version__`: settings dataclasses, Bluetooth parsing, key presets, lighting memory,
    notifications and SwiftBar output into squirelib; the re-exported constants go away once nothing uses them.
 5. Swift the same: model id as identity in SettingsStore / HIDReader / Battery, pages generic like Linux.

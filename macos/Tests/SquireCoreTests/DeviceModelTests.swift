@@ -17,6 +17,32 @@ private func mouse() throws -> DeviceModels.Model { try #require(try models().mo
 private func named(_ table: [DeviceModels.Named]) -> [String] { table.map { "\($0.name)=\(ReplyParser.hex([$0.value.value]))" } }
 private func named(_ table: [(String, UInt8)]) -> [String] { table.map { "\($0.0)=\(ReplyParser.hex([$0.1]))" } }
 
+/// How much of a command its reply echoes comes from devices.json (same rule as squirelib.registry.echo_length):
+/// whole reads, 2 bytes of a write, 4 for keyboard lighting (command + effect + chunk index).
+@Suite struct EchoLengthTests {
+    @Test func reads() throws {
+        let m = try mouse()
+        let reads: [[UInt8]] = [[0x12, 0x07], [0x12, 0x00], [0x12, 0x04, 0x02], [0x12, 0x03, 0x01], [0x12, 0x06]]
+        #expect(reads.map { m.echoLength($0) } == [2, 2, 3, 3, 2])
+        #expect(try keyboard().echoLength([0x12, 0x12]) == 2)
+        #expect(SettingsQuery.ledWheel.command.echoLength == 3)
+        #expect(KeyboardQuery.layout.command.echoLength == 2)
+    }
+
+    @Test func writes() throws {
+        let m = try mouse()
+        let k = try keyboard()
+        #expect(m.echoLength([0x51, 0x28, 0x01, 0x00, 0x00, 0x64, 0xff, 0x00, 0x00]) == 2)
+        #expect(m.echoLength([0x50, 0x03]) == 2)
+        #expect(k.echoLength([0x51, 0x2c, 0x04, 0x02, 0x3e]) == 4)
+        #expect(k.echoLength([0x51, 0x38, 0x00, 0x00, 0x02]) == 2)
+        #expect(try Command.setLED(.logo, LEDState(mode: .static, brightness: 100, color: RGB(0x3d, 0x8b, 0xff))).echoLength == 2)
+        #expect(try KeyboardLighting.commands(KeyboardLight(effect: "static")).map { $0.echoLength } == [4])
+        let keys = try KeyboardDirect.commands([0x01: RGB(255, 0, 0)])
+        #expect(keys.map { $0.expectedReply } == [[0xc0, 0x82, 0x01, 0x00]])     // acknowledged, not echoed
+    }
+}
+
 /// devices.json (repo root) decodes strictly; a broken copy does not.
 @Suite struct DeviceModelDecodingTests {
     @Test func decodes() throws {

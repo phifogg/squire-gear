@@ -58,14 +58,26 @@ private func json() throws -> [String: Any] {
         #expect(!captures.isEmpty)
         for capture in captures {
             let query = try #require(SettingsQuery(rawValue: capture["command"] as! String))
+            let reply = bytes(capture["reply"] as! String)
+            // no report ID over the cable: the echo (as long as devices.json says, 12 03 xx with the zone) is at [0]
+            #expect(ReplyParser.echoIndex(in: reply, query: Array(query.command.bytes.prefix(query.command.echoLength))) == 0)
             var s = MouseSettings(connection: .wired)
-            s.apply(query, bytes(capture["reply"] as! String))
+            s.apply(query, reply)
             let expect = capture["expect"] as! [String: Any]
-            #expect(s.profile == expect["profile"] as? Int)
-            #expect(s.dpiStage == expect["dpi_stage"] as? Int)
-            #expect(s.dpiStageCount == expect["dpi_stage_count"] as? Int)
-            #expect(s.firmware == expect["firmware"] as? String)
-            #expect(s.receiverFirmware == nil && expect["receiver_firmware"] is NSNull)
+            if query == .profile {
+                #expect(s.profile == expect["profile"] as? Int)
+                #expect(s.dpiStage == expect["dpi_stage"] as? Int)
+                #expect(s.dpiStageCount == expect["dpi_stage_count"] as? Int)
+                #expect(s.firmware == expect["firmware"] as? String)
+                #expect(s.receiverFirmware == nil && expect["receiver_firmware"] is NSNull)
+            }
+            for (zone, value) in expect["leds"] as? [String: [String: Any]] ?? [:] {
+                let ledZone = try #require(LEDZone(rawValue: zone))
+                let led = try #require(s.leds[ledZone])
+                #expect(led.mode.name == value["mode"] as? String)
+                #expect(led.brightness == value["brightness"] as? Int)
+                #expect(led.color.hex == value["color"] as? String)
+            }
         }
     }
 

@@ -14,6 +14,9 @@ SCHEMA = 1
 KINDS = ("keyboard", "mouse")
 CONNECTIONS = ("omni", "wired", "bluetooth")      # also the route priority: cable / receiver first, Bluetooth last
 STATUSES = ("confirmed", "unconfirmed")           # only "confirmed" is ever sent; the rest is --dry-run only
+# How many leading bytes of a command its reply echoes (and is matched on), unless the command says "echo": a read is
+# echoed whole (12 04 02, 12 03 01: the sub-command too), a write on its first two bytes (51 28 ...).
+WRITE_ECHO = 2
 
 _HEX2 = re.compile(r"^[0-9a-f]{2}$")
 _HEX4 = re.compile(r"^[0-9a-f]{4}$")
@@ -450,6 +453,9 @@ def check(data) -> list:
                 exact = c.field(cmd, "bytes", cw, str, pattern=_BYTES)
                 if exact is not None and not exact.startswith("12 "):
                     c.fail(f"{cw}.bytes", "a read must be a get request (12 xx)")
+            echo = c.field(cmd, "echo", cw, int, required=False, low=2, high=63)
+            if echo is not None and not write and isinstance(cmd.get("bytes"), str) and echo > len(cmd["bytes"].split()):
+                c.fail(f"{cw}.echo", f"{echo} is longer than the read")
             c.field(cmd, "reply", cw, str, required=False, pattern=_BYTES)
             status = c.field(cmd, "status", cw, str)
             if status is not None and status not in STATUSES:
@@ -516,6 +522,20 @@ class Device:
         """{name: bytes} of the read commands in file order (confirmed ones only, unless confirmed=False)."""
         return {c["name"]: hex_bytes(c["bytes"]) for c in self.data["commands"]
                 if not c.get("write") and (c["status"] == "confirmed" or not confirmed)}
+
+    def echo_length(self, command: bytes) -> int:
+        """How many leading bytes of `command` its reply echoes: the command's "echo" in devices.json, else the whole
+        read / WRITE_ECHO for a write (the write found by its longest prefix)."""
+        for c in self.data["commands"]:
+            if not c.get("write") and hex_bytes(c["bytes"]) == command:
+                return c.get("echo", len(command))
+        best, length = None, 0
+        for c in self.data["commands"]:
+            for p in c.get("prefixes", []) if c.get("write") else ():
+                prefix = hex_bytes(p)
+                if command.startswith(prefix) and len(prefix) > length:
+                    best, length = c, len(prefix)
+        return min(best.get("echo", WRITE_ECHO) if best else WRITE_ECHO, len(command))
 
     def confirmed_write_prefixes(self) -> tuple:
         return tuple(hex_bytes(p) for c in self.data["commands"]
