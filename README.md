@@ -24,8 +24,8 @@ The Linux settings window has the same layout (GTK 4 and libadwaita).
 - Battery percentage and charging state for keyboard and mouse
 - Works through the **ROG Omni receiver**, so both devices can share one dongle, and over the
   **USB cable**; a device on the cable is picked up automatically
-- Battery level also when a device is paired directly over **Bluetooth** (macOS and Linux; the standard
-  Bluetooth battery value; no charging state and no settings over Bluetooth)
+- Battery level also when a device is paired directly over **Bluetooth** (new in 0.5, macOS and Linux;
+  the standard Bluetooth battery value; no charging state and no settings over Bluetooth)
 - Menu bar item plus a popover with battery bars, connection and warning level; optionally only
   the shield icon without percentages
 - **Low-battery notification:** one notification per device when it reaches the warning
@@ -53,12 +53,14 @@ The Linux settings window has the same layout (GTK 4 and libadwaita).
   allowlist per device (lights, per-key colours, DPI, sensor, power, save), reads every change back
   where the device can report it and saves it only if it matched. It never touches firmware or
   switches profiles.
+- The settings window lists only the devices it finds (also asleep or Bluetooth only), with a hint
+  when none is connected (new in 0.5)
 - Opens only vendor-defined HID collections, never the regular keyboard or mouse input
 - macOS: no Python, Homebrew or SwiftBar needed. Linux: only packages that Ubuntu ships by default
 
 ## Status
 
-Version 0.4.1. Tested on macOS with a Falchion RX Low Profile and a Keris II Origin.
+Version 0.5.0. Tested on macOS with a Falchion RX Low Profile and a Keris II Origin.
 Battery percentage and charging state are confirmed for both devices, connected through the
 Omni receiver and over a USB cable.
 
