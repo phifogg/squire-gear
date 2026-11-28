@@ -1943,9 +1943,11 @@ class KeyboardWriteTests(unittest.TestCase):
             with self.subTest(command=hex_):
                 self.assertFalse(rb.is_allowed_write(bytes.fromhex(hex_), KB))
 
-    def make(self, awake=True, keep=True, save_echo=True, chunk_echo=True):
-        """Fake Falchion on the Omni: keeps effect, sleep and warning like the real one; never reports a colour."""
-        state = {"effect": 0x03, "sleep": 0x02, "warn": 20}
+    def make(self, awake=True, keep=True, save_echo=True, refuse_chunk=None, refusals=99):
+        """Fake Falchion on the Omni: keeps effect, sleep and warning like the real one; never reports a colour.
+        refuse_chunk: a lighting chunk index (02 / 01 / 00) answered only with ff aa, the first `refusals` times
+        (as via the Omni when the first chunk lands in the radio link's slow slot)."""
+        state = {"effect": 0x03, "sleep": 0x02, "warn": 20, "refused": 0}
         sent = []
 
         class Dev(FakeDevice):
@@ -1961,7 +1963,8 @@ class KeyboardWriteTests(unittest.TestCase):
                 elif cmd[:2] == b"\x12\x00":
                     self.replies = [settings_reply(cmd[:2], {9: state["effect"], 10: 1}, rid=0x02)]
                 elif cmd[:2] in (b"\x51\x2c", b"\x51\x38", b"\x51\x3a"):
-                    if keep:
+                    refused = (cmd[:2] == b"\x51\x2c" and cmd[3] == refuse_chunk and state["refused"] < refusals)
+                    if keep and not refused:
                         if cmd[:2] == b"\x51\x2c":
                             state["effect"] = cmd[2]
                         elif cmd[:2] == b"\x51\x38":
@@ -1970,11 +1973,14 @@ class KeyboardWriteTests(unittest.TestCase):
                             state["warn"] = cmd[4]
                     # the receiver answers ff aa first (provisional), then the echo (chunk writes: up to [3])
                     echo = settings_reply(cmd[:4], {}, rid=0x02)
-                    if cmd[:2] == b"\x51\x2c" and cmd[3] != 0 and not chunk_echo:
+                    if refused:
+                        state["refused"] += 1
                         echo = [0x02, 0xFF, 0xAA] + [0] * 61
                     self.replies = [[0x02, 0xFF, 0xAA] + [0] * 61, echo]
                 elif cmd[:2] == b"\x50\x55":
                     self.replies = [settings_reply(cmd[:2], {}, rid=0x02)] if save_echo else []
+                elif cmd[:2] == b"\xc0\x81":
+                    self.replies = [[0x02, 0xFF, 0xAA] + [0] * 61]          # per-key colours: never acknowledged here
                 return len(data)
 
         class Backend:
@@ -2041,11 +2047,43 @@ class KeyboardWriteTests(unittest.TestCase):
                           "gradient": "sunset", "direction": "left", "thickness": "strong", "mode": None,
                           "color2": None, "background": None})
 
-    def test_a_missing_chunk_echo_stops_before_the_rest(self):
-        backend, sent, state = self.make(chunk_echo=False)
-        result = rb.set_keyboard_light("ripple", 50, save=True, hid=backend)
+    def test_a_refused_chunk_stops_before_the_rest_also_after_one_repeat(self):
+        backend, sent, state = self.make(refuse_chunk=0x02)
+        with unittest.mock.patch("squirelib.session.CHUNK_REPEAT_PAUSE_S", 0):
+            result = rb.set_keyboard_light("ripple", 50, save=True, hid=backend)
         self.assertEqual((result.status, result.saved), ("error", False))
-        self.assertEqual([p[1:5].hex(" ") for p in sent], ["12 01 00 00", "12 00 00 00", "51 2c 05 02"])
+        once = ["12 01 00 00", "12 00 00 00", "51 2c 05 02"]
+        self.assertEqual([p[1:5].hex(" ") for p in sent], once + once)        # repeated in full once, then given up
+        self.assertEqual(result.message, "chunk 51 2c 05 02: refused (ff aa), also after one repeat; nothing saved")
+        self.assertEqual(len(result.sent), 2)                                   # both tries are listed
+
+    def test_a_refused_last_chunk_is_repeated_in_full_once(self):
+        """Via the Omni the Falchion refuses the last chunk when the first lands in the slow radio slot; one full
+        repeat goes through (protocol.json keyboard_writes.omni_chunk_timing)."""
+        backend, sent, state = self.make(refuse_chunk=0x00, refusals=1)
+        with unittest.mock.patch("squirelib.session.CHUNK_REPEAT_PAUSE_S", 0):
+            result = rb.set_keyboard_light("rainbow", 100, save=True, hid=backend)
+        self.assertEqual((result.status, result.saved), ("ok", True))
+        once = ["12 01", "12 00", "51 2c 04 02", "51 2c 04 01", "51 2c 04 00"]
+        self.assertEqual([p[1:3].hex(" ") if p[1] == 0x12 else p[1:5].hex(" ") for p in sent],
+                         once + once + ["12 00", "50 55 00 00"])                # saved once, after the repeat
+        self.assertEqual(state["effect"], 0x04)
+
+    def test_per_key_colours_are_not_repeated(self):
+        """Per-key packets are acknowledged (c0 82), not echoed: the repeat rule is only for echoed gradient chunks."""
+        backend, sent, _ = self.make()
+        colours = {key: (255, 0, 0) for key in rb.keyboard_key_ids(True)}       # five packets
+        with unittest.mock.patch("squirelib.session.CHUNK_REPEAT_PAUSE_S", 0):
+            result = rb.set_keyboard_key_colours(colours, hid=backend)
+        self.assertEqual(result.status, "error")
+        self.assertEqual([p[1:3].hex(" ") for p in sent].count("c0 81"), 1)    # stopped at the first, no repeat
+        self.assertNotIn("repeat", result.message)
+
+    def test_a_single_packet_is_not_repeated(self):
+        backend, sent, _ = self.make(refuse_chunk=0x00)                         # static: 51 2c 00 00 ...
+        result = rb.set_keyboard_light("static", 50, "#00ff00", save=True, hid=backend)
+        self.assertEqual(result.status, "mismatch")          # one packet: ff aa is provisional, the read-back decides
+        self.assertEqual([p[1:3].hex(" ") for p in sent].count("51 2c"), 1)
 
     def test_old_remembered_values_without_gradient_keys_still_load(self):
         rb.remember_keyboard_light(4, {"effect": "reactive", "brightness": 75, "color": "#F6F5F4", "speed": "fast"})

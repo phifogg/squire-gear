@@ -21,6 +21,16 @@ public enum SquireProtocol {
     public static let defaultLowWarning = 20
     /// IOKit/hidapi: a timeout of 0 means "block forever". Always read with a timeout > 0.
     public static let readTimeoutMs = 400
+    /// Pause before a refused multi-chunk write is repeated in full (squirelib.session.CHUNK_REPEAT_PAUSE_S).
+    public static let chunkRepeatPauseMs = 300
+
+    /// Whether a write whose chunk got `status` is repeated once in full: only a multi-chunk echoed write (keyboard
+    /// gradient, quicksand) whose chunk was answered with ff aa alone. Via the Omni the Falchion refuses the last chunk
+    /// whenever the first lands in the radio link's slow slot; a repeat lands in the fast one (protocol.json
+    /// keyboard_writes.omni_chunk_timing). Per-key colours (acknowledged, not echoed) and single packets: never.
+    public static func repeatsRefusedChunk(_ status: Exchange.Status, chunks: Int, acknowledged: Bool) -> Bool {
+        status == .asleep && chunks > 1 && !acknowledged
+    }
 
     /// The ASUS v2 framing: report ID (0x00 = unnumbered) + command, zero-padded to `length`. The only place a
     /// packet's bytes are laid out; callers check the allowlist first (Packet.build).
