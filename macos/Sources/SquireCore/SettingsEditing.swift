@@ -104,7 +104,8 @@ public enum SettingsEditing {
     }
 
     /// The settings as they will be after Apply (for the drawing, the callouts and the chips).
-    public static func preview(_ s: MouseSettings, pending: [LEDZone: LEDState], other: OtherEdits = .init()) -> MouseSettings {
+    public static func preview(_ s: MouseSettings, pending: [LEDZone: LEDState], other: OtherEdits = .init(),
+                               caps: MouseCapabilities = .bundled) -> MouseSettings {
         var p = s
         p.leds.merge(pending) { _, new in new }
         if let power = other.power {
@@ -124,27 +125,31 @@ public enum SettingsEditing {
         if let count = other.stageCount { p.dpiStageCount = count }
         if let id = other.surface {
             p.surfaceID = id
-            p.surfaceParams = Command.surfaceParams[id] ?? nil
+            p.surfaceParams = caps.surface.surfaceParams[id] ?? nil
         }
         return p
     }
 
     /// Everything Apply will write, in a fixed order: changed light zones, then power, angle snapping, angle tuning.
-    public static func changes(_ s: MouseSettings, pending: [LEDZone: LEDState], other: OtherEdits = .init()) -> [SettingChange] {
-        changedZones(s, pending: pending).map { .led($0, pending[$0]!) } + other.changes(s).filter { !$0.matches(s) }
+    public static func changes(_ s: MouseSettings, pending: [LEDZone: LEDState], other: OtherEdits = .init(),
+                               caps: MouseCapabilities = .bundled) -> [SettingChange] {
+        changedZones(s, pending: pending).map { .led($0, pending[$0]!) }
+            + other.changes(s).filter { !$0.matches(s, caps: caps) }
     }
 
     /// An edit to power or the sensor: kept pending, or dropped when it is back to what the mouse has.
-    public static func edit(_ other: OtherEdits, _ s: MouseSettings, change: (inout OtherEdits) -> Void) -> OtherEdits {
+    public static func edit(_ other: OtherEdits, _ s: MouseSettings, caps: MouseCapabilities = .bundled,
+                            change: (inout OtherEdits) -> Void) -> OtherEdits {
         var o = other
         change(&o)
-        if let power = o.power, SettingChange.power(power).matches(s) { o.power = nil }
-        if let on = o.angleSnapping, SettingChange.angleSnapping(on).matches(s) { o.angleSnapping = nil }
-        if let degrees = o.angleTuning, SettingChange.angleTuning(degrees).matches(s) { o.angleTuning = nil }
-        if let value = o.liftoff, SettingChange.liftoff(value).matches(s) { o.liftoff = nil }
-        if let id = o.surface, SettingChange.surface(id).matches(s) { o.surface = nil }
-        if let hz = o.polling, SettingChange.polling(hz).matches(s) { o.polling = nil }
-        for (stage, value) in o.dpi where SettingChange.dpi(stage: stage, value).matches(s) { o.dpi[stage] = nil }
+        func same(_ c: SettingChange) -> Bool { c.matches(s, caps: caps) }
+        if let power = o.power, same(.power(power)) { o.power = nil }
+        if let on = o.angleSnapping, same(.angleSnapping(on)) { o.angleSnapping = nil }
+        if let degrees = o.angleTuning, same(.angleTuning(degrees)) { o.angleTuning = nil }
+        if let value = o.liftoff, same(.liftoff(value)) { o.liftoff = nil }
+        if let id = o.surface, same(.surface(id)) { o.surface = nil }
+        if let hz = o.polling, same(.polling(hz)) { o.polling = nil }
+        for (stage, value) in o.dpi where same(.dpi(stage: stage, value)) { o.dpi[stage] = nil }
         if let stage = o.activeStage, stage == s.dpiStage { o.activeStage = nil }
         if let count = o.stageCount, count == s.dpiStageCount { o.stageCount = nil }
         return o
@@ -158,34 +163,36 @@ public enum SettingsEditing {
 
     /// Active stage or stage count; they stay consistent (a stage beyond the count raises the count, a count below
     /// the active stage lowers the active stage). Same as editDPIStages in the Linux window.
-    public static func editDPIStages(_ other: OtherEdits, _ s: MouseSettings, active: Int? = nil, count: Int? = nil) -> OtherEdits {
-        let p = preview(s, pending: [:], other: other)
+    public static func editDPIStages(_ other: OtherEdits, _ s: MouseSettings, active: Int? = nil, count: Int? = nil,
+                                     caps: MouseCapabilities = .bundled) -> OtherEdits {
+        let p = preview(s, pending: [:], other: other, caps: caps)
         var newActive = active ?? p.dpiStage ?? 1
-        var newCount = count ?? p.dpiStageCount ?? Command.dpiStages
+        var newCount = count ?? p.dpiStageCount ?? caps.dpi.stages
         if active != nil, newActive > newCount { newCount = newActive }
         if count != nil, newActive > newCount { newActive = newCount }
-        return edit(other, s) { $0.activeStage = newActive; $0.stageCount = newCount }
+        return edit(other, s, caps: caps) { $0.activeStage = newActive; $0.stageCount = newCount }
     }
 
     /// Surface can be changed only from one Squire knows (or none): an unknown one may be a calibration.
-    public static func canEditSurface(_ s: MouseSettings) -> Bool {
-        guard let id = s.surfaceID, Command.surfaceParams[id] != nil, let l = s.liftoff else { return false }
-        return Command.liftoffCodes[l] != nil
+    public static func canEditSurface(_ s: MouseSettings, caps: MouseCapabilities = .bundled) -> Bool {
+        guard let id = s.surfaceID, caps.surface.surfaceParams[id] != nil, let l = s.liftoff else { return false }
+        return caps.surface.liftoffCodes[l] != nil
     }
 
-    public static func canEditPolling(_ s: MouseSettings) -> Bool {
-        s.pollingHz.map { Command.pollingWriteHz[$0] != nil } ?? false
+    public static func canEditPolling(_ s: MouseSettings, caps: MouseCapabilities = .bundled) -> Bool {
+        s.pollingHz.map { caps.polling.writeHz[$0] != nil } ?? false
     }
 
     /// Lift-off can be edited only with a surface Squire knows (or none): an unknown one may be a calibration.
-    public static func canEditLiftoff(_ s: MouseSettings) -> Bool {
-        guard let value = s.liftoff, Command.liftoffCodes[value] != nil else { return false }
-        return (try? Command.setLiftoff(value, surfaceID: s.surfaceID, surfaceParams: s.surfaceParams)) != nil
+    public static func canEditLiftoff(_ s: MouseSettings, caps: MouseCapabilities = .bundled) -> Bool {
+        guard let value = s.liftoff, caps.surface.liftoffCodes[value] != nil else { return false }
+        let bytes = try? caps.surface.liftoffCommand(value, surfaceID: s.surfaceID, surfaceParams: s.surfaceParams)
+        return bytes.map { caps.device.isAllowedWrite($0) } == true
     }
 
     /// Power can be edited only when the warning level read from the mouse is one Squire can write back.
-    public static func canEditPower(_ s: MouseSettings) -> Bool {
-        s.lowWarning.map { Command.lowWarningLevels.contains($0) } ?? false
+    public static func canEditPower(_ s: MouseSettings, caps: MouseCapabilities = .bundled) -> Bool {
+        s.lowWarning.map { caps.power.warningLevels.contains($0) } ?? false
     }
 
     /// Zones whose pending value differs from what the mouse has, in a fixed order.
@@ -223,8 +230,9 @@ public enum SettingsEditing {
         (pending[zone] ?? s.leds[zone]).map { LEDMode.writable.contains($0.mode) } ?? false
     }
 
-    public static func applyStatus(_ s: MouseSettings, pending: [LEDZone: LEDState], other: OtherEdits = .init()) -> String {
-        let all = changes(s, pending: pending, other: other)
+    public static func applyStatus(_ s: MouseSettings, pending: [LEDZone: LEDState], other: OtherEdits = .init(),
+                                   caps: MouseCapabilities = .bundled) -> String {
+        let all = changes(s, pending: pending, other: other, caps: caps)
         guard !all.isEmpty else {
             return "Showing the values read from the mouse. Nothing is sent until you click Apply."
         }
@@ -234,7 +242,8 @@ public enum SettingsEditing {
 
     /// Exactly what Apply will send, for "Show bytes".
     public static func plannedPackets(_ s: MouseSettings, pending: [LEDZone: LEDState], other: OtherEdits = .init(),
-                                      device: String = MouseCapabilities.bundled.model.id) -> [String] {
+                                      caps: MouseCapabilities = .bundled) -> [String] {
+        let device = caps.model.id
         guard let target = Target.route(device, s.connection == .wired ? .wired : .omni)
                 ?? Target.routes(of: device).first else { return [] }
         let reportID = target.reportID, length = target.reportLengths[0]
@@ -242,13 +251,13 @@ public enum SettingsEditing {
         // each write sees the mouse as the earlier ones left it (HIDReader reads it again right before each write):
         // lift-off keeps a new surface, an active stage may need the new count first
         var current = s
-        for change in changes(s, pending: pending, other: other) {
-            defer { current = change.applied(to: current) }
-            guard let command = try? change.command(current: current),
+        for change in changes(s, pending: pending, other: other, caps: caps) {
+            defer { current = change.applied(to: current, caps: caps) }
+            guard let command = try? change.command(current: current, caps: caps),
                   let bytes = try? Packet.build(device: device, reportID: reportID, command: command, length: length) else { continue }
             lines.append(ReplyParser.hex(Array(bytes.prefix(command.bytes.count + 1))) + " …")
         }
-        if !lines.isEmpty, let bytes = try? Packet.build(device: device, reportID: reportID, command: .save, length: length) {
+        if !lines.isEmpty, let bytes = try? Packet.build(device: device, reportID: reportID, command: caps.save, length: length) {
             lines.append(ReplyParser.hex(Array(bytes.prefix(3))) + " …  (save)")
         }
         return lines

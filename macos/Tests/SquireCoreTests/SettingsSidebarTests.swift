@@ -23,10 +23,10 @@ import Testing
     }
 
     @Test func selectionStaysWhileListed() {
-        #expect(SettingsSidebar.pick([Battery.Kind.keyboard, .mouse], current: .mouse) == .mouse)
-        #expect(SettingsSidebar.pick([Battery.Kind.keyboard], current: .mouse) == .keyboard)
-        #expect(SettingsSidebar.pick([Battery.Kind.keyboard, .mouse], current: nil) == .keyboard)
-        #expect(SettingsSidebar.pick([Battery.Kind](), current: .mouse) == nil)
+        #expect(SettingsSidebar.pick([KB, MS], current: MS) == MS)
+        #expect(SettingsSidebar.pick([KB], current: MS) == KB)
+        #expect(SettingsSidebar.pick([KB, MS], current: nil) == KB)
+        #expect(SettingsSidebar.pick([String](), current: MS) == nil)
     }
 
     @Test func subtitle() {
@@ -37,9 +37,10 @@ import Testing
         #expect(SettingsSidebar.subtitle(nil) == "not found")
     }
 
+    /// The sidebar lists model ids in devices.json order (one row per model, so two mice are two rows).
     @Test func orderIsDevicesJSON() {
-        #expect(SettingsSidebar.kinds() == DeviceModels.bundled.devices.map { Battery.Kind(rawValue: $0.kind)! })
-        #expect(Set(SettingsSidebar.kinds()) == [.keyboard, .mouse])
+        #expect(DeviceModels.bundled.ids == [KB, MS])
+        #expect(SettingsSidebar.pick([KB, MS, "test-mouse"], current: "test-mouse") == "test-mouse")
     }
 }
 

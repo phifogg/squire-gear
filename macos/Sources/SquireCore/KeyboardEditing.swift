@@ -22,27 +22,32 @@ public struct KeyboardEdits: Equatable, Sendable {
     public var isEmpty: Bool { sleep == nil && warning == nil && light == nil && keys == nil }
 
     /// Apply order: sleep, warning, lighting (the last of these is saved), then per-key colours (never saved).
-    public var changes: [KeyboardChange] {
+    public var changes: [KeyboardChange] { changes(.bundled) }
+
+    /// The same for one keyboard model (the lighting normalised by its capability).
+    public func changes(_ caps: KeyboardCapabilities) -> [KeyboardChange] {
         [sleep.map { KeyboardChange.sleep($0.minutes) }, warning.map { KeyboardChange.warning($0) },
-         light.flatMap { try? KeyboardLighting.normalized($0) }.map { KeyboardChange.light($0) },
+         light.flatMap { try? caps.lighting.normalized($0) }.map { KeyboardChange.light($0) },
          keys.map { KeyboardChange.keys($0) }].compactMap { $0 }
     }
 
     /// The changes Apply saves (50 55 once, with the last of them).
-    public var savedChanges: [KeyboardChange] { changes.filter(\.isSaved) }
+    public var savedChanges: [KeyboardChange] { savedChanges(.bundled) }
+    public func savedChanges(_ caps: KeyboardCapabilities) -> [KeyboardChange] { changes(caps).filter(\.isSaved) }
 }
 
 public enum KeyboardEditing {
     /// What the lighting editor shows before any edit: what Squire saved, else the effect read with AC's defaults.
-    public static func lightStart(_ k: KeyboardSettings, known: KeyboardLight?) -> KeyboardLight {
+    public static func lightStart(_ k: KeyboardSettings, known: KeyboardLight?,
+                                  caps: KeyboardCapabilities = .bundled) -> KeyboardLight {
         if let known { return known }
-        let effect = k.lightMode.flatMap { KeyboardLighting.speeds[$0] != nil ? $0 : nil } ?? "static"
-        return (try? KeyboardLighting.normalized(KeyboardLight(effect: effect))) ?? KeyboardLight(effect: "static")
+        let effect = k.lightMode.flatMap { caps.lighting.speeds[$0] != nil ? $0 : nil } ?? "static"
+        return (try? caps.lighting.normalized(KeyboardLight(effect: effect))) ?? KeyboardLight(effect: "static")
     }
 
     /// Whether the keyboard runs an effect Squire can write (else the editor starts from static).
-    public static func isEditing(_ k: KeyboardSettings, _ edits: KeyboardEdits) -> Bool {
-        edits.light != nil || k.lightMode.map { KeyboardLighting.speeds[$0] != nil } == true
+    public static func isEditing(_ k: KeyboardSettings, _ edits: KeyboardEdits, caps: KeyboardCapabilities = .bundled) -> Bool {
+        edits.light != nil || k.lightMode.map { caps.lighting.speeds[$0] != nil } == true
     }
 
     /// Does a lighting value show as `mode` on the keyboard ("off" reads as static)?
@@ -55,8 +60,9 @@ public enum KeyboardEditing {
     /// thickness and background stay as chosen for a later effect that uses them. The edit is dropped only when it
     /// is back to what Squire knows the keyboard has.
     public static func editLight(_ k: KeyboardSettings, _ edits: KeyboardEdits, known: KeyboardLight?,
+                                 caps: KeyboardCapabilities = .bundled,
                                  _ change: (inout KeyboardLight) -> Void) -> KeyboardEdits {
-        let old = edits.light ?? lightStart(k, known: known)
+        let old = edits.light ?? lightStart(k, known: known, caps: caps)
         var light = old
         change(&light)
         if light.effect != old.effect {                 // the new effect's defaults, unless this edit set them
@@ -68,7 +74,7 @@ public enum KeyboardEditing {
                 if light.color == old.color { light.color = "#ffffff" }
             }
         }
-        guard let sent = try? KeyboardLighting.normalized(light) else { return edits }
+        guard let sent = try? caps.lighting.normalized(light) else { return edits }
         light.speed = sent.speed
         light.direction = sent.direction
         light.mode = sent.mode
@@ -80,7 +86,7 @@ public enum KeyboardEditing {
             light.color = sent.color
         }
         var e = edits
-        if let known, (try? KeyboardLighting.normalized(known)) == sent, sameEffect(light, k.lightMode) {
+        if let known, (try? caps.lighting.normalized(known)) == sent, sameEffect(light, k.lightMode) {
             e.light = nil
         } else {
             e.light = light
@@ -89,9 +95,10 @@ public enum KeyboardEditing {
     }
 
     /// Sleep or warning edits: kept pending, or dropped when back to what the keyboard has.
-    public static func editSleep(_ k: KeyboardSettings, _ edits: KeyboardEdits, _ minutes: Int?) -> KeyboardEdits {
+    public static func editSleep(_ k: KeyboardSettings, _ edits: KeyboardEdits, _ minutes: Int?,
+                                 caps: KeyboardCapabilities = .bundled) -> KeyboardEdits {
         var e = edits
-        e.sleep = KeyboardChange.sleep(minutes).matches(k) ? nil : KeyboardSleep(minutes)
+        e.sleep = KeyboardChange.sleep(minutes).matches(k, caps: caps) ? nil : KeyboardSleep(minutes)
         return e
     }
 
@@ -102,15 +109,17 @@ public enum KeyboardEditing {
     }
 
     /// Only a sleep code Squire can write back (nil means "never" only for ff, not for an unknown code).
-    public static func canEditSleep(_ k: KeyboardSettings) -> Bool {
-        if let raw = k.raw["battery"]?.split(separator: " ").compactMap({ UInt8($0, radix: 16) }), raw.count > 6 {
-            return Command.powerOffCodes.values.contains(raw[6])
+    public static func canEditSleep(_ k: KeyboardSettings, caps: KeyboardCapabilities = .bundled) -> Bool {
+        let codes = caps.sleep.codes
+        if let raw = k.raw["battery"]?.split(separator: " ").compactMap({ UInt8($0, radix: 16) }),
+           raw.count > caps.sleep.offset {
+            return codes.values.contains(raw[caps.sleep.offset])
         }
-        return Command.powerOffCodes[k.sleepMinutes] != nil
+        return codes[k.sleepMinutes] != nil
     }
 
-    public static func canEditWarning(_ k: KeyboardSettings) -> Bool {
-        k.lowWarning.map { Command.keyboardWarningLevels.contains($0) } ?? false
+    public static func canEditWarning(_ k: KeyboardSettings, caps: KeyboardCapabilities = .bundled) -> Bool {
+        k.lowWarning.map { caps.warning.levels.contains($0) } ?? false
     }
 
     /// (settings, lighting) as they will be after Apply, for the drawing and the cards.
@@ -130,13 +139,13 @@ public enum KeyboardEditing {
         return "\(KeyboardSettings.effectTitle(k.lightMode)) · \(light.brightness) %"
     }
 
-    public static func applyStatus(_ edits: KeyboardEdits) -> String {
-        let changes = edits.changes
+    public static func applyStatus(_ edits: KeyboardEdits, caps: KeyboardCapabilities = .bundled) -> String {
+        let changes = edits.changes(caps)
         guard !changes.isEmpty else {
             return "Showing the values read from the keyboard. Nothing is sent until you click Apply."
         }
         let names = changes.map(\.title).joined(separator: ", ")
-        if edits.savedChanges.isEmpty {
+        if edits.savedChanges(caps).isEmpty {
             return "Not sent yet: \(names). Apply sends them; the keyboard keeps them until it is switched off."
         }
         return "Not sent yet: \(names). Apply writes it to the keyboard, reads it back and saves it."
@@ -145,19 +154,20 @@ public enum KeyboardEditing {
 
     /// Exactly what Apply will send, for "Show bytes".
     public static func plannedPackets(_ k: KeyboardSettings, _ edits: KeyboardEdits,
-                                      device: String = KeyboardCapabilities.bundled.model.id) -> [String] {
+                                      caps: KeyboardCapabilities = .bundled) -> [String] {
+        let device = caps.model.id
         guard let target = Target.route(device, k.connection == .wired ? .wired : .omni)
                 ?? Target.routes(of: device).first else { return [] }
         let reportID = target.reportID, length = target.reportLengths[0]
         func packets(_ change: KeyboardChange) -> [String] {
-            ((try? change.commands()) ?? []).compactMap { command in
+            ((try? change.commands(caps: caps)) ?? []).compactMap { command in
                 (try? Packet.build(device: device, reportID: reportID, command: command, length: length))
                     .map { ReplyParser.hex(Array($0.prefix(command.bytes.count + 1))) + " …" }
             }
         }
-        var lines = edits.savedChanges.flatMap(packets)
+        var lines = edits.savedChanges(caps).flatMap(packets)
         if !lines.isEmpty,
-           let bytes = try? Packet.build(device: device, reportID: reportID, command: .keyboardSave, length: length) {
+           let bytes = try? Packet.build(device: device, reportID: reportID, command: caps.save, length: length) {
             lines.append(ReplyParser.hex(Array(bytes.prefix(3))) + " …  (save)")
         }
         if let keys = edits.keys {
@@ -172,10 +182,14 @@ public enum KeyboardEditing {
 
     /// The effect row: effects by name, then per-key colours, then off.
     public static let perKey = "per-key"
-    public static let effectChoices: [String] =
-        KeyboardLighting.effects.filter { $0 != KeyboardLighting.off }
+    public static let effectChoices: [String] = effectChoices(.bundled)
+
+    /// The same for one keyboard model (its kb_lighting effects).
+    public static func effectChoices(_ caps: KeyboardCapabilities) -> [String] {
+        caps.lighting.effects.filter { $0 != KeyboardLighting.off }
             .sorted { KeyboardSettings.effectTitle($0).localizedCaseInsensitiveCompare(KeyboardSettings.effectTitle($1))
                       == .orderedAscending } + [perKey, KeyboardLighting.off]
+    }
 
     public static func effectChoiceTitle(_ choice: String) -> String {
         choice == perKey ? "Per-key colors" : KeyboardSettings.effectTitle(choice)

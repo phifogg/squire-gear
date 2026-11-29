@@ -151,10 +151,13 @@ public final class HIDReader {
     /// `device` = the mouse model id; every packet passes that model's own allowlist.
     public func write(_ change: SettingChange, save: Bool,
                       device model: String = MouseCapabilities.bundled.model.id) -> (result: WriteResult, diagnostics: [String]) {
+        guard let caps = MouseCapabilities.of(model) else {
+            return (WriteResult(status: .error, message: "\(model): not a mouse model"), [])
+        }
         // Lift-off is built from the 12 06 read below (it keeps the surface); everything else is checked up front.
         var prebuilt: Command? = nil
-        if !change.needsCurrent {
-            do { prebuilt = try change.command() } catch {
+        if !change.change(in: caps).needsCurrent {
+            do { prebuilt = try change.command(caps: caps) } catch {
                 return (WriteResult(status: .error, message: "\(error)"), [])
             }
         }
@@ -171,7 +174,7 @@ public final class HIDReader {
                         continue
                     }
                     result = WriteResult(status: .error)
-                    let before = readBack(device, target: target, change: change, log: &log)
+                    let before = readBack(device, target: target, change: change, caps: caps, log: &log)
                     result.before = Self.led(change, before)
                     let command: Command
                     if let prebuilt {
@@ -181,7 +184,7 @@ public final class HIDReader {
                             result.message = "could not read the current value: nothing written"
                             return (result, log)
                         }
-                        do { command = try change.command(current: before) } catch {
+                        do { command = try change.command(current: before, caps: caps) } catch {
                             result.message = "\(error)"
                             return (result, log)
                         }
@@ -189,13 +192,13 @@ public final class HIDReader {
                     let written = exchange(device, target: target, command: command, log: &log)
                     result.sent.append(Self.describe(target: target, command: command, prefix: command.bytes.count + 1))
                     if written.status == .error { result.message = written.raw; return (result, log) }
-                    let after = readBack(device, target: target, change: change, log: &log)
+                    let after = readBack(device, target: target, change: change, caps: caps, log: &log)
                     result.after = Self.led(change, after)
                     result.readBack = after
-                    result.status = after.map { change.matches($0, before: before) } == true ? .ok : .mismatch
+                    result.status = after.map { change.matches($0, before: before, caps: caps) } == true ? .ok : .mismatch
                     if result.status == .ok && save {
-                        let saved = exchange(device, target: target, command: .save, log: &log)
-                        result.sent.append(Self.describe(target: target, command: .save, prefix: 3))
+                        let saved = exchange(device, target: target, command: caps.save, log: &log)
+                        result.sent.append(Self.describe(target: target, command: caps.save, prefix: 3))
                         // saved only when the mouse echoes 50 03; ff aa or silence = not confirmed (as squire.py)
                         result.saved = saved.status == .ok
                         if !result.saved {
@@ -216,8 +219,11 @@ public final class HIDReader {
     /// `device` = the keyboard model id; every packet passes that model's own allowlist.
     public func writeKeyboard(_ change: KeyboardChange, save: Bool, device model: String = KeyboardCapabilities.bundled.model.id)
         -> (result: KeyboardWriteResult, diagnostics: [String]) {
+        guard let caps = KeyboardCapabilities.of(model) else {
+            return (KeyboardWriteResult(status: .error, message: "\(model): not a keyboard model"), [])
+        }
         let commands: [Command]
-        do { commands = try change.commands() } catch {
+        do { commands = try change.commands(caps: caps) } catch {
             return (KeyboardWriteResult(status: .error, message: "\(error)"), [])
         }
         return DeviceLock.run {
@@ -239,7 +245,7 @@ public final class HIDReader {
                         }
                         result = KeyboardWriteResult(status: .error)
                         result.sent = sentBefore
-                        result.before = readKeyboard(device, target: target, query: change.readBack, log: &log)
+                        result.before = readKeyboard(device, target: target, query: change.readBack, caps: caps, log: &log)
                         for command in commands {
                             let written = exchange(device, target: target, command: command, log: &log)
                             result.sent.append(Self.describe(target: target, command: command, prefix: command.bytes.count + 1))
@@ -260,11 +266,12 @@ public final class HIDReader {
                                 return (result, log)
                             }
                         }
-                        result.after = readKeyboard(device, target: target, query: change.readBack, log: &log)
-                        result.status = result.after.map { change.matches($0, before: result.before) } == true ? .ok : .mismatch
+                        result.after = readKeyboard(device, target: target, query: change.readBack, caps: caps, log: &log)
+                        result.status = result.after.map { change.matches($0, before: result.before, caps: caps) } == true
+                            ? .ok : .mismatch
                         if result.status == .ok && save && change.isSaved {
-                            let saved = exchange(device, target: target, command: .keyboardSave, log: &log)
-                            result.sent.append(Self.describe(target: target, command: .keyboardSave, prefix: 3))
+                            let saved = exchange(device, target: target, command: caps.save, log: &log)
+                            result.sent.append(Self.describe(target: target, command: caps.save, prefix: 3))
                             // saved only when the keyboard echoes 50 55 (as squire.py)
                             result.saved = saved.status == .ok
                             if !result.saved {
@@ -282,27 +289,31 @@ public final class HIDReader {
 
     /// One keyboard read: the battery query 12 01 (query nil) or a settings read; nil if it failed.
     private func readKeyboard(_ device: IOHIDDevice, target: Target, query: KeyboardQuery?,
-                              log: inout [String]) -> KeyboardSettings? {
+                              caps: KeyboardCapabilities, log: inout [String]) -> KeyboardSettings? {
         var k = KeyboardSettings(connection: target.connection)
-        let ex = exchange(device, target: target, command: query?.command ?? target.command, log: &log)
+        guard let command = query.map({ $0.command(in: caps.model) }) ?? target.command else { return nil }
+        let ex = exchange(device, target: target, command: command, log: &log)
         guard ex.status == .ok else { return nil }
         if let query {
-            k.apply(query, ex.payload)
+            k.apply(query, ex.payload, capabilities: caps)
             k.raw[query.rawValue] = ReplyParser.hex(ex.payload)
         } else {
-            k.applyBattery(ex.payload)
+            k.applyBattery(ex.payload, capabilities: caps)
             k.raw["battery"] = ReplyParser.hex(ex.payload)
         }
         return k
     }
 
     /// Reads the value `change` touches; nil if the read failed.
-    private func readBack(_ device: IOHIDDevice, target: Target, change: SettingChange, log: inout [String]) -> MouseSettings? {
+    private func readBack(_ device: IOHIDDevice, target: Target, change: SettingChange, caps: MouseCapabilities,
+                          log: inout [String]) -> MouseSettings? {
         var s = MouseSettings(connection: target.connection)
-        for query in change.reads {
-            let ex = exchange(device, target: target, command: query?.command ?? target.command, log: &log)
+        for name in change.change(in: caps).reads {
+            let query = SettingsQuery(rawValue: name)   // nil = the battery read
+            guard let command = query.map({ $0.command(in: caps.model) }) ?? target.command else { return nil }
+            let ex = exchange(device, target: target, command: command, log: &log)
             guard ex.status == .ok else { return nil }
-            if let query { s.apply(query, ex.payload) } else { s.applyBattery(ex.payload) }
+            if let query { s.apply(query, ex.payload, capabilities: caps) } else { s.applyBattery(ex.payload, capabilities: caps) }
         }
         return s
     }

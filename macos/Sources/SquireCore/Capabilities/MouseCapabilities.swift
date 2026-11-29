@@ -49,6 +49,9 @@ public struct MouseCapabilities: Sendable {
         return caps
     }()
 
+    /// 50 03 (led_zones "save"): stores the current settings in the mouse's flash, only after an explicit Apply.
+    public var save: Command { Command(ledZones.save, isWrite: true, echoLength: model.echoLength(ledZones.save)) }
+
     /// A command one of these capabilities built: it must pass the whole allowlist (confirmed prefix included).
     public func checked(_ bytes: [UInt8]) throws -> Command {
         guard device.isAllowedWrite(bytes) else { throw CommandError.notAllowed(ReplyParser.hex(bytes)) }

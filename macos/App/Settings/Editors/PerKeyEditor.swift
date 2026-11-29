@@ -4,7 +4,7 @@ import SquireCore
 /// Per-key colours (c0 81): brush colour, fill / off, key presets kept by Squire (same rows as the Linux window).
 /// Clicks and drags on the drawing paint keys with the brush.
 struct KeyboardKeysEditor: View {
-    @ObservedObject var store: SettingsStore
+    @ObservedObject var page: KeyboardPageState
     let settings: KeyboardSettings
     @State private var naming = false
     @State private var name = ""
@@ -12,12 +12,12 @@ struct KeyboardKeysEditor: View {
     @State private var saveError: String?
 
     var body: some View {
-        if store.keyboardKeysActive != nil && store.keyboardEdits.keys == nil {
+        if page.keysActive != nil && page.edits.keys == nil {
             InfoRow("On the keyboard", "Per-key colors",
                     subtitle: "Sent from this window; Squire cannot tell whether the keyboard still shows them")
         }
         LabeledContent {
-            LEDColorWell(color: RGB(hex: store.keyboardBrush) ?? RGB(0xFF, 0, 0)) { rgb in store.keyboardBrush = rgb.hex }
+            LEDColorWell(color: RGB(hex: page.brush) ?? RGB(0xFF, 0, 0)) { rgb in page.brush = rgb.hex }
                 .frame(width: 44, height: 24)
         } label: {
             Text("Brush color")
@@ -25,7 +25,7 @@ struct KeyboardKeysEditor: View {
         }
         LabeledContent {
             HStack {
-                Button("Fill") { fill(store.keyboardBrush) }
+                Button("Fill") { fill(page.brush) }
                 Button("Off") { fill("#000000") }
             }
         } label: {
@@ -33,9 +33,9 @@ struct KeyboardKeysEditor: View {
             Text("Paint every key with the brush color, or turn all off")
         }
         let builtin = KeyPresets.builtinNames
-        let own = KeyPresets.names(store.userKeyPresets)
-        Picker(selection: Binding(get: { store.keyboardPreset ?? "" },
-                                  set: { if !$0.isEmpty { store.loadKeyPreset($0) } })) {
+        let own = KeyPresets.names(page.userKeyPresets)
+        Picker(selection: Binding(get: { page.preset ?? "" },
+                                  set: { if !$0.isEmpty { page.loadKeyPreset($0) } })) {
             Text("–").tag("")
             if !own.isEmpty {
                 Section("Yours") { ForEach(own, id: \.self) { Text($0).tag($0) } }
@@ -48,17 +48,24 @@ struct KeyboardKeysEditor: View {
         LabeledContent("Manage presets") {
             HStack {
                 Button("Save as…") {
-                    name = store.keyboardPreset.flatMap { builtin.contains($0) ? nil : $0 } ?? ""
+                    name = page.preset.flatMap { builtin.contains($0) ? nil : $0 } ?? ""
                     naming = true
                 }
                 Button("Delete", role: .destructive) { confirmDelete = true }
-                    .disabled(store.keyboardPreset.map { store.userKeyPresets[$0] == nil } ?? true)
+                    .disabled(page.preset.map { page.userKeyPresets[$0] == nil } ?? true)
             }
         }
         .alert("Save key preset", isPresented: $naming) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}
-            Button("Save") { saveError = store.saveKeyPreset(name) }
+            Button("Save") {
+                do {
+                    let saved = try page.saveKeyPreset(name)
+                    SettingsStore.shared.show(toast: "Preset \u{201C}\(saved)\u{201D} saved in Squire")
+                } catch {
+                    saveError = "\(error)"
+                }
+            }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
         } message: {
             Text("Stored by Squire on this computer, not on the keyboard. The same name replaces a preset.")
@@ -68,14 +75,14 @@ struct KeyboardKeysEditor: View {
         } message: {
             Text(saveError ?? "")
         }
-        .confirmationDialog("Delete \u{201C}\(store.keyboardPreset ?? "")\u{201D}?", isPresented: $confirmDelete) {
-            Button("Delete", role: .destructive) { store.deleteKeyPreset() }
+        .confirmationDialog("Delete \u{201C}\(page.preset ?? "")\u{201D}?", isPresented: $confirmDelete) {
+            Button("Delete", role: .destructive) { page.deleteKeyPreset() }
         } message: {
             Text("Only the preset in Squire is deleted.")
         }
     }
 
     private func fill(_ colour: String) {
-        store.paintKeys(Dictionary(uniqueKeysWithValues: KeyboardLayout.keyIDs(iso: settings.iso).map { ($0, colour) }))
+        page.paintKeys(Dictionary(uniqueKeysWithValues: KeyboardLayout.keyIDs(iso: settings.iso).map { ($0, colour) }))
     }
 }
