@@ -1,3 +1,8 @@
+# Before squire is imported: every file Squire keeps goes to a temp folder, never the real state directory.
+import os as _os  # noqa: E402
+import tempfile as _tempfile  # noqa: E402
+_os.environ["SQUIRE_STATE_DIR"] = _tempfile.mkdtemp(prefix="squire-test-state-")
+
 import json
 import os
 import sys
@@ -1660,9 +1665,10 @@ class KeyboardWriteTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.memory = Path(self.tmp.name) / "keyboard-lighting.json"
-        original = rb.keyboard_light_file
-        rb.keyboard_light_file = lambda: self.memory
-        self.addCleanup(setattr, rb, "keyboard_light_file", original)
+        from squirelib import lighting_memory           # where remember / remembered_keyboard_light look it up
+        original = lighting_memory.keyboard_light_file
+        lighting_memory.keyboard_light_file = lambda: self.memory
+        self.addCleanup(setattr, lighting_memory, "keyboard_light_file", original)
 
     def captures(self):
         return json.loads((Path(__file__).parent / "protocol.json").read_text())["keyboard_writes"]

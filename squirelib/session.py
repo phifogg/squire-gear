@@ -11,7 +11,7 @@ report ID of that device. Every packet of every session is built there.
   the next), read back, and save only when asked and only if the read-back matched and the save was echoed.
 
 Devices are named by their model id from devices.json ("keris-ii-origin"), never by kind: two models of a kind are
-two devices. squire.py builds one Sessions object from devices.json and re-exports its methods under the old names."""
+two devices. squirelib.core builds one Sessions object (SESSIONS) from devices.json."""
 import sys
 import time
 from dataclasses import dataclass, field

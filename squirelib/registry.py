@@ -2,7 +2,7 @@
 
 devices.json says which devices Squire knows, how each is reached (routes), which commands may be sent to it (with a
 confirmation status) and the parameters of its capabilities. check() finds every problem at once; load() refuses a
-file with any problem, so squire.py never runs on half-valid data. The tests and CI run the same check.
+file with any problem, so Squire never runs on half-valid data. The tests and CI run the same check.
 """
 import json
 import re
