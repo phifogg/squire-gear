@@ -45,7 +45,9 @@ macos/             SwiftPM package + XcodeGen app project (project.yml)
   Sources/SquireHID    IOKitTransport, HIDReader (sessions), BluetoothReader (CoreBluetooth, GATT 2A19 only), DeviceLock
   Sources/squire-probe CLI diagnostics (--repeat N, --settings, --keyboard-settings, --bluetooth; read-only)
   App/                 SwiftUI MenuBarExtra app; Settings/ = the settings window like linux/settings/: SettingsWindow
-                       (controller, sidebar, status pages, apply bar), SettingsStore, Pages/ (Mouse, Keyboard),
+                       (controller, sidebar, status pages, apply bar), SettingsStore (pages, batteries and the
+                       device shown keyed by model id), Pages/ (Mouse, Keyboard: view + page state per model id,
+                       built from that model's capabilities),
                        Editors/ (one per capability), Drawings/ (per model id; Drawings.swift = registry, --plain),
                        Widgets.swift. Sidebar rules + page zones in SquireCore (SettingsSidebar, PageZones); LED zones
                        are still a fixed Swift enum (logo / wheel / side): another zone name needs a case

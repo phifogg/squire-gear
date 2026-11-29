@@ -194,9 +194,11 @@ public enum SettingChange: Equatable, Hashable, Sendable {
     case activeStage(Int)       // 1-based
     case stageCount(Int)
 
-    /// The capability's description of this write: commands, reads, read-back check (Capabilities/).
-    public var change: Change<MouseSettings> {
-        let m = MouseCapabilities.bundled
+    /// The capability's description of this write in the bundled mouse (see `change(in:)`).
+    public var change: Change<MouseSettings> { change(in: .bundled) }
+
+    /// The capability's description of this write in one mouse model: commands, reads, read-back check.
+    public func change(in m: MouseCapabilities) -> Change<MouseSettings> {
         switch self {
         case .led(let zone, let led): return m.ledZones.change(zone, led)
         case .power(let power): return m.power.change(power)
@@ -212,12 +214,14 @@ public enum SettingChange: Equatable, Hashable, Sendable {
     }
 
     /// The bytes. Lift-off needs the surface from `current` (the 12 06 read right before the write).
-    public func command(current: MouseSettings? = nil) throws -> Command {
-        try MouseCapabilities.bundled.commands(change, current: current)[0]
+    public func command(current: MouseSettings? = nil, caps: MouseCapabilities = .bundled) throws -> Command {
+        try caps.commands(change(in: caps), current: current)[0]
     }
 
     /// The settings as they are once this change is written (for planning a sequence of writes).
-    public func applied(to s: MouseSettings) -> MouseSettings { change.applied(to: s) }
+    public func applied(to s: MouseSettings, caps: MouseCapabilities = .bundled) -> MouseSettings {
+        change(in: caps).applied(to: s)
+    }
 
     /// Built from the value read just before the write (not from the window's older read).
     public var needsCurrent: Bool { change.needsCurrent }
@@ -229,7 +233,9 @@ public enum SettingChange: Equatable, Hashable, Sendable {
     public var readBack: SettingsQuery? { reads.first ?? nil }
 
     /// Does the mouse (as read) already have this value? With `before`, lift-off also needs the surface unchanged.
-    public func matches(_ s: MouseSettings, before: MouseSettings? = nil) -> Bool { change.matches(s, before: before) }
+    public func matches(_ s: MouseSettings, before: MouseSettings? = nil, caps: MouseCapabilities = .bundled) -> Bool {
+        change(in: caps).matches(s, before: before)
+    }
 
     /// Short name for messages.
     public var title: String {

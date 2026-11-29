@@ -16,11 +16,6 @@ public enum SettingsSidebar {
         return listed.first
     }
 
-    /// The kinds of the models in devices.json, in file order (the sidebar's order).
-    public static func kinds(_ models: DeviceModels = .bundled) -> [Battery.Kind] {
-        models.devices.compactMap(\.batteryKind)
-    }
-
     /// The line under a device's name.
     public static func subtitle(_ battery: Battery?) -> String {
         guard let battery else { return "not found" }
