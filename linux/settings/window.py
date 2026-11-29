@@ -8,7 +8,8 @@ Imports GTK: only import it from squire_settings.run(), after unsnap_environment
 import sys
 import threading
 
-import squire
+from squirelib import core
+from squirelib.session import WriteResult
 
 from . import common
 from .pages import NO_DEVICES, is_present, pick, sidebar_text
@@ -41,7 +42,7 @@ class Window(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Squire", default_width=1320, default_height=800)
         # one page per model, in devices.json order; keyed by the model id
-        self.pages = {m.id: PAGE_CLASSES[m.kind](self, m) for m in squire.DEVICES.devices if m.kind in PAGE_CLASSES}
+        self.pages = {m.id: PAGE_CLASSES[m.kind](self, m) for m in core.DEVICES.devices if m.kind in PAGE_CLASSES}
         self.batteries: dict = {}
         self.device = None             # model id of the page shown; None = no device found (or not read yet)
         self.rebuilding = False
@@ -125,7 +126,7 @@ class Window(Adw.ApplicationWindow):
 
         def worker():
             try:
-                batteries = demo_data()[0] if common.DEMO else {b.device: b for b in squire.read_all()}
+                batteries = demo_data()[0] if common.DEMO else {b.device: b for b in core.read_all()}
             except Exception as error:  # keep the window alive whatever the device does
                 print(f"squire-settings: battery read failed: {error}", file=sys.stderr)
                 batteries = {}
@@ -308,12 +309,12 @@ class Window(Adw.ApplicationWindow):
             results = {}
             for key in keys:
                 if common.DEMO:   # demo: nothing is sent
-                    results[key] = squire.WriteResult("ok", saved=key in saved_keys, message="demo")
+                    results[key] = WriteResult("ok", saved=key in saved_keys, message="demo")
                     continue
                 try:
                     results[key] = page.write(key, work[key], save=bool(saved_keys) and key == saved_keys[-1])
                 except Exception as error:  # keep the window alive
-                    results[key] = squire.WriteResult("error", message=str(error))
+                    results[key] = WriteResult("error", message=str(error))
                 if results[key].status != "ok":
                     break
             saved = all(key in results and results[key].status == "ok" for key in saved_keys) \

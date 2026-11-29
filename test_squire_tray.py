@@ -13,18 +13,28 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent / "linux"))
 import squire_tray as tray  # noqa: E402
-from squire import Battery  # noqa: E402
 import squire  # noqa: E402
+from squirelib import (  # noqa: E402,F401
+    capabilities, core, lighting_memory, notify, protocol, registry, routes, session, settings, swiftbar, transport)
+from squirelib.capabilities import kb_lighting  # noqa: E402,F401
+from squirelib.transport import bluez  # noqa: E402,F401
+from squirelib.session import Battery  # noqa: E402
+import squirelib.bluetooth  # noqa: E402,F401  (bluetooth, presets, state, writes: fully qualified, the tests use
+import squirelib.presets  # noqa: E402,F401   these names for locals)
+import squirelib.state  # noqa: E402,F401
+import squirelib.writes  # noqa: E402,F401
+
+MC, KC = core.CAPABILITIES[core.MOUSE.id], core.CAPABILITIES[core.KEYBOARD.id]   # the mouse's / keyboard's capabilities
 
 
 # Devices are named by their model id (devices.json); the tests name them by kind and map here.
-KB, MS = squire.KEYBOARD.id, squire.MOUSE.id
+KB, MS = core.KEYBOARD.id, core.MOUSE.id
 ID = {"keyboard": KB, "mouse": MS}
 
 
 def battery(kind, *args, **kwargs):
     """A Battery for the one model of this kind (device = model id)."""
-    return squire.Battery(ID[kind], *args, kind=kind, **kwargs)
+    return session.Battery(ID[kind], *args, kind=kind, **kwargs)
 
 
 def kb(pct, charging=False, warning=20, status="ok", connection="omni"):

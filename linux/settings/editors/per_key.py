@@ -1,32 +1,34 @@
-"""Editor for per-key colours: brush, fill / off, presets kept by Squire."""
+"""Editor for per-key colours: brush, fill / off, presets kept by Squire. `caps` = the model's capabilities
+(page.caps): the key ids per layout come from its per_key capability."""
 from typing import Optional
 
-import squire
+from squirelib import capabilities, presets
+from squirelib.settings import KeyboardSettings
 
 
-def kb_full_keys(k: "squire.KeyboardSettings", keys: dict) -> dict:
+def kb_full_keys(caps, k: KeyboardSettings, keys: dict) -> dict:
     """Every key of the layout, {key id: "#rrggbb"}; keys not in `keys` black."""
-    return {key: keys.get(key, "#000000") for key in squire.keyboard_key_ids(k.iso)}
+    return {key: keys.get(key, "#000000") for key in caps["per_key"].key_ids(k.iso)}
 
 
-def kb_keys_start(k: "squire.KeyboardSettings", active: Optional[dict], brush: str = "#000000") -> dict:
+def kb_keys_start(caps, k: KeyboardSettings, active: Optional[dict], brush: str = "#000000") -> dict:
     """Per-key colours before any edit: what this window last sent, else every key off (black)."""
-    return kb_full_keys(k, active) if active else {key: brush for key in squire.keyboard_key_ids(k.iso)}
+    return kb_full_keys(caps, k, active) if active else {key: brush for key in caps["per_key"].key_ids(k.iso)}
 
 
-def kb_select_per_key(k: "squire.KeyboardSettings", pending: dict, active: Optional[dict], brush: str) -> dict:
+def kb_select_per_key(caps, k: KeyboardSettings, pending: dict, active: Optional[dict], brush: str) -> dict:
     """Choosing "Per-key colors" replaces a pending effect (one or the other is sent)."""
     pending = {key: v for key, v in pending.items() if key != "kb_light"}
-    pending.setdefault("kb_keys", kb_keys_start(k, active, brush))
+    pending.setdefault("kb_keys", kb_keys_start(caps, k, active, brush))
     return pending
 
 
-def kb_paint(k: "squire.KeyboardSettings", pending: dict, active: Optional[dict], changes: dict) -> dict:
+def kb_paint(caps, k: KeyboardSettings, pending: dict, active: Optional[dict], changes: dict) -> dict:
     """Set some keys ({key id: "#rrggbb"}); the edit is dropped when it is back to what was last sent."""
-    keys = dict(pending.get("kb_keys") or kb_keys_start(k, active, "#000000"))
-    keys.update({key: squire._rgb(color) for key, color in changes.items() if key in keys})
+    keys = dict(pending.get("kb_keys") or kb_keys_start(caps, k, active, "#000000"))
+    keys.update({key: capabilities.rgb(color) for key, color in changes.items() if key in keys})
     pending = {key: v for key, v in pending.items() if key != "kb_light"}
-    if active and keys == kb_full_keys(k, active):
+    if active and keys == kb_full_keys(caps, k, active):
         pending.pop("kb_keys", None)
     else:
         pending["kb_keys"] = keys
@@ -62,13 +64,13 @@ def build(page, group):
     for label, color in (("Fill", None), ("Off", "#000000")):
         b = Gtk.Button(label=label, valign=Gtk.Align.CENTER)
         b.connect("clicked", lambda _b, c=color: page.paint(
-            {key: c or page.brush for key in squire.keyboard_key_ids(k.iso)}))
+            {key: c or page.brush for key in page.caps["per_key"].key_ids(k.iso)}))
         fill.add_suffix(b)
     group.add(fill)
 
-    presets = squire.all_key_presets(k.iso)
-    names = list(presets)
-    builtin = set(squire.builtin_key_presets(k.iso))
+    stored = presets.all_key_presets(k.iso)
+    names = list(stored)
+    builtin = set(presets.builtin_key_presets(k.iso))
     # the chosen name goes below the title; in the list, Squire's defaults get a small second line
     choose = Adw.ComboRow(title="Preset", use_subtitle=True,
                           tooltip_text="Squire defaults, or your own saved on this computer",
@@ -95,7 +97,7 @@ def build(page, group):
         i = r.get_selected()
         if 0 < i <= len(names) and names[i - 1] != page.preset:
             page.preset = names[i - 1]
-            page.paint(kb_full_keys(k, presets[page.preset]))
+            page.paint(kb_full_keys(page.caps, k, stored[page.preset]))
     choose.connect("notify::selected", on_preset)
     group.add(choose)
 
@@ -114,7 +116,7 @@ def on_select(page):
     """"Per-key colors" chosen in the effect row."""
     if page.per_key_mode():
         return      # the combo was set by render(), not by the user
-    page.pending = kb_select_per_key(page.keyboard, page.pending, page.keys_active, "#000000")
+    page.pending = kb_select_per_key(page.caps, page.keyboard, page.pending, page.keys_active, "#000000")
     page.window.render()
 
 
@@ -124,7 +126,7 @@ def save_preset(page):
     dialog = Adw.AlertDialog(heading="Save key preset",
                              body="Stored by Squire on this computer, not on the keyboard. "
                                   "The same name replaces a preset.")
-    own = page.preset not in squire.builtin_key_presets(page.keyboard.iso)
+    own = page.preset not in presets.builtin_key_presets(page.keyboard.iso)
     entry = Gtk.Entry(text=page.preset if page.preset and own else "", placeholder_text="Name",
                       activates_default=True)
     dialog.set_extra_child(entry)
@@ -138,7 +140,7 @@ def save_preset(page):
         if response != "save" or not name:
             return
         try:
-            squire.save_key_preset(name, page.current_keys())
+            presets.save_key_preset(name, page.current_keys())
         except (ValueError, OSError) as error:
             window.toasts.add_toast(Adw.Toast(title=f"Not saved: {error}"))
             return
@@ -161,7 +163,7 @@ def delete_preset(page):
 
     def on_response(_d, response):
         if response == "delete":
-            squire.delete_key_preset(name)
+            presets.delete_key_preset(name)
             page.preset = None
             page.window.render()
     dialog.connect("response", on_response)
