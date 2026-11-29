@@ -15,7 +15,7 @@ private func keyboardWrites() throws -> [String: Any] {
 }
 
 private func omni(_ command: Command) throws -> [UInt8] {
-    try Packet.build(device: .keyboard, reportID: 0x02, command: command, length: 64)
+    try Packet.build(device: KB, reportID: 0x02, command: command, length: 64)
 }
 
 /// A captured one-colour 51 2c packet (report ID at [0]) as the lighting Squire would send for it.
@@ -87,8 +87,8 @@ private func decodeSingle(_ raw: [UInt8]) -> KeyboardLight? {
                 #expect(try omni(commands[0]) == raw, "\(w["name"]!)")
                 checked += 1
             } else if raw[0] == 0x03 {   // AC's 51 36 to the mouse with "lighting off": never sent by Squire
-                #expect(!Allowlist.isAllowedWrite(Array(raw[1..<7]), for: .mouse))
-                #expect(!Allowlist.isAllowedWrite(Array(raw[1..<7]), for: .keyboard))
+                #expect(!Allowlist.isAllowedWrite(Array(raw[1..<7]), for: MS))
+                #expect(!Allowlist.isAllowedWrite(Array(raw[1..<7]), for: KB))
             }
         }
         #expect(checked >= 45)
@@ -147,9 +147,9 @@ private func decodeSingle(_ raw: [UInt8]) -> KeyboardLight? {
                     "51 2c 05 02 64 32 00 00 02 07 0e f5 00 ff 1d 00 06 ff",   // ripple with a direction
                     "51 38 00 00 05", "51 3a 00 00 3c", "51 3a 00 00 19", "50 03", "50 02 01",
                     "51 37 00 00 03 00 14", "51 28 00 00 00 64 ff 00 00 00 00 00"] {
-            #expect(!Allowlist.isAllowedWrite(bytes(hex), for: .keyboard), "\(hex)")
+            #expect(!Allowlist.isAllowedWrite(bytes(hex), for: KB), "\(hex)")
         }
-        #expect(throws: CommandError.self) { try Packet.build(device: .mouse, reportID: 0x03, command: .keyboardSave, length: 64) }
+        #expect(throws: CommandError.self) { try Packet.build(device: MS, reportID: 0x03, command: .keyboardSave, length: 64) }
         #expect(try omni(.keyboardSave).prefix(3) == [0x02, 0x50, 0x55])
         #expect(try Command.keyboardWarning(0).bytes == [0x51, 0x3A, 0, 0, 0])
         #expect(try Command.keyboardSleep(nil).bytes == [0x51, 0x38, 0, 0, 0xFF])
@@ -159,9 +159,9 @@ private func decodeSingle(_ raw: [UInt8]) -> KeyboardLight? {
         var k = KeyboardSettings(connection: .omni)
         k.applyBattery(bytes("12 01 00 00 00 45 02 01 00 00 45 82 0f 00"))
         #expect(k.lowWarning == 0 && KeyboardZone.power.summary(k).contains("never warns"))
-        let parsed = ReplyParser.parse(.keyboard, bytes("02 12 01 00 00 00 45 02 01 00 00 45 82 0f 00"), base: 1)
+        let parsed = ReplyParser.parse(KeyboardCapabilities.bundled.model.capabilities.battery, bytes("02 12 01 00 00 00 45 02 01 00 00 45 82 0f 00"), base: 1)
         #expect(parsed.lowWarning == 0)
-        let b = Battery(device: .keyboard, name: "k", connection: .omni, percent: 3, lowWarning: 0)
+        let b = Battery(device: KB, kind: .keyboard, name: "k", connection: .omni, percent: 3, lowWarning: 0)
         #expect(LowBattery.evaluate([b], state: .init()).toNotify.isEmpty)   // set to never: Squire is quiet too
         #expect(KeyboardChange.warning(0).matches(k))
     }

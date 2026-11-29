@@ -14,7 +14,7 @@ public enum LowBattery {
         for battery in batteries {
             guard let percent = battery.percent else { continue }
             let level = battery.lowWarning ?? SquireProtocol.defaultLowWarning
-            let key = battery.device.rawValue
+            let key = battery.device   // model id, as squirelib.notify
             if level == 0 || battery.charging || percent > level {   // 0: the device is set to never warn
                 state.notified.remove(key)
             } else if !state.notified.contains(key) {

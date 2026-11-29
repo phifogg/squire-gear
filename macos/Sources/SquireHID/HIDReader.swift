@@ -35,7 +35,7 @@ public final class HIDReader {
         DeviceLock.run {
             var log: [String] = []
             let devices = transport.listDevices(log: &log)
-            var found: [Battery.Device: Battery] = [:]
+            var found: [String: Battery] = [:]   // by model id
             for target in Target.all {
                 if found[target.device]?.percent != nil { continue }   // already have a value (e.g. via Omni)
                 for device in transport.candidates(devices, productID: target.productID) {
@@ -48,14 +48,14 @@ public final class HIDReader {
                     if battery.status == .ok || battery.status == .asleep { break }
                 }
             }
-            return Result(batteries: [Battery.Device.keyboard, .mouse].compactMap { found[$0] }, diagnostics: log)
+            return Result(batteries: DeviceModels.bundled.ids.compactMap { found[$0] }, diagnostics: log)
         }
     }
 
     private func queryBattery(_ device: IOHIDDevice, target: Target, log: inout [String]) -> Battery {
         let sent = request(device, target: target, command: target.command, log: &log)
         if let error = sent.error {
-            return Battery(device: target.device, name: target.name, connection: target.connection,
+            return Battery(device: target.device, kind: target.kind, name: target.name, connection: target.connection,
                            status: .error, raw: error)
         }
         return ReplyParser.interpret(replies: sent.replies, target: target)
@@ -63,17 +63,20 @@ public final class HIDReader {
 
     // MARK: mouse settings (read-only)
 
-    /// Current settings of the Keris II Origin: battery query plus the read commands in `SettingsQuery`.
-    /// Active profile only; never switches profiles.
-    public func readMouseSettings() -> SettingsResult {
-        DeviceLock.run {
+    /// Current settings of one mouse model (default: the one in devices.json): battery query plus the read
+    /// commands in `SettingsQuery`. Active profile only; never switches profiles.
+    public func readMouseSettings(device model: String = MouseCapabilities.bundled.model.id) -> SettingsResult {
+        guard let caps = MouseCapabilities.of(model) else {
+            return SettingsResult(settings: MouseSettings(status: .notFound), diagnostics: ["\(model): not a mouse model"])
+        }
+        return DeviceLock.run {
             var log: [String] = []
             let devices = transport.listDevices(log: &log)
             var result = MouseSettings(status: .notFound)
-            for target in Target.mouseTargets {
+            for target in Target.routes(of: model) {
                 for device in transport.candidates(devices, productID: target.productID) {
                     var settings = MouseSettings(name: target.name, connection: target.connection)
-                    let battery = exchange(device, target: target, command: .mouseBattery, log: &log)
+                    let battery = exchange(device, target: target, command: target.command, log: &log)
                     guard battery.status == .ok else {
                         result = settings
                         result.status = Self.settingsStatus(battery.status)
@@ -81,12 +84,13 @@ public final class HIDReader {
                         continue
                     }
                     settings.raw["battery"] = ReplyParser.hex(battery.payload)
-                    settings.applyBattery(battery.payload)
+                    settings.applyBattery(battery.payload, capabilities: caps)
                     for query in SettingsQuery.allCases {
-                        let ex = exchange(device, target: target, command: query.command, log: &log)
+                        guard let command = query.command(in: caps.model) else { continue }
+                        let ex = exchange(device, target: target, command: command, log: &log)
                         guard ex.status == .ok else { settings.raw[query.rawValue] = ex.status.rawValue; continue }
                         settings.raw[query.rawValue] = ReplyParser.hex(ex.payload)
-                        settings.apply(query, ex.payload)
+                        settings.apply(query, ex.payload, capabilities: caps)
                     }
                     return SettingsResult(settings: settings, diagnostics: log)
                 }
@@ -97,17 +101,21 @@ public final class HIDReader {
 
     // MARK: keyboard settings (read-only)
 
-    /// Current settings of the Falchion RX LP: battery query plus the read commands in `KeyboardQuery`.
-    /// Active profile only; never switches profiles.
-    public func readKeyboardSettings() -> KeyboardSettingsResult {
-        DeviceLock.run {
+    /// Current settings of one keyboard model (default: the one in devices.json): battery query plus the read
+    /// commands in `KeyboardQuery`. Active profile only; never switches profiles.
+    public func readKeyboardSettings(device model: String = KeyboardCapabilities.bundled.model.id) -> KeyboardSettingsResult {
+        guard let caps = KeyboardCapabilities.of(model) else {
+            return KeyboardSettingsResult(settings: KeyboardSettings(status: .notFound),
+                                          diagnostics: ["\(model): not a keyboard model"])
+        }
+        return DeviceLock.run {
             var log: [String] = []
             let devices = transport.listDevices(log: &log)
             var result = KeyboardSettings(status: .notFound)
-            for target in Target.keyboardTargets {
+            for target in Target.routes(of: model) {
                 for device in transport.candidates(devices, productID: target.productID) {
                     var settings = KeyboardSettings(name: target.name, connection: target.connection)
-                    let battery = exchange(device, target: target, command: .keyboardBattery, log: &log)
+                    let battery = exchange(device, target: target, command: target.command, log: &log)
                     guard battery.status == .ok else {
                         result = settings
                         result.status = Self.settingsStatus(battery.status)
@@ -115,12 +123,13 @@ public final class HIDReader {
                         continue
                     }
                     settings.raw["battery"] = ReplyParser.hex(battery.payload)
-                    settings.applyBattery(battery.payload)
+                    settings.applyBattery(battery.payload, capabilities: caps)
                     for query in KeyboardQuery.allCases {
-                        let ex = exchange(device, target: target, command: query.command, log: &log)
+                        guard let command = query.command(in: caps.model) else { continue }
+                        let ex = exchange(device, target: target, command: command, log: &log)
                         guard ex.status == .ok else { settings.raw[query.rawValue] = ex.status.rawValue; continue }
                         settings.raw[query.rawValue] = ReplyParser.hex(ex.payload)
-                        settings.apply(query, ex.payload)
+                        settings.apply(query, ex.payload, capabilities: caps)
                     }
                     return KeyboardSettingsResult(settings: settings, diagnostics: log)
                 }
@@ -132,13 +141,16 @@ public final class HIDReader {
     // MARK: writes (only on an explicit click in the app)
 
     /// Sets one LED zone, then reads it back. See `write`.
-    public func setLED(_ zone: LEDZone, _ led: LEDState, save: Bool) -> (result: WriteResult, diagnostics: [String]) {
-        write(.led(zone, led), save: save)
+    public func setLED(_ zone: LEDZone, _ led: LEDState, save: Bool,
+                       device: String = MouseCapabilities.bundled.model.id) -> (result: WriteResult, diagnostics: [String]) {
+        write(.led(zone, led), save: save, device: device)
     }
 
     /// The one write path: checks the mouse is awake, reads the setting, writes, reads it back, and with `save`
     /// sends 50 03, but only if the read-back matched. Without save the change lives in the mouse's RAM only.
-    public func write(_ change: SettingChange, save: Bool) -> (result: WriteResult, diagnostics: [String]) {
+    /// `device` = the mouse model id; every packet passes that model's own allowlist.
+    public func write(_ change: SettingChange, save: Bool,
+                      device model: String = MouseCapabilities.bundled.model.id) -> (result: WriteResult, diagnostics: [String]) {
         // Lift-off is built from the 12 06 read below (it keeps the surface); everything else is checked up front.
         var prebuilt: Command? = nil
         if !change.needsCurrent {
@@ -150,9 +162,9 @@ public final class HIDReader {
             var log: [String] = []
             let devices = transport.listDevices(log: &log)
             var result = WriteResult(status: .notFound)
-            for target in Target.mouseTargets {
+            for target in Target.routes(of: model) {
                 for device in transport.candidates(devices, productID: target.productID) {
-                    let awake = exchange(device, target: target, command: .mouseBattery, log: &log)
+                    let awake = exchange(device, target: target, command: target.command, log: &log)
                     guard awake.status == .ok else {
                         result = WriteResult(status: Self.writeStatus(awake.status), message: "mouse not awake: nothing written")
                         if awake.status == .asleep { break }
@@ -201,7 +213,9 @@ public final class HIDReader {
     /// Keyboard writes, same as squire.write_verified for the keyboard: checks the keyboard is awake, reads the value,
     /// sends every chunk in order (each must be echoed, a gradient is three), reads it back once, and with `save`
     /// sends 50 55, but only if the read-back matched. Unsaved changes are lost when the keyboard is switched off.
-    public func writeKeyboard(_ change: KeyboardChange, save: Bool) -> (result: KeyboardWriteResult, diagnostics: [String]) {
+    /// `device` = the keyboard model id; every packet passes that model's own allowlist.
+    public func writeKeyboard(_ change: KeyboardChange, save: Bool, device model: String = KeyboardCapabilities.bundled.model.id)
+        -> (result: KeyboardWriteResult, diagnostics: [String]) {
         let commands: [Command]
         do { commands = try change.commands() } catch {
             return (KeyboardWriteResult(status: .error, message: "\(error)"), [])
@@ -210,12 +224,12 @@ public final class HIDReader {
             var log: [String] = []
             let devices = transport.listDevices(log: &log)
             var result = KeyboardWriteResult(status: .notFound)
-            for target in Target.keyboardTargets {
+            for target in Target.routes(of: model) {
                 candidates: for device in transport.candidates(devices, productID: target.productID) {
                     var sentBefore: [String] = []
                     // a multi-chunk write refused on a chunk (ff aa only) is repeated once in full (as squire.py)
                     attempts: for attempt in 1...2 {
-                        let awake = exchange(device, target: target, command: .keyboardBattery, log: &log)
+                        let awake = exchange(device, target: target, command: target.command, log: &log)
                         guard awake.status == .ok else {
                             result = KeyboardWriteResult(status: Self.writeStatus(awake.status),
                                                          message: "keyboard not awake: nothing written")
@@ -270,7 +284,7 @@ public final class HIDReader {
     private func readKeyboard(_ device: IOHIDDevice, target: Target, query: KeyboardQuery?,
                               log: inout [String]) -> KeyboardSettings? {
         var k = KeyboardSettings(connection: target.connection)
-        let ex = exchange(device, target: target, command: query?.command ?? .keyboardBattery, log: &log)
+        let ex = exchange(device, target: target, command: query?.command ?? target.command, log: &log)
         guard ex.status == .ok else { return nil }
         if let query {
             k.apply(query, ex.payload)
@@ -286,7 +300,7 @@ public final class HIDReader {
     private func readBack(_ device: IOHIDDevice, target: Target, change: SettingChange, log: inout [String]) -> MouseSettings? {
         var s = MouseSettings(connection: target.connection)
         for query in change.reads {
-            let ex = exchange(device, target: target, command: query?.command ?? .mouseBattery, log: &log)
+            let ex = exchange(device, target: target, command: query?.command ?? target.command, log: &log)
             guard ex.status == .ok else { return nil }
             if let query { s.apply(query, ex.payload) } else { s.applyBattery(ex.payload) }
         }

@@ -17,8 +17,8 @@ public enum SettingsSidebar {
     }
 
     /// The kinds of the models in devices.json, in file order (the sidebar's order).
-    public static func kinds(_ models: DeviceModels = .bundled) -> [Battery.Device] {
-        models.devices.compactMap { Battery.Device(rawValue: $0.kind) }
+    public static func kinds(_ models: DeviceModels = .bundled) -> [Battery.Kind] {
+        models.devices.compactMap(\.batteryKind)
     }
 
     /// The line under a device's name.

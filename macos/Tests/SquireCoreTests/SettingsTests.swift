@@ -88,7 +88,8 @@ private func json() throws -> [String: Any] {
         #expect(s.activeDPI == [400, 800, 650, 3200])
         #expect(s.leds[.side]?.mode == .colorCycle)
         #expect(s.powerOffMinutes == 3 && s.lowWarning == 20)
-        #expect(demo.batteries.map(\.device) == [.keyboard, .mouse])
+        #expect(demo.batteries.map(\.device) == [KB, MS])
+        #expect(demo.batteries.map(\.kind) == [.keyboard, .mouse])
     }
 
     @Test func summaries() throws {
@@ -111,14 +112,14 @@ private func json() throws -> [String: Any] {
                                color: RGB(hex: args["color"] as! String)!)
             let command = try Command.setLED(LEDZone(rawValue: args["zone"] as! String)!, led)
             let wired = write["connection"] as? String == "wired"   // over the cable: no report ID (00), 65 bytes
-            let packet = try Packet.build(device: .mouse, reportID: wired ? nil : 0x03, command: command,
+            let packet = try Packet.build(device: MS, reportID: wired ? nil : 0x03, command: command,
                                           length: wired ? 65 : 64)
             #expect(packet.count == (wired ? 65 : 64))
             #expect(Array(packet.prefix(13)) == bytes(write["packet"] as! String), "\(write["name"]!)")
             #expect(packet.dropFirst(13).allSatisfy { $0 == 0 })
         }
         let save = (writes["save"] as! [String: Any])["packet"] as! String
-        #expect(Array(try Packet.build(device: .mouse, reportID: 0x03, command: .save, length: 64).prefix(3)) == bytes(save))
+        #expect(Array(try Packet.build(device: MS, reportID: 0x03, command: .save, length: 64).prefix(3)) == bytes(save))
     }
 
     /// protocol.json mouse_writes.settings_writes: same vectors as the Python tests.
@@ -144,7 +145,7 @@ private func json() throws -> [String: Any] {
             default: Issue.record("unknown function \(write["function"]!)"); continue
             }
             let head = bytes(write["packet"] as! String)
-            let packet = try Packet.build(device: .mouse, reportID: 0x03, command: command, length: 64)
+            let packet = try Packet.build(device: MS, reportID: 0x03, command: command, length: 64)
             #expect(Array(packet.prefix(head.count)) == head, "\(write["name"]!)")
             #expect(packet.dropFirst(head.count).allSatisfy { $0 == 0 })
         }
@@ -172,9 +173,9 @@ private func json() throws -> [String: Any] {
                       "51 35 00 00 01 00 01 1c 34 16", "51 31 06 00 02", "51 31 0b 00 07 00", "51 37 00 00 05 00 14",
                       "51 37 00 01 03 00 14", "50 02 01"])
     func everythingElseStaysRefused(hex: String) {
-        #expect(!Allowlist.isAllowedWrite(bytes(hex), for: .mouse))
+        #expect(!Allowlist.isAllowedWrite(bytes(hex), for: MS))
         #expect(throws: CommandError.self) {
-            try Packet.build(device: .mouse, reportID: 0x03, command: Command(bytes(hex), isWrite: true), length: 64)
+            try Packet.build(device: MS, reportID: 0x03, command: Command(bytes(hex), isWrite: true), length: 64)
         }
     }
 
@@ -198,7 +199,7 @@ private func json() throws -> [String: Any] {
         let captures = section["captures"] as! [[String: Any]]
         let sheath = captures.first { $0["name"] as? String == "lift-off low -> high (surface ROG Sheath)" }!
         let command = try Command.setLiftoff("high", surfaceID: 0x01, surfaceParams: [0x1C, 0x34, 0x16])
-        #expect(Array(try Packet.build(device: .mouse, reportID: 0x03, command: command, length: 64).prefix(11))
+        #expect(Array(try Packet.build(device: MS, reportID: 0x03, command: command, length: 64).prefix(11))
                 == bytes((sheath["packets"] as! [String])[0]))
         var s = MouseSettings()
         let read = bytes(sheath["read_after"] as! String)
@@ -212,7 +213,7 @@ private func json() throws -> [String: Any] {
             #expect(Command.surfaceName(id) == (id == 0xFF ? "None (no calibration)" : name))
             let c = try Command.setLiftoff("low", surfaceID: id, surfaceParams: params)
             let expected = preset["packet"] as? String ?? "03 51 35 00 00 \(preset["id"]!) 00 00 \(preset["params"]!)"
-            #expect(Array(try Packet.build(device: .mouse, reportID: 0x03, command: c, length: 64).prefix(c.bytes.count + 1)) == bytes(expected))
+            #expect(Array(try Packet.build(device: MS, reportID: 0x03, command: c, length: 64).prefix(c.bytes.count + 1)) == bytes(expected))
         }
         #expect(Command.surfaces.count == presets.count - 1)
     }
@@ -267,7 +268,7 @@ private func json() throws -> [String: Any] {
         commands += [try Command.setStageCount(4), try Command.setActiveStage(after["dpi_stage"] as! Int)]
         let packets = Set(capture["packets"] as! [String])
         for c in commands {
-            let head = Array(try Packet.build(device: .mouse, reportID: 0x03, command: c, length: 64).prefix(c.bytes.count + 1))
+            let head = Array(try Packet.build(device: MS, reportID: 0x03, command: c, length: 64).prefix(c.bytes.count + 1))
             #expect(packets.contains(ReplyParser.hex(head)), "\(ReplyParser.hex(head))")
         }
     }
@@ -312,7 +313,7 @@ private func json() throws -> [String: Any] {
 
     @Test func wiredWriteIsUnnumbered65Bytes() throws {
         let command = try Command.setLED(.wheel, LEDState(mode: .static, brightness: 100, color: RGB(0, 0, 0xFF)))
-        let packet = try Packet.build(device: .mouse, reportID: nil, command: command, length: 65)
+        let packet = try Packet.build(device: MS, reportID: nil, command: command, length: 65)
         #expect(packet.count == 65)
         #expect(Array(packet.prefix(13)) == [0x00, 0x51, 0x28, 0x01, 0x00, 0x00, 0x64, 0x00, 0x00, 0xFF, 0, 0, 0])
     }
@@ -339,44 +340,44 @@ private func json() throws -> [String: Any] {
 
     @Test func readsAndWritesOnlyForTheirOwnDevice() throws {
         // mouse reads and writes never pass for the keyboard, keyboard reads never for the mouse
-        #expect(throws: CommandError.self) { try Packet.build(device: .keyboard, reportID: 0x02, command: .mouseBattery, length: 64) }
-        #expect(throws: CommandError.self) { try Packet.build(device: .mouse, reportID: 0x03, command: .keyboardBattery, length: 64) }
-        #expect(throws: CommandError.self) { try Packet.build(device: .mouse, reportID: 0x03, command: KeyboardQuery.layout.command, length: 64) }
-        #expect(throws: CommandError.self) { try Packet.build(device: .keyboard, reportID: 0x02, command: .save, length: 64) }
-        #expect(throws: CommandError.self) { try Packet.build(device: .keyboard, reportID: nil, command: .save, length: 65) }
+        #expect(throws: CommandError.self) { try Packet.build(device: KB, reportID: 0x02, command: .mouseBattery, length: 64) }
+        #expect(throws: CommandError.self) { try Packet.build(device: MS, reportID: 0x03, command: .keyboardBattery, length: 64) }
+        #expect(throws: CommandError.self) { try Packet.build(device: MS, reportID: 0x03, command: KeyboardQuery.layout.command, length: 64) }
+        #expect(throws: CommandError.self) { try Packet.build(device: KB, reportID: 0x02, command: .save, length: 64) }
+        #expect(throws: CommandError.self) { try Packet.build(device: KB, reportID: nil, command: .save, length: 65) }
         let led = try Command.setLED(.logo, LEDState(mode: .static, brightness: 100, color: RGB(255, 0, 0)))
-        #expect(!Allowlist.isAllowedWrite(led.bytes, for: .keyboard))
-        #expect(Allowlist.isAllowedWrite(led.bytes, for: .mouse))
-        #expect(!Allowlist.isAllowedWrite([0x51, 0x37, 0x00, 0x00, 0x03, 0x00, 0x14], for: .keyboard))
+        #expect(!Allowlist.isAllowedWrite(led.bytes, for: KB))
+        #expect(Allowlist.isAllowedWrite(led.bytes, for: MS))
+        #expect(!Allowlist.isAllowedWrite([0x51, 0x37, 0x00, 0x00, 0x03, 0x00, 0x14], for: KB))
     }
 
     @Test func reportIDMustBeTheDevicesOwn() {
-        #expect(throws: CommandError.self) { try Packet.build(device: .keyboard, reportID: 0x03, command: .keyboardBattery, length: 64) }
-        #expect(throws: CommandError.self) { try Packet.build(device: .mouse, reportID: 0x02, command: .mouseBattery, length: 64) }
-        #expect(throws: CommandError.self) { try Packet.build(device: .mouse, reportID: 0x02, command: .save, length: 64) }
+        #expect(throws: CommandError.self) { try Packet.build(device: KB, reportID: 0x03, command: .keyboardBattery, length: 64) }
+        #expect(throws: CommandError.self) { try Packet.build(device: MS, reportID: 0x02, command: .mouseBattery, length: 64) }
+        #expect(throws: CommandError.self) { try Packet.build(device: MS, reportID: 0x02, command: .save, length: 64) }
     }
 
     @Test func profileSwitchIsNeverAllowed() {
-        #expect(!Allowlist.isAllowedWrite([0x50, 0x02], for: .mouse))
-        #expect(!Allowlist.isAllowedWrite([0x50, 0x02, 0x01], for: .mouse))
+        #expect(!Allowlist.isAllowedWrite([0x50, 0x02], for: MS))
+        #expect(!Allowlist.isAllowedWrite([0x50, 0x02, 0x01], for: MS))
     }
 
     @Test func writeBytesAreRefusedOnTheReadPath() {
         // a write command marked as a read must not pass, and a read marked as a write must not either
-        #expect(throws: CommandError.self) { try Packet.build(device: .mouse, reportID: 3, command: Command([0x50, 0x03]), length: 64) }
+        #expect(throws: CommandError.self) { try Packet.build(device: MS, reportID: 3, command: Command([0x50, 0x03]), length: 64) }
         #expect(throws: CommandError.self) {
-            try Packet.build(device: .mouse, reportID: 3, command: Command([0x12, 0x07], isWrite: true), length: 64)
+            try Packet.build(device: MS, reportID: 3, command: Command([0x12, 0x07], isWrite: true), length: 64)
         }
-        #expect(throws: CommandError.self) { try Packet.build(device: .mouse, reportID: 3, command: Command([0x12, 0x05]), length: 64) }
+        #expect(throws: CommandError.self) { try Packet.build(device: MS, reportID: 3, command: Command([0x12, 0x05]), length: 64) }
     }
 
     @Test func malformedLEDWritesAreRefused() {
         let ok: [UInt8] = [0x51, 0x28, 0x00, 0x00, 0x00, 0x64, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00]
-        #expect(Allowlist.isAllowedWrite(ok, for: .mouse))
-        var zone = ok; zone[2] = 0x03; #expect(!Allowlist.isAllowedWrite(zone, for: .mouse))
-        var speed = ok; speed[11] = 0x05; #expect(!Allowlist.isAllowedWrite(speed, for: .mouse))
-        var bright = ok; bright[5] = 101; #expect(!Allowlist.isAllowedWrite(bright, for: .mouse))
-        #expect(!Allowlist.isAllowedWrite(Array(ok.dropLast()), for: .mouse))
+        #expect(Allowlist.isAllowedWrite(ok, for: MS))
+        var zone = ok; zone[2] = 0x03; #expect(!Allowlist.isAllowedWrite(zone, for: MS))
+        var speed = ok; speed[11] = 0x05; #expect(!Allowlist.isAllowedWrite(speed, for: MS))
+        var bright = ok; bright[5] = 101; #expect(!Allowlist.isAllowedWrite(bright, for: MS))
+        #expect(!Allowlist.isAllowedWrite(Array(ok.dropLast()), for: MS))
     }
 
     @Test func batteryPacketsGoThroughTheAllowlist() throws {

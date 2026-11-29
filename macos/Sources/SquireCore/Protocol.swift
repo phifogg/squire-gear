@@ -4,6 +4,7 @@
 //
 //   mouse     12 07 -> [4] battery %, [6] low-battery warning %, [9] charging
 //   keyboard  12 01 -> [10] battery % (copy at [5]), [9] low-battery warning %, [8] charging
+//   (per model in devices.json, capabilities.battery; parsed from there)
 //   error reply  ff aa -> device asleep / command not supported
 //
 // Protocol layer (same as squirelib/protocol.py): framing, echo search, provisional ff aa, battery reply parsing.
@@ -59,28 +60,22 @@ public enum ReplyParser {
         return false
     }
 
-    /// Percent, charging, warning level. `base` is the echo index.
-    public static func parse(_ device: Battery.Device, _ reply: [UInt8], base: Int)
+    /// Percent, charging, warning level from a battery reply whose echo starts at `base`, read where the model's
+    /// devices.json battery layout says (squirelib.capabilities.battery): the first plausible percent offset (the
+    /// Falchion RX LP has a copy at [5]), the charging flag, and the warning level from `warning_min` to 100
+    /// (keyboard 0 = never warn, AC 2026-11-22).
+    public static func parse(_ layout: DeviceModels.BatteryLayout, _ reply: [UInt8], base: Int)
         -> (percent: Int?, charging: Bool, lowWarning: Int?) {
         let p = Array(reply[base...])
         func byte(_ index: Int) -> UInt8? { p.count > index ? p[index] : nil }
-        switch device {
-        case .keyboard:
-            // [10] carries the percentage; [5] is a copy (confirmed 2026-11-10)
-            var percent = byte(10).flatMap { $0 <= 100 ? Int($0) : nil }
-            if percent == nil { percent = byte(5).flatMap { $0 <= 100 ? Int($0) : nil } }
-            let warning = byte(9).flatMap { $0 <= 100 ? Int($0) : nil }   // 0 = never warn (AC, 2026-11-22)
-            return (percent, (byte(8) ?? 0) != 0, warning)
-        case .mouse:
-            let percent = byte(4).flatMap { $0 <= 100 ? Int($0) : nil }
-            let warning = byte(6).flatMap { (1...100).contains($0) ? Int($0) : nil }
-            return (percent, (byte(9) ?? 0) != 0, warning)
-        }
+        let percent = layout.percent.lazy.compactMap { byte($0).flatMap { $0 <= 100 ? Int($0) : nil } }.first
+        let warning = byte(layout.warning).flatMap { (layout.warningMin...100).contains(Int($0)) ? Int($0) : nil }
+        return (percent, (byte(layout.charging) ?? 0) != 0, warning)
     }
 
     /// Turns the replies read after one query into a `Battery`. Pure: the IO layer feeds the replies in.
     public static func interpret(replies: [[UInt8]], target: Target) -> Battery {
-        var result = Battery(device: target.device, name: target.name, connection: target.connection)
+        var result = Battery(device: target.device, kind: target.kind, name: target.name, connection: target.connection)
         var sawError = false
         for reply in replies {
             if reply.isEmpty { break }   // read timeout
@@ -93,7 +88,7 @@ public enum ReplyParser {
             }
             guard let base = echoIndex(in: reply, query: target.query) else { continue }  // other traffic
             result.raw = hex(reply)
-            let parsed = parse(target.device, reply, base: base)
+            let parsed = parse(target.battery, reply, base: base)
             guard let percent = parsed.percent, !(percent == 0 && !parsed.charging) else {
                 result.status = .asleep   // 0 % and not charging = treat as disconnected
                 return result
