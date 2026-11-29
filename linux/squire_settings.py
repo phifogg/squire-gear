@@ -2,11 +2,11 @@
 """Squire settings window for Linux (GTK 4 + libadwaita).
 
 Devices on the left; the selected device drawn in the middle with clickable zones and callouts; the values for
-the selected zone on the right. Shows what squire.read_mouse_settings reads; the three lights, power-off and
+the selected zone on the right. Shows what core.read_mouse_settings reads; the three lights, power-off and
 low-battery warning, angle snapping and tuning, polling rate, surface, lift-off distance and the DPI stages (value,
 colour, active stage, stage count) can be changed, and are written only on an explicit Apply (read back, then one
 save).
-The keyboard page shows what squire.read_keyboard_settings reads (profile, lighting effect, layout, power); the
+The keyboard page shows what core.read_keyboard_settings reads (profile, lighting effect, layout, power); the
 lighting (single-colour effects), sleep and low-battery warning can be changed the same way (Apply, read back, one
 50 55). The keyboard cannot report its colour: the page shows what Squire last saved to the active profile.
 
@@ -30,9 +30,9 @@ from settings import common  # noqa: E402
 from settings.common import (  # noqa: E402,F401
     APP_DIR, ROOT, bluetooth_status, swatch_svg)
 from settings.pages.mouse import (  # noqa: E402,F401
-    MODE_NAMES, ZONE_TITLES, ZONE_KINDS, mode_name, shows_color, zone_summary, demo_data, DPI_KEYS, OTHER_KEYS,
-    OTHER_TITLES, current_other, preview_settings, changed_zones, changes, change_title, mouse_change,
-    edit_other, apply_status, planned_packets)
+    MODE_NAMES, ZONE_TITLES, ZONE_KINDS, mode_name, shows_color, zone_summary, demo_data, SETTING_KEYS, dpi_stage_of,
+    dpi_keys, other_keys, OTHER_TITLES, current_other, preview_settings, changed_zones, changes, change_title,
+    mouse_change, edit_other, apply_status, planned_packets)
 from settings.pages.keyboard import (  # noqa: E402,F401
     demo_keyboard, KEYBOARD_EFFECT_NAMES, same_effect, keyboard_effect_name, keyboard_groups, KB_ZONE_TITLES,
     keyboard_zone_summary, KB_KEYS, KB_SAVED_KEYS, KB_CHANGE_TITLES, kb_light_sent, kb_current, kb_edit, kb_changes,
@@ -44,20 +44,20 @@ from settings.drawings.keyboard import (  # noqa: E402,F401
     KEYBOARD_ROWS, KB_UNIT, KB_GAP, KB_PAD, KB_W, KB_H, keyboard_glow, keyboard_gradient_stops,
     kb_layout, kb_key_style, kb_key_at, keyboard_svg)
 from settings.editors.led_zones import (  # noqa: E402,F401
-    EDITABLE_ZONES, EDIT_MODES, edit_pending, can_link)
+    editable_zones, edit_modes, edit_pending, can_link)
 from settings.editors.dpi import (  # noqa: E402,F401
     can_edit_dpi, edit_dpi_stages)
 from settings.editors.sensor import (  # noqa: E402,F401
-    can_edit_liftoff, wrapping_list_factory, can_edit_surface, SURFACE_CHOICES)
+    can_edit_liftoff, wrapping_list_factory, can_edit_surface, surface_choices)
 from settings.editors.power import (  # noqa: E402,F401
     POWER_OFF_CHOICES, can_edit_power)
 from settings.editors.kb_lighting import (  # noqa: E402,F401
-    KB_EFFECTS, KB_GRADIENT_NAMES, KB_DIRECTION_NAMES, KB_SPEED_NAMES, KB_THICKNESS_NAMES, KB_MODE_NAMES,
-    KB_PER_KEY, KB_EFFECT_CHOICES, KB_PER_KEY_NOTE, kb_light_start, kb_edit_light)
+    KB_GRADIENT_NAMES, KB_DIRECTION_NAMES, KB_SPEED_NAMES, KB_THICKNESS_NAMES, KB_MODE_NAMES,
+    KB_PER_KEY, kb_effect_choices, KB_PER_KEY_NOTE, kb_light_start, kb_edit_light)
 from settings.editors.per_key import (  # noqa: E402,F401
     kb_full_keys, kb_keys_start, kb_select_per_key, kb_paint, kb_shown_keys)
 from settings.editors.kb_power import (  # noqa: E402,F401
-    can_edit_kb_sleep, can_edit_kb_warning)
+    can_edit_kb_sleep, can_edit_kb_warning, warning_choices)
 
 
 

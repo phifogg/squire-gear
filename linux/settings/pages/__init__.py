@@ -1,17 +1,17 @@
 """Device pages: the state logic per device kind, and which devices the sidebar lists.
 
 A page belongs to one model in devices.json (page.model: id, name, kind) and holds its capabilities
-(page.caps = squire.CAPABILITIES[model id]); the page class is chosen by the model's kind (PAGE_CLASSES in window.py).
-Every pending edit maps to one capability Change: Show bytes lists its packets, Apply runs it (squire.apply_change)."""
+(page.caps = core.capabilities_of(model)); the page class is chosen by the model's kind (PAGE_CLASSES in window.py).
+Every pending edit maps to one capability Change: Show bytes lists its packets, Apply runs it (core.apply_change)."""
 from typing import Optional
 
 
 def packet_line(device: str, connection: str, command: bytes, note: str = "") -> str:
     """One line of "Show bytes": the packet as it goes out on the route the device was read on (report ID and
-    length from that route), built by squire.packet, the allowlist gate."""
-    import squire
-    route = squire.target(device, connection)
-    data = squire.packet(route.report_id, command, route.report_lens[0], write=True, device=device)
+    length from that route), built by core.packet, the allowlist gate."""
+    from squirelib import core
+    route = core.target(device, connection)
+    data = core.packet(route.report_id, command, route.report_lens[0], write=True, device=device)
     return data[:len(command) + 1].hex(" ") + " …" + note
 
 
@@ -26,12 +26,12 @@ def is_present(battery, data) -> bool:
 
 def sidebar_text(battery) -> str:
     """The line under a device's name in the sidebar."""
-    import squire
+    from squirelib.routes import connection_label
     if battery is None:
         return "not found"
     if battery.percent is None:
         return {"asleep": "asleep", "no-access": "no access"}.get(battery.status, battery.status)
-    return f"{squire.connection_label(battery.connection)} · {battery.percent} %" + \
+    return f"{connection_label(battery.connection)} · {battery.percent} %" + \
         (" · charging" if battery.charging else "")
 
 
