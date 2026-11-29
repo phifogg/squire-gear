@@ -18,127 +18,32 @@ __version__ = "0.5.0"
 
 import argparse
 import json
-import subprocess  # noqa: F401  (tests patch squire.subprocess.run for the BlueZ call)
 import sys
 from dataclasses import asdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # squirelib/ sits next to squire.py (repo and installs)
-# squire.py is the CLI. The code lives in squirelib/: core (device models, capabilities, sessions, reads and
-# apply_change), settings, bluetooth, writes (set_*), lighting_memory, presets, notify, swiftbar. The names below are
-# re-exported so `import squire` keeps working for the window, the tray and the tests (cleanup step 4b removes them).
-from squirelib import capabilities, registry, routes, session, transport  # noqa: E402,F401
-from squirelib.session import Battery, WriteResult  # noqa: E402,F401
-from squirelib.capabilities import kb_lighting  # noqa: E402,F401
-from squirelib.protocol import Exchange, find_echo, is_error, MAX_READS  # noqa: E402,F401
-from squirelib.routes import CONNECTION_LABELS, Target, connection_label  # noqa: E402,F401
-from squirelib.state import IS_LINUX, state_dir  # noqa: E402,F401
-from squirelib.transport import (DRAIN_TIMEOUT_MS, READ_TIMEOUT_MS, HidrawBackend, HidrawDevice,  # noqa: E402,F401
-                                 descriptor_collections, device_lock, load_backend)
-from squirelib.transport.bluez import bluez_objects  # noqa: E402,F401
-from squirelib.settings import (  # noqa: E402,F401
-    warning_text, MouseSettings, KeyboardSettings)
-from squirelib.core import (  # noqa: E402,F401
-    DEVICES, KEYBOARD, MOUSE, _pid, VID, PID_OMNI, PID_FALCHION_RX_LP, PID_KERIS_II_ORIGIN, BLUETOOTH_PIDS,
-    HID_INTERFACES, KEYBOARD_QUERY, MOUSE_QUERY, TARGETS, MOUSE_SETTINGS_QUERIES, KEYBOARD_SETTINGS_QUERIES,
-    ALLOWED_READS, ALLOWED_COMMANDS, CAPABILITIES, capabilities_of, WRITE_PREFIXES, reply_expected, is_allowed_write,
-    BATTERY_LAYOUT, parse, parse_warning, parse_mouse_settings, read_mouse_settings, parse_keyboard_settings,
-    read_keyboard_settings, SETTINGS_READERS, SESSIONS, packet, build_packet, exchange, query, enumerate_paths,
-    write_verified, target, _read_all, read_all, merge_bluetooth, apply_change)
-from squirelib.bluetooth import (  # noqa: E402,F401
-    _modalias_pid, parse_bluez_objects, read_bluetooth)
-from squirelib.lighting_memory import (  # noqa: E402,F401
-    keyboard_light_file, remembered_keyboard_light, KEYBOARD_LIGHT_FILE_VERSION, _keyboard_light_data,
-    remember_keyboard_light, keyboard_light_written)
-from squirelib.presets import (  # noqa: E402,F401
-    KEY_PRESETS_VERSION, KEY_GROUPS, _hue, _blend, builtin_key_presets, all_key_presets, key_presets_file,
-    key_presets, _write_key_presets, save_key_preset, delete_key_preset, key_preset_colours, keyboard_keys_spec)
-from squirelib.notify import (  # noqa: E402,F401
-    DEFAULT_LOW_WARNING, STATE_FILE, send_notification, _load_state, check_low_battery)
-from squirelib.swiftbar import (  # noqa: E402,F401
-    SF_ICONS, color_for, label, swiftbar)
-from squirelib.writes import (  # noqa: E402,F401
-    keyboard_light_commands, keyboard_light_command, _apply, set_led, set_power, set_angle_snapping, set_angle_tuning,
-    set_liftoff, set_surface, set_polling, set_dpi, set_active_stage, set_stage_count, set_keyboard_light,
-    set_keyboard_keys, set_keyboard_key_colours, keyboard_keys_written, set_keyboard_sleep, set_keyboard_warning)
 
+# squire.py is the command line; the code lives in squirelib/ (core: device models, capabilities, sessions, reads;
+# writes: the set_* calls; bluetooth, presets, notify, swiftbar). The CLI talks to the one mouse and keyboard model
+# devices.json has (core.MOUSE / core.KEYBOARD).
+from squirelib.bluetooth import read_bluetooth  # noqa: E402
+from squirelib.capabilities import kb_lighting  # noqa: E402
+from squirelib.core import (  # noqa: E402
+    BLUETOOTH_PIDS, CAPABILITIES, KEYBOARD, MOUSE, VID, read_all, read_keyboard_settings, read_mouse_settings)
+from squirelib.notify import check_low_battery  # noqa: E402
+from squirelib.presets import builtin_key_presets, delete_key_preset, key_presets, save_key_preset  # noqa: E402
+from squirelib.settings import KeyboardSettings, MouseSettings, warning_text  # noqa: E402
+from squirelib.swiftbar import label, swiftbar  # noqa: E402
+from squirelib.transport import load_backend  # noqa: E402
+from squirelib.writes import (  # noqa: E402
+    set_active_stage, set_angle_snapping, set_angle_tuning, set_dpi, set_keyboard_keys, set_keyboard_light,
+    set_keyboard_sleep, set_keyboard_warning, set_led, set_liftoff, set_polling, set_power, set_stage_count,
+    set_surface)
 
-# --- Capability parameters and builders under the names Squire has always used (window editors, tests) -----------
-# They point into the capabilities of the one mouse / keyboard model; cleanup step 4b moves their users to page.caps.
-_M, _K = CAPABILITIES[MOUSE.id], CAPABILITIES[KEYBOARD.id]
-_rgb = capabilities.rgb
-# Mouse LED zones (51 28 zone 00 mode brightness r g b 00 00 00; 50 03 save): capabilities/led_zones.py
-_led = _M["led_zones"]
-LED_WRITE, SAVE_COMMAND = _led.write_prefix, _led.save
-LED_ZONE_INDEX, LED_ZONES = _led.zone_index, _led.zones
-LED_WRITE_MODES, LED_MODES = _led.write_modes, _led.modes
-led_command, led_matches = _led.command, _led.matches
+_M, _K = CAPABILITIES[MOUSE.id], CAPABILITIES[KEYBOARD.id]   # the CLI's mouse and keyboard
+_led, _surface, _kbl = _M["led_zones"], _M["surface"], _K["kb_lighting"]
 
-# Mouse power (51 37 00 00 <power-off code> 00 <warning %>): capabilities/power.py
-_power = _M["power"]
-POWER_WRITE = _power.write_prefix
-POWER_OFF_CODES, POWER_OFF_MINUTES = _power.power_off_codes, _power.power_off_minutes   # minutes (None = never)
-LOW_WARNING_LEVELS = _power.warning_levels
-power_command = _power.command
-
-# Mouse sensor (51 31 06 angle snapping, 51 31 0b angle tuning): capabilities/sensor.py
-_sensor = _M["sensor"]
-SENSOR_WRITE = _sensor.write_prefix                       # 51 31 <field> 00 <value lo> <value hi>
-ANGLE_SNAPPING_FIELD, ANGLE_TUNING_FIELD = _sensor.snapping_field, _sensor.tuning_field
-ANGLE_TUNING_DEGREES = _sensor.tuning_degrees
-angle_snapping_command, angle_tuning_command = _sensor.snapping_command, _sensor.tuning_command
-
-# Mouse polling rate (51 31 04 00 <index>): capabilities/polling.py
-_polling = _M["polling"]
-POLLING_FIELD, POLLING_WRITE_HZ, POLLING_RATES_HZ = _polling.field, _polling.write_hz, _polling.read_rates_hz
-polling_command = _polling.command
-
-# Mouse lift-off + surface (51 35): capabilities/surface.py
-_surface = _M["surface"]
-LIFTOFF_WRITE, NO_SURFACE, LIFTOFF_CODES = _surface.write_prefix, _surface.no_surface, _surface.liftoff_codes
-SURFACES, SURFACE_PARAMS = _surface.surfaces, _surface.surface_params
-surface_name, liftoff_command, surface_command = _surface.surface_name, _surface.liftoff_command, _surface.surface_command
-
-# Mouse DPI (51 31 <stage> / 09 active stage / 0a stage count): capabilities/dpi.py
-_dpi = _M["dpi"]
-ACTIVE_STAGE_FIELD, STAGE_COUNT_FIELD = _dpi.active_stage_field, _dpi.stage_count_field
-DPI_STAGES, DPI_MIN, DPI_MAX, DPI_STEP = _dpi.stages, _dpi.min, _dpi.max, _dpi.step
-dpi_command, active_stage_command, stage_count_command = _dpi.command, _dpi.active_stage_command, _dpi.stage_count_command
-
-# Keyboard lighting (51 2c, 50 55 save): capabilities/kb_lighting.py
-_kbl = _K["kb_lighting"]
-KEYBOARD_LIGHT_MODES = _kbl.modes                 # 12 00 [9] effect id -> name
-KEYBOARD_SAVE_COMMAND, KEYBOARD_LIGHT_WRITE = _kbl.save, _kbl.write_prefix
-KEYBOARD_LIGHT_SPEEDS, KEYBOARD_LIGHT_IDS = _kbl.speeds, _kbl.ids
-KEYBOARD_OFF, KEYBOARD_OFF_BRIGHTNESS, KEYBOARD_EFFECTS = kb_lighting.OFF, _kbl.off_brightness, _kbl.effects
-KEYBOARD_SINGLE_COLOUR, KEYBOARD_OPTION_EFFECTS = kb_lighting.SINGLE_COLOUR, kb_lighting.OPTION_EFFECTS
-KEYBOARD_COLOUR_MODES, KEYBOARD_SECOND_COLOUR = _kbl.colour_modes, kb_lighting.SECOND_COLOUR
-KEYBOARD_GRADIENT_EFFECTS, KEYBOARD_GRADIENTS = kb_lighting.GRADIENT_EFFECTS, _kbl.gradients
-KEYBOARD_GRADIENT_STOPS = _kbl.gradient_stops
-KEYBOARD_DIRECTIONS, KEYBOARD_DIRECTION_ALIASES = _kbl.directions, kb_lighting.DIRECTION_ALIASES
-KEYBOARD_THICKNESS = _kbl.thickness
-KEYBOARD_QUICKSAND_SCALE, KEYBOARD_QUICKSAND_MODES = _kbl.quicksand_scale, _kbl.quicksand_modes
-KEYBOARD_COLOURLESS, KEYBOARD_LIGHT_FIELDS = kb_lighting.COLOURLESS, kb_lighting.FIELDS
-keyboard_effect_read, keyboard_speed, keyboard_direction = _kbl.effect_read, _kbl.speed, _kbl.direction
-keyboard_gradient_stops, keyboard_gradient_name = _kbl.gradient_stops_of, _kbl.gradient_name
-keyboard_light_value, keyboard_light_from, keyboard_light_packets = _kbl.value, _kbl.value_from, _kbl.packets
-
-# Keyboard sleep (51 38) and low-battery warning (51 3a): capabilities/kb_sleep.py, kb_warning.py
-_kb_sleep, _kb_warning = _K["kb_sleep"], _K["kb_warning"]
-KEYBOARD_SLEEP_WRITE, KEYBOARD_WARNING_WRITE = _kb_sleep.write_prefix, _kb_warning.write_prefix
-KEYBOARD_SLEEP_CODES, KEYBOARD_SLEEP_MINUTES = _kb_sleep.codes, _kb_sleep.minutes   # minutes (None = never)
-KEYBOARD_WARNING_LEVELS = _kb_warning.levels       # 0 = never
-keyboard_sleep_command, keyboard_warning_command = _kb_sleep.command, _kb_warning.command
-
-# Keyboard per-key colours (c0 81 -> c0 82, RAM only): capabilities/per_key.py
-_per_key = _K["per_key"]
-KEYBOARD_DIRECT_WRITE, KEYBOARD_DIRECT_ACK = _per_key.write_prefix, _per_key.ack
-KEYBOARD_DIRECT_PER_PACKET, KEYBOARD_DIRECT_KEYS = _per_key.per_packet, _per_key.keys
-KEYBOARD_KEY_IDS = _per_key.layouts               # drawing order per layout (iso / ansi)
-keyboard_key_ids, keyboard_keys_value, keyboard_direct_packets = _per_key.key_ids, _per_key.keys_value, _per_key.packets
-
-# Keyboard layout (12 12 [5]): capabilities/kb_layout.py
-KEYBOARD_LAYOUTS, KEYBOARD_ISO_LAYOUTS = _K["kb_layout"].layouts, _K["kb_layout"].iso_layouts
 
 
 def print_keyboard_settings(s: KeyboardSettings) -> None:
@@ -172,8 +77,8 @@ def print_mouse_settings(s: MouseSettings) -> None:
     print(f"  Polling rate: {s.polling_hz} Hz (raw 0x{s.polling_raw or 0:02x})   debounce {debounce}")
     print(f"  Angle:        snapping {'on' if s.angle_snapping else 'off'}, tuning {s.angle_tuning}°")
     params = f" ({s.surface_params})" if s.surface_params else ""
-    print(f"  Lift-off:     {s.liftoff}, surface {surface_name(s.surface_id)}{params}")
-    for zone in LED_ZONES:
+    print(f"  Lift-off:     {s.liftoff}, surface {_surface.surface_name(s.surface_id)}{params}")
+    for zone in _led.zones:
         led = s.leds.get(zone)
         if led:
             print(f"  LED {zone:<6}    {led['mode']}, {led['brightness']} %, {led['color']}")
@@ -203,7 +108,7 @@ def main() -> int:
     mode.add_argument("--list", action="store_true", help="List ASUS HID collections; sends nothing")
     ap.add_argument("--notify", action="store_true",
                     help="Send a desktop notification when a battery reaches the device's low-battery warning level")
-    ap.add_argument("--set-led", metavar="ZONE", choices=list(LED_ZONE_INDEX),
+    ap.add_argument("--set-led", metavar="ZONE", choices=list(_led.zone_index),
                     help="WRITE: set one LED zone of the mouse (logo, wheel, side); use with --mode, "
                          "--brightness, --color; --dry-run prints the bytes only; --save also stores it")
     ap.add_argument("--set-power", nargs=2, metavar=("OFF", "WARN"),
@@ -217,26 +122,26 @@ def main() -> int:
                          "sets the stage colour")
     ap.add_argument("--set-dpi-stage", type=int, metavar="N", help="WRITE: the active DPI stage (1-4)")
     ap.add_argument("--set-dpi-count", type=int, metavar="N", help="WRITE: stages on the DPI button (1-4)")
-    ap.add_argument("--set-polling", type=int, choices=sorted(POLLING_WRITE_HZ), metavar="HZ",
+    ap.add_argument("--set-polling", type=int, choices=sorted(_M["polling"].write_hz), metavar="HZ",
                     help="WRITE: polling rate, 125, 250, 500 or 1000 Hz")
     ap.add_argument("--set-surface", metavar="ID",
                     help="WRITE: surface (mouse pad) preset by hex id (see --list-surfaces) or 'none'; keeps the lift-off")
     ap.add_argument("--list-surfaces", action="store_true", help="List the surface presets; sends nothing")
-    ap.add_argument("--set-liftoff", choices=list(LIFTOFF_CODES),
+    ap.add_argument("--set-liftoff", choices=list(_surface.liftoff_codes),
                     help="WRITE: lift-off distance, keeps the surface (mouse pad) setting; --dry-run reads it "
                          "and prints the bytes")
-    ap.add_argument("--set-kb-light", metavar="EFFECT", choices=KEYBOARD_EFFECTS,
-                    help="WRITE: keyboard lighting effect (" + ", ".join(KEYBOARD_EFFECTS) + "); with "
+    ap.add_argument("--set-kb-light", metavar="EFFECT", choices=_kbl.effects,
+                    help="WRITE: keyboard lighting effect (" + ", ".join(_kbl.effects) + "); with "
                          "--brightness, --color, --speed and the effect's options (--gradient, --direction, "
                          "--thickness, --color-mode, --color2, --background); only the effect can be read back")
     ap.add_argument("--gradient", metavar="NAME|POS:RRGGBB,...",
-                    help="keyboard rainbow / ripple colours: " + ", ".join(KEYBOARD_GRADIENTS) + " (default spectrum)"
+                    help="keyboard rainbow / ripple colours: " + ", ".join(_kbl.gradients) + " (default spectrum)"
                          " or 2-7 stops like 14:ff0000,100:0000ff")
-    ap.add_argument("--direction", choices=sorted({d for ds in KEYBOARD_DIRECTIONS.values() for d in ds}
-                                                  | set(KEYBOARD_DIRECTION_ALIASES)),
+    ap.add_argument("--direction", choices=sorted({d for ds in _kbl.directions.values() for d in ds}
+                                                  | set(kb_lighting.DIRECTION_ALIASES)),
                     help="keyboard rainbow direction (default right = left to right), quicksand down / up")
-    ap.add_argument("--thickness", choices=list(KEYBOARD_THICKNESS), help="keyboard rainbow / ripple (default strong)")
-    ap.add_argument("--color-mode", choices=sorted(set(KEYBOARD_COLOUR_MODES) | set(KEYBOARD_QUICKSAND_MODES)),
+    ap.add_argument("--thickness", choices=list(_kbl.thickness), help="keyboard rainbow / ripple (default strong)")
+    ap.add_argument("--color-mode", choices=sorted(set(_kbl.colour_modes) | set(_kbl.quicksand_modes)),
                     help="keyboard starry night / current / raindrop: single, double, random; quicksand: scale, random")
     ap.add_argument("--color2", help="#rrggbb: second keyboard colour (double / random; default #ff00ff)")
     ap.add_argument("--background", help="#rrggbb or none: keyboard background (starry night, current, raindrop)")
@@ -251,9 +156,9 @@ def main() -> int:
     ap.add_argument("--kb-presets", action="store_true", help="list the key presets; sends nothing")
     ap.add_argument("--set-kb-sleep", metavar="MIN", help="WRITE: keyboard sleep after 1, 2, 3, 5, 10 min or never")
     ap.add_argument("--set-kb-warning", metavar="PCT",
-                    help="WRITE: keyboard low-battery warning in %% (" + ", ".join(map(str, LOW_WARNING_LEVELS))
+                    help="WRITE: keyboard low-battery warning in %% (" + ", ".join(map(str, _M["power"].warning_levels))
                          + ") or never")
-    ap.add_argument("--mode", choices=list(LED_WRITE_MODES), default="static")
+    ap.add_argument("--mode", choices=list(_led.write_modes), default="static")
     ap.add_argument("--brightness", type=int, default=100)
     ap.add_argument("--color", help="#rrggbb: LED colour (default #ffffff), or the DPI stage colour (default: keep)")
     ap.add_argument("--dry-run", action="store_true", help="print the bytes a write would send, send nothing")
@@ -274,7 +179,7 @@ def main() -> int:
                 if args.save_kb_preset:
                     if not args.set_kb_keys or args.set_kb_keys.startswith("@"):
                         raise ValueError("--save-kb-preset needs --set-kb-keys KEY=RRGGBB,...")
-                    keys = {k: "#" + bytes(rgb).hex() for k, rgb in keyboard_keys_value(args.set_kb_keys).items()}
+                    keys = {k: "#" + bytes(rgb).hex() for k, rgb in _K["per_key"].keys_value(args.set_kb_keys).items()}
                     save_key_preset(args.save_kb_preset, keys)
                     print(f"saved key preset {args.save_kb_preset!r} ({len(keys)} keys); nothing sent")
                 elif args.delete_kb_preset:
@@ -291,8 +196,9 @@ def main() -> int:
                 return 2
             return 0
         if args.list_surfaces:
-            for sid in sorted(SURFACE_PARAMS, key=lambda i: (i == NO_SURFACE, surface_name(i))):
-                print(f"  {'none' if sid == NO_SURFACE else f'{sid:02x}'}  {surface_name(sid)}")
+            for sid in sorted(_surface.surface_params,
+                              key=lambda i: (i == _surface.no_surface, _surface.surface_name(i))):
+                print(f"  {'none' if sid == _surface.no_surface else f'{sid:02x}'}  {_surface.surface_name(sid)}")
             return 0
         writes = [w for w in (args.set_led, args.set_power, args.set_angle_snapping,
                               args.set_angle_tuning is not None or None, args.set_liftoff, args.set_polling,
@@ -339,7 +245,7 @@ def main() -> int:
                     result = set_keyboard_warning(0 if warn == "never" else int(warn) if warn.isdigit() else -1,
                                                   **options)
                 elif args.set_surface:
-                    sid = NO_SURFACE if args.set_surface.lower() == "none" else int(args.set_surface, 16)
+                    sid = _surface.no_surface if args.set_surface.lower() == "none" else int(args.set_surface, 16)
                     result = set_surface(sid, **options)
                 else:
                     result = set_angle_tuning(args.set_angle_tuning, **options)

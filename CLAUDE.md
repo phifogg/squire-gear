@@ -16,8 +16,7 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
 ```
 squire.py          the CLI (--json, --swiftbar, --notify, --list, --settings, --keyboard-settings, --debug, --dry-run,
                    --set-*, --version) + __version__ (release.yml, install.sh, build-packages.sh read it with sed);
-                   still re-exports squirelib's names and the old capability constants (import squire keeps working,
-                   removed in step 4b)
+                   nothing else: window, tray and tests import from squirelib (the CLI works on core.MOUSE / KEYBOARD)
 devices.json       device models: ids, routes, commands + confirmation status, capability parameters + reply offsets
 protocol.json      real replies / writes captured from hardware = shared test vectors (Python and Swift tests)
 squirelib/         registry.py (loads + checks devices.json, stdlib only; `python3 -m squirelib.registry`)
@@ -101,18 +100,21 @@ with behaviour snapshots and --demo screenshots), each its own branch + PR:
 1. (done, PR #23) Model id as identity (Python): `Target.device`, `Battery.device`, `Sessions` and the capability maps keyed by model
    id (`kind` a field next to it); report IDs and packet lengths only from the `Target`, no route assumed (no Omni
    lookup per device). `--json` shows `device` = model id plus `kind`.
-2. (done, PR #24) Pages on capabilities: a page holds `caps = squire.capabilities_of(model)` and maps each pending key to one
+2. (done, PR #24) Pages on capabilities: a page holds `caps = core.capabilities_of(model)` and maps each pending key to one
    `Change` (`mouse_change` / `kb_change`); Show bytes lists `Change.commands(before)` (built on the read with the
-   earlier changes applied), Apply runs `squire.apply_change(change, model.id)`; no `squire.set_*` / `*_command` in
-   the window.
-3. Echo match length per command in devices.json: optional `"echo"` on a command; default = the whole read (incl.
+   earlier changes applied), Apply runs `core.apply_change(change, model.id)`; no `set_*` / `*_command` in the window.
+3. (done, PR #25; chunk repeat PR #26) Echo match length per command in devices.json: optional `"echo"` on a command; default = the whole read (incl.
    the sub-command: `12 03 01` echoes the zone, captures in mouse_settings), 2 bytes of a write; lighting `"echo": 4`
    (command + effect + chunk index). `Device.echo_length()` / `Model.echoLength()`; replaces `read_match()` and the
    chunk rule (Python matched `12 03 xx` on 2 bytes, Swift on 3).
-4. squire.py down to CLI + `__version__`, two PRs. 4a: the code moves into squirelib (core, settings, bluetooth,
-   writes, lighting_memory, presets, notify, swiftbar), squire.py re-exports every old name (pure move: CLI outputs,
-   dry-runs and --demo screenshots identical). 4b: window, tray and tests import from squirelib / `page.caps`, then the
-   re-exports and the old capability constants go. Tests that patch a moved function patch it where it lives now.
+4. (done, PRs #27 + 4b) squire.py down to CLI + `__version__`. 4a: the code moved into squirelib (core, settings,
+   bluetooth, writes, lighting_memory, presets, notify, swiftbar). 4b: the re-exports and the old capability constants
+   (LED_ZONES, DPI_MAX, KEYBOARD_EFFECTS, ...) are gone. Window helpers take the model's capabilities as their first
+   argument (`changes(caps, s, pending)`, `kb_edit_light(caps, k, ...)`, `can_edit_liftoff(caps, s)`; former
+   constants are functions: `editable_zones(caps)`, `dpi_keys(caps)`, `kb_effect_choices(caps)`); pages pass
+   `page.caps`. A drawing binds to its own model (`drawings/keyboard.py` MODEL). Tests use `MC` / `KC` (the mouse's /
+   keyboard's capabilities); protocol.json's builder names map through `BUILDERS` in test_squire.py. Tests that patch
+   a function patch it where it lives.
 5. Swift the same: model id as identity in SettingsStore / HIDReader / Battery, pages generic like Linux.
 Then stage 5: a second model as proof, ideally another ASUS mouse on the same protocol (a Reddit user may test; owner
 asks then).

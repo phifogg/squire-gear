@@ -1,8 +1,12 @@
 """The mouse page's state logic: what is pending, what Apply writes and in which order, the bytes it sends, the
-summaries under the callouts and chips. No GTK."""
+summaries under the callouts and chips. No GTK. `caps` = the model's capabilities (page.caps): its LED zones, DPI
+stages and surface presets come from there, so a page works for any mouse model in devices.json."""
+import re
 from typing import Optional
 
-import squire
+from squirelib import core
+from squirelib.session import Battery, WriteResult
+from squirelib.settings import MouseSettings
 
 from .. import common
 from ..common import ROOT
@@ -49,9 +53,9 @@ def shows_color(mode: str) -> bool:
     return mode in ("static", "breathing", "react", "comet")
 
 
-def zone_summary(s: squire.MouseSettings, zone: str) -> str:
+def zone_summary(caps, s: MouseSettings, zone: str) -> str:
     """Short value under a callout or chip."""
-    if zone in squire.LED_ZONES:
+    if zone in caps["led_zones"].zones:
         led = s.leds.get(zone)
         if not led:
             return "not read"
@@ -66,18 +70,18 @@ def zone_summary(s: squire.MouseSettings, zone: str) -> str:
     return ""
 
 
-def demo_data() -> tuple[dict, "squire.MouseSettings"]:
+def demo_data() -> tuple[dict, MouseSettings]:
     """Batteries and mouse settings from the real captures in protocol.json (sends nothing)."""
     import json
     data = json.loads((ROOT / "protocol.json").read_text())
-    s = squire.MouseSettings("ROG Keris II Origin", "omni")
+    s = MouseSettings("ROG Keris II Origin", "omni")
     battery = next(v for v in data["vectors"] if v["device"] == "mouse" and v["report_id"] == 3)
-    squire.parse_mouse_settings(s, "battery", bytes.fromhex(battery["reply"])[1:])
+    core.parse_mouse_settings(s, "battery", bytes.fromhex(battery["reply"])[1:])
     for capture in data["mouse_settings"]["captures"]:
-        squire.parse_mouse_settings(s, capture["command"], bytes.fromhex(capture["reply"])[1:])
-    mouse, keyboard = squire.MOUSE, squire.KEYBOARD
-    batteries = {mouse.id: squire.Battery(mouse.id, s.name, "omni", 80, low_warning=20, kind=mouse.kind),
-                 keyboard.id: squire.Battery(keyboard.id, keyboard.name, "omni", 78, low_warning=20, kind=keyboard.kind)}
+        core.parse_mouse_settings(s, capture["command"], bytes.fromhex(capture["reply"])[1:])
+    mouse, keyboard = core.MOUSE, core.KEYBOARD
+    batteries = {mouse.id: Battery(mouse.id, s.name, "omni", 80, low_warning=20, kind=mouse.kind),
+                 keyboard.id: Battery(keyboard.id, keyboard.name, "omni", 78, low_warning=20, kind=keyboard.kind)}
     return batteries, s
 
 
@@ -85,65 +89,84 @@ def demo_data() -> tuple[dict, "squire.MouseSettings"]:
 # bool / degrees / "low" or "high"). Power and angle bytes approved and confirmed on the device 2026-11-12
 # (protocol.json settings_writes); polling, surface and lift-off approved 2026-11-13 (armoury_crate captures).
 # Surface comes before lift-off: the surface write keeps the lift-off the mouse has, then lift-off keeps the new surface.
-# DPI (approved 2026-11-13): "dpi_1".."dpi_4" = {"dpi", "color"} per stage, "dpi_stage" (active), "dpi_stage_count".
-DPI_KEYS = tuple(f"dpi_{i}" for i in range(1, squire.DPI_STAGES + 1))
-OTHER_KEYS = DPI_KEYS + ("dpi_stage", "dpi_stage_count", "power", "angle_snapping", "angle_tuning", "polling_hz",
-                         "surface_id", "liftoff")
+# DPI (approved 2026-11-13): "dpi_1".."dpi_<stages>" = {"dpi", "color"} per stage, "dpi_stage" (active),
+# "dpi_stage_count".
+SETTING_KEYS = ("dpi_stage", "dpi_stage_count", "power", "angle_snapping", "angle_tuning", "polling_hz", "surface_id",
+                "liftoff")
 OTHER_TITLES = {"power": "Power", "angle_snapping": "Angle snapping", "angle_tuning": "Angle tuning",
                 "polling_hz": "Polling rate", "surface_id": "Surface", "liftoff": "Lift-off distance",
-                "dpi_stage": "Active DPI stage", "dpi_stage_count": "DPI stages",
-                **{key: f"DPI stage {key[4:]}" for key in DPI_KEYS}}
+                "dpi_stage": "Active DPI stage", "dpi_stage_count": "DPI stages"}
+_DPI_KEY = re.compile(r"^dpi_([1-9][0-9]*)$")
 
 
-def current_other(s: squire.MouseSettings, key: str):
+def dpi_stage_of(key: str) -> Optional[int]:
+    """The stage (1-based) of a "dpi_<n>" key, else None."""
+    match = _DPI_KEY.match(key)
+    return int(match.group(1)) if match else None
+
+
+def dpi_keys(caps) -> tuple:
+    """"dpi_1".."dpi_<n>" for the model's DPI stages."""
+    return tuple(f"dpi_{i}" for i in range(1, caps["dpi"].stages + 1)) if "dpi" in caps else ()
+
+
+def other_keys(caps) -> tuple:
+    """Everything but the light zones, in Apply's order: the DPI stages, then SETTING_KEYS."""
+    return dpi_keys(caps) + SETTING_KEYS
+
+
+def current_other(s: MouseSettings, key: str):
     if key == "power":
         return {"power_off_minutes": s.power_off_minutes, "low_warning": s.low_warning}
-    if key in DPI_KEYS:
-        i = int(key[4:]) - 1
+    if dpi_stage_of(key):
+        i = dpi_stage_of(key) - 1
         if i >= len(s.dpi_xy) or i >= len(s.dpi_colors):
             return None
         return {"dpi": s.dpi_xy[i][0], "color": s.dpi_colors[i]}
     return getattr(s, key)
 
 
-def preview_settings(s: squire.MouseSettings, pending: dict) -> squire.MouseSettings:
+def preview_settings(caps, s: MouseSettings, pending: dict) -> MouseSettings:
     """The settings as they will be after Apply (for the drawing, the callouts and the chips)."""
     import dataclasses
-    leds = {k: v for k, v in pending.items() if k in squire.LED_ZONES}
+    leds = {k: v for k, v in pending.items() if k in caps["led_zones"].zones}
     other = dict(pending.get("power", {}))
     for key in ("angle_snapping", "angle_tuning", "liftoff", "polling_hz", "surface_id", "dpi_stage", "dpi_stage_count"):
         if key in pending:
             other[key] = pending[key]
-    if any(key in pending for key in DPI_KEYS):
+    if any(dpi_stage_of(key) for key in pending):
         dpi, xy, colors = list(s.dpi), [list(v) for v in s.dpi_xy], list(s.dpi_colors)
-        for key in DPI_KEYS:
-            if key in pending:
-                i = int(key[4:]) - 1
+        for key in pending:
+            if dpi_stage_of(key):
+                i = dpi_stage_of(key) - 1
                 dpi[i], xy[i], colors[i] = pending[key]["dpi"], [pending[key]["dpi"]] * 2, pending[key]["color"]
         other.update(dpi=dpi, dpi_xy=xy, dpi_colors=colors)
     if "surface_id" in pending:
-        other["surface_params"] = squire.SURFACE_PARAMS.get(pending["surface_id"])
+        other["surface_params"] = caps["surface"].surface_params.get(pending["surface_id"])
     return dataclasses.replace(s, leds={**s.leds, **leds}, **other)
 
 
-def changed_zones(s: squire.MouseSettings, pending: dict) -> list[str]:
+def changed_zones(caps, s: MouseSettings, pending: dict) -> list[str]:
+    led_zones = caps["led_zones"]
     return [zone for zone, led in pending.items()
-            if zone in squire.LED_ZONES and not squire.led_matches(led, s.leds.get(zone))]
+            if zone in led_zones.zones and not led_zones.matches(led, s.leds.get(zone))]
 
 
-def changes(s: squire.MouseSettings, pending: dict) -> list[str]:
-    """Everything Apply will write, in a fixed order: changed light zones, then OTHER_KEYS. The active stage goes
+def changes(caps, s: MouseSettings, pending: dict) -> list[str]:
+    """Everything Apply will write, in a fixed order: changed light zones, then other_keys(). The active stage goes
     after the stage count only when it is beyond the count the mouse has (the mouse refuses neither, but Squire keeps
     the active stage on the button at every step)."""
-    keys = list(OTHER_KEYS)
+    keys = list(other_keys(caps))
     if pending.get("dpi_stage", 0) > (s.dpi_stage_count or 0):
         keys.remove("dpi_stage")
         keys.insert(keys.index("dpi_stage_count") + 1, "dpi_stage")
-    return changed_zones(s, pending) + [k for k in keys if k in pending and pending[k] != current_other(s, k)]
+    return changed_zones(caps, s, pending) + [k for k in keys if k in pending and pending[k] != current_other(s, k)]
 
 
-def change_title(key: str) -> str:
-    return ZONE_TITLES.get(key) if key in squire.LED_ZONES else OTHER_TITLES[key]
+def change_title(caps, key: str) -> str:
+    if key in caps["led_zones"].zones:
+        return zone_title(key)
+    return f"DPI stage {dpi_stage_of(key)}" if dpi_stage_of(key) else OTHER_TITLES[key]
 
 
 def mouse_change(caps, key: str, value):
@@ -164,8 +187,8 @@ def mouse_change(caps, key: str, value):
         return caps["surface"].surface_change(value)
     if key == "polling_hz":
         return caps["polling"].change(value)
-    if key in DPI_KEYS:
-        return caps["dpi"].change(int(key[4:]), value["dpi"], value["color"])
+    if dpi_stage_of(key):
+        return caps["dpi"].change(dpi_stage_of(key), value["dpi"], value["color"])
     if key == "dpi_stage":
         return caps["dpi"].active_stage_change(value)
     if key == "dpi_stage_count":
@@ -173,7 +196,7 @@ def mouse_change(caps, key: str, value):
     raise ValueError(f"no mouse setting {key!r}")
 
 
-def edit_other(s: squire.MouseSettings, pending: dict, key: str, value) -> dict:
+def edit_other(s: MouseSettings, pending: dict, key: str, value) -> dict:
     """A power or sensor edit: kept pending, or dropped when it is back to what the mouse has."""
     pending = dict(pending)
     if value == current_other(s, key):
@@ -183,28 +206,28 @@ def edit_other(s: squire.MouseSettings, pending: dict, key: str, value) -> dict:
     return pending
 
 
-def apply_status(s: squire.MouseSettings, pending: dict) -> str:
-    keys = changes(s, pending)
+def apply_status(caps, s: MouseSettings, pending: dict) -> str:
+    keys = changes(caps, s, pending)
     if not keys:
         return "Showing the values read from the mouse. Nothing is sent until you click Apply."
-    names = ", ".join(change_title(k) for k in keys)
+    names = ", ".join(change_title(caps, k) for k in keys)
     return f"Not sent yet: {names}. Apply writes it to the mouse, reads it back and saves it."
 
 
-def planned_packets(s: squire.MouseSettings, pending: dict, device: str = squire.MOUSE.id) -> list[str]:
-    """Exactly what Apply will send to the mouse (model id `device`), for "Show bytes": the packets of each change's
+def planned_packets(caps, s: MouseSettings, pending: dict) -> list[str]:
+    """Exactly what Apply will send to the mouse (the model of `caps`), for "Show bytes": the packets of each change's
     Change, in Apply's order. A change built from a read (surface, lift-off, DPI stages) is built on the settings as
     they will be when it is written: the read, with the changes before it applied."""
-    caps = squire.CAPABILITIES[device]
-    keys = changes(s, pending)
+    device = caps.id
+    keys = changes(caps, s, pending)
     lines = []
     for i, key in enumerate(keys):
         change = mouse_change(caps, key, pending[key])
-        before = change.extract(preview_settings(s, {k: pending[k] for k in keys[:i]}))
+        before = change.extract(preview_settings(caps, s, {k: pending[k] for k in keys[:i]}))
         try:
             commands = change.commands(before)
         except ValueError as error:
-            lines.append(f"{change_title(key)}: not sent ({error})")
+            lines.append(f"{change_title(caps, key)}: not sent ({error})")
             continue
         lines += [packet_line(device, s.connection, command) for command in commands]
     if lines:
@@ -234,9 +257,9 @@ class MousePage:
     def __init__(self, window, model):
         self.window = window
         self.model = model             # the devices.json model (id, name, kind)
-        self.caps = squire.capabilities_of(model)   # its capabilities: every edit becomes one of their Changes
+        self.caps = core.capabilities_of(model)     # its capabilities: every edit becomes one of their Changes
         self.zones = mouse_zones(model)
-        self.settings: Optional[squire.MouseSettings] = None
+        self.settings: Optional[MouseSettings] = None
         self.selected = "logo" if "logo" in dict(self.zones) else self.zones[0][0]
         self.pending: dict = {}        # zone -> led dict not sent yet, plus OTHER_KEYS
         self.link_zones = False        # "Same effect on all zones"
@@ -259,10 +282,10 @@ class MousePage:
 
     def read(self):
         """Read the settings (worker thread; --demo: the protocol.json captures)."""
-        return demo_data()[1] if common.DEMO else squire.read_mouse_settings()
+        return demo_data()[1] if common.DEMO else core.read_mouse_settings()
 
     def error_data(self):
-        return squire.MouseSettings(self.title, "", status="error")
+        return MouseSettings(self.title, "", status="error")
 
     def load(self, settings):
         self.settings = settings
@@ -284,7 +307,7 @@ class MousePage:
         if common.PLAIN or not has_drawing(self.model):
             self.drawing = None
             return plain_stage(self.settings.name, self.battery,
-                               [self.card(zone, title, zone_summary(self.settings, zone), 190)
+                               [self.card(zone, title, zone_summary(self.caps, self.settings, zone), 190)
                                 for zone, title in self.zones])
         from ..drawings.mouse import CALLOUTS, CALLOUT_TITLES, CHIPS, DRAWING, HOTSPOTS, LINES, STAGE_H, STAGE_W, \
             mouse_svg
@@ -295,7 +318,7 @@ class MousePage:
         fixed.put(stage_title(s.name, self.battery), 32, 24)
 
         x, y, w, h = DRAWING
-        drawing = Gtk.Picture.new_for_paintable(texture(mouse_svg(preview_settings(s, self.pending))))
+        drawing = Gtk.Picture.new_for_paintable(texture(mouse_svg(preview_settings(self.caps, s, self.pending))))
         self.drawing = drawing
         drawing.set_size_request(w, h)
         drawing.set_can_shrink(True)
@@ -314,9 +337,9 @@ class MousePage:
             spot.connect("clicked", lambda _b, z=zone: self.select(z))
             fixed.put(spot, hx, hy)
         for zone, (cx, cy) in CALLOUTS.items():
-            fixed.put(self.card(zone, CALLOUT_TITLES[zone], zone_summary(s, zone), 150), cx, cy)
+            fixed.put(self.card(zone, CALLOUT_TITLES[zone], zone_summary(self.caps, s, zone), 150), cx, cy)
 
-        chips = [self.card(zone, label, zone_summary(s, zone), 190) for zone, label in CHIPS]
+        chips = [self.card(zone, label, zone_summary(self.caps, s, zone), 190) for zone, label in CHIPS]
         fixed.put(chip_row("Click a highlighted part, or one of these:", chips, STAGE_W - 64), 32, 520)
         return fixed
 
@@ -328,7 +351,7 @@ class MousePage:
         page = Adw.PreferencesPage(hexpand=False)
         zone = self.selected
         group = Adw.PreferencesGroup(title=zone_title(zone), description=ZONE_KINDS.get(zone, "Lighting"))
-        if zone in squire.LED_ZONES:
+        if zone in self.caps["led_zones"].zones:
             led_zones.build(self, group, zone)
         elif zone == "dpi":
             dpi.build(self, group)
@@ -349,7 +372,7 @@ class MousePage:
     # edits ---------------------------------------------------------------------------------------------------
     def on_edit(self, zone, **changes):
         from ..editors.led_zones import edit_pending
-        self.pending = edit_pending(self.settings, self.pending, zone, linked=self.link_zones, **changes)
+        self.pending = edit_pending(self.caps, self.settings, self.pending, zone, linked=self.link_zones, **changes)
         self.window.update_preview()
 
     def on_other(self, key, value):
@@ -360,11 +383,11 @@ class MousePage:
         """The drawing, the callouts / chips and the LED editor rows follow the pending edits."""
         from ..drawings.mouse import mouse_svg
         from ..widgets import texture
-        preview = preview_settings(self.settings, self.pending)
+        preview = preview_settings(self.caps, self.settings, self.pending)
         if self.drawing is not None:
             self.drawing.set_paintable(texture(mouse_svg(preview)))
         for zone, label in self.value_labels.items():
-            label.set_label(zone_summary(preview, zone))
+            label.set_label(zone_summary(self.caps, preview, zone))
         zone = self.editor_zone
         if zone == self.selected and zone in preview.leds:
             mode = preview.leds[zone]["mode"]
@@ -377,22 +400,22 @@ class MousePage:
 
     # Apply (the window runs it: each change written and read back, one save with the last one) ---------------
     def changes(self) -> list:
-        return changes(self.settings, self.pending)
+        return changes(self.caps, self.settings, self.pending)
 
     def saved_changes(self, work: dict) -> list:
         return list(work)                 # every mouse change is saved (50 03 once, with the last)
 
     def apply_status(self) -> str:
-        return apply_status(self.settings, self.pending)
+        return apply_status(self.caps, self.settings, self.pending)
 
     def planned_packets(self) -> list:
-        return planned_packets(self.settings, self.pending, self.model.id)
+        return planned_packets(self.caps, self.settings, self.pending)
 
     def change_title(self, key) -> str:
-        return change_title(key)
+        return change_title(self.caps, key)
 
-    def write(self, key, value, save) -> "squire.WriteResult":
-        return squire.apply_change(mouse_change(self.caps, key, value), self.model.id, save=save)
+    def write(self, key, value, save) -> WriteResult:
+        return core.apply_change(mouse_change(self.caps, key, value), self.model.id, save=save)
 
     def success_title(self, work) -> str:
         return "Saved to the mouse"
@@ -407,7 +430,7 @@ class MousePage:
         elif key == "power":
             s.power_off_minutes = value["power_off_minutes"]
             s.low_warning = value["low_warning"]
-        elif key in DPI_KEYS:
+        elif dpi_stage_of(key):
             i = int(key[4:]) - 1
             s.dpi[i], s.dpi_xy[i] = value["dpi"], [value["dpi"]] * 2
             s.dpi_colors[i] = value["color"]
@@ -422,8 +445,8 @@ class MousePage:
 
     def demo_edit(self, zone, flags) -> bool:
         """--screenshot ... ZONE edit: a sample edit (not sent); True when the page changed."""
-        from ..editors.led_zones import EDITABLE_ZONES
-        if "edit" in flags and zone in EDITABLE_ZONES and zone not in self.pending:
+        from ..editors.led_zones import editable_zones
+        if "edit" in flags and zone in editable_zones(self.caps) and zone not in self.pending:
             self.on_edit(zone, mode="static", brightness=100, color="#3d8bff")
             return True
         return False
