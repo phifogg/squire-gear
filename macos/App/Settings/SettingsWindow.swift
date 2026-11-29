@@ -169,7 +169,7 @@ struct SettingsView: View {
 
     /// No settings over Bluetooth (no vendor HID collection there), but the device is connected: say so instead of
     /// "not found" / "asleep".
-    private func bluetoothPage(_ device: Battery.Device) -> StatusPage? {
+    private func bluetoothPage(_ device: Battery.Kind) -> StatusPage? {
         guard let battery = store.batteries[device], battery.connection == .bluetooth, battery.percent != nil else {
             return nil
         }
@@ -196,7 +196,7 @@ struct SettingsView: View {
 }
 
 struct DeviceSidebarRow: View {
-    let device: Battery.Device
+    let device: Battery.Kind
     let battery: Battery?
 
     var body: some View {

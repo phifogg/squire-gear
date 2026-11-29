@@ -138,7 +138,7 @@ struct DeviceRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(battery.name, systemImage: battery.device == .keyboard ? "keyboard" : "computermouse")
+            Label(battery.name, systemImage: battery.kind == .keyboard ? "keyboard" : "computermouse")
                 .font(.headline)
             if let percent = battery.percent {
                 HStack {

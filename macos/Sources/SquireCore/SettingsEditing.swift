@@ -233,10 +233,11 @@ public enum SettingsEditing {
     }
 
     /// Exactly what Apply will send, for "Show bytes".
-    public static func plannedPackets(_ s: MouseSettings, pending: [LEDZone: LEDState], other: OtherEdits = .init()) -> [String] {
-        let omni = s.connection != .wired
-        let reportID: UInt8? = omni ? 0x03 : nil
-        let length = omni ? 64 : 65
+    public static func plannedPackets(_ s: MouseSettings, pending: [LEDZone: LEDState], other: OtherEdits = .init(),
+                                      device: String = MouseCapabilities.bundled.model.id) -> [String] {
+        guard let target = Target.route(device, s.connection == .wired ? .wired : .omni)
+                ?? Target.routes(of: device).first else { return [] }
+        let reportID = target.reportID, length = target.reportLengths[0]
         var lines: [String] = []
         // each write sees the mouse as the earlier ones left it (HIDReader reads it again right before each write):
         // lift-off keeps a new surface, an active stage may need the new count first
@@ -244,10 +245,10 @@ public enum SettingsEditing {
         for change in changes(s, pending: pending, other: other) {
             defer { current = change.applied(to: current) }
             guard let command = try? change.command(current: current),
-                  let bytes = try? Packet.build(device: .mouse, reportID: reportID, command: command, length: length) else { continue }
+                  let bytes = try? Packet.build(device: device, reportID: reportID, command: command, length: length) else { continue }
             lines.append(ReplyParser.hex(Array(bytes.prefix(command.bytes.count + 1))) + " …")
         }
-        if !lines.isEmpty, let bytes = try? Packet.build(device: .mouse, reportID: reportID, command: .save, length: length) {
+        if !lines.isEmpty, let bytes = try? Packet.build(device: device, reportID: reportID, command: .save, length: length) {
             lines.append(ReplyParser.hex(Array(bytes.prefix(3))) + " …  (save)")
         }
         return lines
@@ -288,11 +289,13 @@ public struct ProtocolCaptures: Decodable, Sendable {
     public func demo() -> (batteries: [Battery], settings: MouseSettings) {
         var s = MouseSettings(connection: .omni)
         var batteries: [Battery] = []
-        for target in [Target.omniKeyboard, .omniMouse] {
-            guard let v = vectors.first(where: { $0.device == target.device.rawValue && $0.reportId == Int(target.reportID!) })
+        // protocol.json names the device by kind; the demo shows each model's Omni capture
+        for target in Target.all where target.connection == .omni {
+            guard let reportID = target.reportID,
+                  let v = vectors.first(where: { $0.device == target.kind.rawValue && $0.reportId == Int(reportID) })
             else { continue }
             batteries.append(ReplyParser.interpret(replies: [v.bytes], target: target))
-            if target.device == .mouse { s.applyBattery(Array(v.bytes.dropFirst())) }
+            if target.device == MouseCapabilities.bundled.model.id { s.applyBattery(Array(v.bytes.dropFirst())) }
         }
         for capture in settingsCaptures {
             guard let query = SettingsQuery(rawValue: capture.command) else { continue }

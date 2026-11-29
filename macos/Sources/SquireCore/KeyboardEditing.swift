@@ -144,19 +144,20 @@ public enum KeyboardEditing {
     }
 
     /// Exactly what Apply will send, for "Show bytes".
-    public static func plannedPackets(_ k: KeyboardSettings, _ edits: KeyboardEdits) -> [String] {
-        let omni = k.connection != .wired
-        let reportID: UInt8? = omni ? 0x02 : nil
-        let length = omni ? 64 : 65
+    public static func plannedPackets(_ k: KeyboardSettings, _ edits: KeyboardEdits,
+                                      device: String = KeyboardCapabilities.bundled.model.id) -> [String] {
+        guard let target = Target.route(device, k.connection == .wired ? .wired : .omni)
+                ?? Target.routes(of: device).first else { return [] }
+        let reportID = target.reportID, length = target.reportLengths[0]
         func packets(_ change: KeyboardChange) -> [String] {
             ((try? change.commands()) ?? []).compactMap { command in
-                (try? Packet.build(device: .keyboard, reportID: reportID, command: command, length: length))
+                (try? Packet.build(device: device, reportID: reportID, command: command, length: length))
                     .map { ReplyParser.hex(Array($0.prefix(command.bytes.count + 1))) + " …" }
             }
         }
         var lines = edits.savedChanges.flatMap(packets)
         if !lines.isEmpty,
-           let bytes = try? Packet.build(device: .keyboard, reportID: reportID, command: .keyboardSave, length: length) {
+           let bytes = try? Packet.build(device: device, reportID: reportID, command: .keyboardSave, length: length) {
             lines.append(ReplyParser.hex(Array(bytes.prefix(3))) + " …  (save)")
         }
         if let keys = edits.keys {

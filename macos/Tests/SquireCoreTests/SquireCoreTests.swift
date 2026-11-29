@@ -91,7 +91,7 @@ private func keyboardReply(percent: UInt8, charging: Bool = false, warning: UInt
     }
 
     @Test func onlyTheDocumentedQueryIsEverBuilt() {
-        for target in Target.mouseTargets {
+        for target in Target.routes(of: MS) {
             #expect(target.query == [0x12, 0x07])
         }
     }
@@ -162,7 +162,7 @@ private func keyboardReply(percent: UInt8, charging: Bool = false, warning: UInt
 @Suite struct LowBatteryTests {
     private func mouse(_ percent: Int?, charging: Bool = false, warning: Int? = 20,
                        status: Battery.Status = .ok) -> Battery {
-        Battery(device: .mouse, name: "ROG Keris II Origin", connection: .omni, percent: percent,
+        Battery(device: MS, kind: .mouse, name: "ROG Keris II Origin", connection: .omni, percent: percent,
                 charging: charging, status: status, lowWarning: warning)
     }
 
@@ -239,7 +239,7 @@ private func keyboardReply(percent: UInt8, charging: Bool = false, warning: UInt
         for vector in vectors {
             let bytes = vector.reply.split(separator: " ").compactMap { UInt8($0, radix: 16) }
             let target = Target.all.first {
-                $0.device.rawValue == vector.device && $0.connection.rawValue == vector.connection
+                $0.kind.rawValue == vector.device && $0.connection.rawValue == vector.connection
             }!
             let battery = ReplyParser.interpret(replies: [bytes], target: target)
             let label = "\(vector.device) \(vector.connection)"

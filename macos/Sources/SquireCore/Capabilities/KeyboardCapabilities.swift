@@ -30,10 +30,20 @@ public struct KeyboardCapabilities: Sendable {
         device = DeviceCapabilities(model: model, items: [profile, layout, lighting, sleep, warning, perKey])
     }
 
-    /// The keyboard in the bundled devices.json.
+    /// Every keyboard model in the bundled devices.json, by model id.
+    public static let byModel: [String: KeyboardCapabilities] = Dictionary(uniqueKeysWithValues:
+        DeviceModels.bundled.devices.filter { $0.batteryKind == .keyboard }.map { model in
+            do { return (model.id, try KeyboardCapabilities(model: model)) } catch { fatalError("devices.json: \(error)") }
+        })
+
+    /// The capabilities of one keyboard model; nil for an id that is not a keyboard.
+    public static func of(_ device: String) -> KeyboardCapabilities? { byModel[device] }
+
+    /// The one keyboard in the bundled devices.json, for code that deliberately picks it (squire-probe, the
+    /// window's keyboard page until pages are built per model).
     public static let bundled: KeyboardCapabilities = {
-        do { return try KeyboardCapabilities(model: DeviceModels.bundled.required(.keyboard)) }
-        catch { fatalError("devices.json: \(error)") }
+        guard let caps = of(DeviceModels.bundled.required(.keyboard).id) else { fatalError("devices.json: no keyboard") }
+        return caps
     }()
 
     /// Command from bytes one of these capabilities built; it must pass the whole allowlist.

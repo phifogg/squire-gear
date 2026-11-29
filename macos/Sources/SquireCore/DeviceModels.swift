@@ -82,10 +82,18 @@ public struct DeviceModels: Codable, Sendable {
         return models
     }
 
-    public func model(_ kind: Battery.Device) -> Model? {
+    /// The model with this id ("keris-ii-origin"): the identity everything is keyed by.
+    public func model(id: String) -> Model? { devices.first { $0.id == id } }
+
+    /// The one model of a kind, nil if there is none or more than one. Only for code that deliberately picks the one
+    /// mouse / keyboard (squire-probe, the window's pages until they are built per model).
+    public func model(_ kind: Battery.Kind) -> Model? {
         let found = devices.filter { $0.kind == kind.rawValue }
         return found.count == 1 ? found[0] : nil
     }
+
+    /// Model ids in file order (the order results and the sidebar use).
+    public var ids: [String] { devices.map(\.id) }
 
     /// The copy bundled with SquireCore, decoded once. The tests decode the same file, so a broken copy fails
     /// `swift test` long before it could reach the app; here it stops with the decoding error.
@@ -103,8 +111,8 @@ public struct DeviceModels: Codable, Sendable {
         }
     }()
 
-    /// The model of a kind, for code that still keys on keyboard / mouse.
-    public func required(_ kind: Battery.Device) -> Model {
+    /// The one model of a kind (see `model(_:)`); stops if there is not exactly one.
+    public func required(_ kind: Battery.Kind) -> Model {
         guard let model = model(kind) else { fatalError("devices.json: no single \(kind.rawValue) model") }
         return model
     }
@@ -116,7 +124,7 @@ public struct DeviceModels: Codable, Sendable {
             DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: text))
         }
         return try devices.flatMap { model -> [Target] in
-            guard let device = Battery.Device(rawValue: model.kind) else { throw fail("\(model.id): kind \(model.kind)") }
+            guard let kind = model.batteryKind else { throw fail("\(model.id): kind \(model.kind)") }
             guard let query = model.command(model.capabilities.battery.read)?.bytes?.bytes else {
                 throw fail("\(model.id): no battery read")
             }
@@ -129,15 +137,16 @@ public struct DeviceModels: Codable, Sendable {
                     guard let receiver = receiver(receiverID), let reportID = route.reportID else {
                         throw fail("\(model.id): \(route.connection) route incomplete")
                     }
-                    return Target(device: device, name: model.name, connection: connection,
+                    return Target(device: model.id, kind: kind, name: model.name, connection: connection,
                                   productID: receiver.pid.value, reportID: reportID.value, query: query,
-                                  reportLengths: receiver.reportLengths)
+                                  battery: model.capabilities.battery, reportLengths: receiver.reportLengths)
                 }
                 guard let pid = route.pid, let lengths = route.reportLengths, !lengths.isEmpty else {
                     throw fail("\(model.id): \(route.connection) route incomplete")
                 }
-                return Target(device: device, name: model.name, connection: connection, productID: pid.value,
-                              reportID: route.reportID?.value, query: query, reportLengths: lengths)
+                return Target(device: model.id, kind: kind, name: model.name, connection: connection,
+                              productID: pid.value, reportID: route.reportID?.value, query: query,
+                              battery: model.capabilities.battery, reportLengths: lengths)
             }
         }
     }
@@ -188,6 +197,8 @@ public struct DeviceModels: Codable, Sendable {
         public let commands: [Command]
         public let capabilities: Capabilities
 
+        /// `kind` as the enum icons and wording use; nil for a kind Squire does not know.
+        public var batteryKind: Battery.Kind? { Battery.Kind(rawValue: kind) }
         public func route(_ connection: Battery.Connection) -> Route? {
             routes.first { $0.connection == connection.rawValue }
         }
@@ -255,7 +266,7 @@ public struct DeviceModels: Codable, Sendable {
         public let value: HexByte
     }
 
-    public struct BatteryLayout: Codable, Sendable {
+    public struct BatteryLayout: Codable, Equatable, Sendable {
         public let read: String
         public let percent: [Int]
         public let charging: Int
