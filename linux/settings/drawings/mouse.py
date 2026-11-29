@@ -2,7 +2,7 @@
 connector lines, chips. No GTK."""
 from typing import Optional
 
-import squire
+from squirelib.settings import MouseSettings
 
 
 # Stage layout in px (same as the design proposal): drawing, hotspots, callouts, connector lines.
@@ -34,7 +34,7 @@ SHIELD = ("M8 0.8 L14.2 3 V7.8 C14.2 11.4 11.6 13.9 8 15.2 C4.4 13.9 1.8 11.4 1.
           "M8 3 L7.1 4.4 V9.2 H5.4 V10.4 H7.1 V12.4 H8.9 V10.4 H10.6 V9.2 H8.9 V4.4 Z")
 
 
-def mouse_svg(s: squire.MouseSettings) -> str:
+def mouse_svg(s: MouseSettings) -> str:
     """Top view of the mouse (own neutral artwork, no ASUS marks) with the three light zones."""
     wheel, wheel_o = _led_paint(s.leds.get("wheel"), "cycle")
     logo, logo_o = _led_paint(s.leds.get("logo"), "cycle")

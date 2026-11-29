@@ -3,7 +3,7 @@
 
 Same features as the macOS menu bar app: one top bar entry with both devices, one menu with
 battery bars, connection and warning level, low-battery notification, launch at login, a debug submenu,
-refresh and quit. Reads every 60 seconds, off the main thread. Read-only: uses squire.read_all().
+refresh and quit. Reads every 60 seconds, off the main thread. Read-only: uses squirelib.core.read_all().
 """
 import fcntl
 import os
@@ -19,7 +19,12 @@ except ImportError:  # running from the repository: squire.py lives one folder u
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     import squire
 
-from squire import Battery
+import json  # noqa: E402
+
+from squirelib import core, notify  # noqa: E402  (squirelib/ sits next to squire.py)
+from squirelib.routes import connection_label  # noqa: E402
+from squirelib.session import Battery  # noqa: E402
+from squirelib.state import state_dir  # noqa: E402
 
 APP_ID = "squire-gear"
 DEBUG = "--debug" in sys.argv[1:]
@@ -27,7 +32,7 @@ POLL_SECONDS = 60
 # symbol in the top bar label per kind (U+FE0E: text style)
 SYMBOLS = {"keyboard": "\u2328\ufe0e", "mouse": "\U0001f5b1\ufe0e"}
 # model id, symbol, name shown before the first read: every model in devices.json, in its order
-DEVICES = tuple((m.id, SYMBOLS.get(m.kind, "?"), m.name) for m in squire.DEVICES.devices)
+DEVICES = tuple((m.id, SYMBOLS.get(m.kind, "?"), m.name) for m in core.DEVICES.devices)
 TEXT_STYLE = "\ufe0e"    # variation selector: draw symbols as monochrome text, never as colour emoji
 BOLT = "\u26a1" + TEXT_STYLE
 ICON = "squire-gear-symbolic"   # shield with blade, linux/icons/
@@ -50,7 +55,7 @@ AUTOSTART_FILE = config_dir() / "autostart" / f"{APP_ID}.desktop"
 # --- pure helpers (tested without GTK) ---------------------------------------------------------------------
 
 def warning_level(b: Battery) -> int:
-    return b.low_warning if b.low_warning is not None else squire.DEFAULT_LOW_WARNING
+    return b.low_warning if b.low_warning is not None else notify.DEFAULT_LOW_WARNING
 
 
 def panel_label(b: Optional[Battery]) -> str:
@@ -101,7 +106,7 @@ def device_lines(b: Optional[Battery], fallback_name: str) -> list[str]:
     if b.percent is None:
         return [b.name, STATUS_TEXT.get(b.status, b.status)]
     state = " charging" if b.charging else (" low" if b.percent <= warning_level(b) else "")
-    connection = squire.connection_label(b.connection)
+    connection = connection_label(b.connection)
     if b.connection == "bluetooth":
         caption = f"{connection} · level only, no charging state"   # BlueZ has only the GATT battery level
     elif b.low_warning == 0:
@@ -113,7 +118,7 @@ def device_lines(b: Optional[Battery], fallback_name: str) -> list[str]:
 
 def load_settings(path: Path = SETTINGS_FILE) -> dict:
     settings = {"notify_when_low": True, "show_percentages": True}
-    data = squire._load_state(path)
+    data = notify._load_state(path)
     for key in settings:
         if isinstance(data.get(key), bool):
             settings[key] = data[key]
@@ -123,7 +128,7 @@ def load_settings(path: Path = SETTINGS_FILE) -> dict:
 def save_settings(settings: dict, path: Path = SETTINGS_FILE) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(squire.json.dumps(settings))
+        path.write_text(json.dumps(settings))
     except OSError:
         pass
 
@@ -189,7 +194,7 @@ def unsnap_environment() -> None:
 
 def single_instance_lock():
     """Returns an open lock file, or None if Squire is already running for this user."""
-    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or squire.state_dir())
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or state_dir())
     runtime.mkdir(parents=True, exist_ok=True)
     handle = open(runtime / f"{APP_ID}.lock", "w")
     try:
@@ -223,7 +228,7 @@ def run() -> int:
 
         def post(self, title: str, body: str, key: str = "") -> None:
             if self.proxy is None:
-                return squire.send_notification(title, body)
+                return notify.send_notification(title, body)
             try:
                 reply = self.proxy.call_sync(
                     "Notify", GLib.Variant("(susssasa{sv}i)", (
@@ -233,7 +238,7 @@ def run() -> int:
                 if key:
                     self.ids[key] = reply.unpack()[0]   # replace instead of stacking per device
             except GLib.Error:
-                squire.send_notification(title, body)
+                notify.send_notification(title, body)
 
         def status(self) -> str:
             if self.proxy is None:
@@ -386,7 +391,7 @@ def run() -> int:
 
             def worker():
                 try:
-                    results = squire.read_all(debug=DEBUG)
+                    results = core.read_all(debug=DEBUG)
                 except Exception as error:  # keep the app alive whatever the device does
                     print(f"squire: read failed: {error}", file=sys.stderr)
                     results = []
@@ -402,7 +407,7 @@ def run() -> int:
             self.batteries = {b.device: b for b in results}
             self.notification_status = self.notifier.status()
             if self.settings["notify_when_low"]:
-                squire.check_low_battery(results, notify=self.post_low)
+                notify.check_low_battery(results, notify=self.post_low)
             self.update_ui()
             return False
 
@@ -418,7 +423,7 @@ def run() -> int:
 
         def reset_notification_state(self) -> None:
             try:
-                squire.STATE_FILE.unlink(missing_ok=True)
+                notify.STATE_FILE.unlink(missing_ok=True)
             except OSError:
                 pass
 

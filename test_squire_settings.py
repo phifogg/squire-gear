@@ -14,16 +14,26 @@ sys.path.insert(0, str(Path(__file__).parent / "linux"))
 import squire_settings as ui  # noqa: E402
 import squire_tray as tray  # noqa: E402
 import squire  # noqa: E402
+from squirelib import (  # noqa: E402,F401
+    capabilities, core, lighting_memory, notify, protocol, registry, routes, session, settings, swiftbar, transport)
+from squirelib.capabilities import kb_lighting  # noqa: E402,F401
+from squirelib.transport import bluez  # noqa: E402,F401
+import squirelib.bluetooth  # noqa: E402,F401  (bluetooth, presets, state, writes: fully qualified, the tests use
+import squirelib.presets  # noqa: E402,F401   these names for locals)
+import squirelib.state  # noqa: E402,F401
+import squirelib.writes  # noqa: E402,F401
+
+MC, KC = core.CAPABILITIES[core.MOUSE.id], core.CAPABILITIES[core.KEYBOARD.id]   # the mouse's / keyboard's capabilities
 
 
 # Devices are named by their model id (devices.json); the tests name them by kind and map here.
-KB, MS = squire.KEYBOARD.id, squire.MOUSE.id
+KB, MS = core.KEYBOARD.id, core.MOUSE.id
 ID = {"keyboard": KB, "mouse": MS}
 
 
 def battery(kind, *args, **kwargs):
     """A Battery for the one model of this kind (device = model id)."""
-    return squire.Battery(ID[kind], *args, kind=kind, **kwargs)
+    return session.Battery(ID[kind], *args, kind=kind, **kwargs)
 
 
 class DemoDataTests(unittest.TestCase):
@@ -40,10 +50,10 @@ class DemoDataTests(unittest.TestCase):
         self.assertEqual((s.power_off_minutes, s.low_warning), (3, 20))
 
     def test_summaries(self):
-        self.assertEqual(ui.zone_summary(self.s, "dpi"), "400 / 800 / 650 / 3200 DPI")
-        self.assertEqual(ui.zone_summary(self.s, "logo"), "Color cycle · 50 %")
-        self.assertEqual(ui.zone_summary(self.s, "sensor"), "1000 Hz · lift-off low")
-        self.assertEqual(ui.zone_summary(self.s, "power"), "off after 3 min · warn at 20 %")
+        self.assertEqual(ui.zone_summary(MC, self.s, "dpi"), "400 / 800 / 650 / 3200 DPI")
+        self.assertEqual(ui.zone_summary(MC, self.s, "logo"), "Color cycle · 50 %")
+        self.assertEqual(ui.zone_summary(MC, self.s, "sensor"), "1000 Hz · lift-off low")
+        self.assertEqual(ui.zone_summary(MC, self.s, "power"), "off after 3 min · warn at 20 %")
 
 
 class BluetoothPageTests(unittest.TestCase):
@@ -60,7 +70,7 @@ class BluetoothPageTests(unittest.TestCase):
 
 class DrawingTests(unittest.TestCase):
     def settings(self, **leds):
-        s = squire.MouseSettings("m", "omni")
+        s = settings.MouseSettings("m", "omni")
         s.leds = {zone: {"mode": mode, "brightness": 50, "color": "#3d8bff"} for zone, mode in leds.items()}
         return s
 
@@ -91,7 +101,7 @@ class DrawingTests(unittest.TestCase):
         self.assertIn('fill="#31ff00"', ui.swatch_svg("#31ff00"))
 
     def test_light_zones_are_on_the_drawing_the_rest_are_chips(self):
-        zones = set(squire.LED_ZONES)
+        zones = set(MC["led_zones"].zones)
         self.assertEqual(set(ui.HOTSPOTS), zones)
         self.assertEqual(set(ui.CALLOUTS), zones)
         self.assertEqual(set(ui.LINES), zones)
@@ -105,46 +115,46 @@ class EditTests(unittest.TestCase):
         _, self.s = ui.demo_data()       # logo: colour cycle 50 %, #ff0000
 
     def test_all_light_zones_are_editable(self):
-        self.assertEqual(set(ui.EDITABLE_ZONES), set(squire.LED_ZONES))
-        self.assertNotIn("rainbow", ui.EDIT_MODES)
+        self.assertEqual(set(ui.editable_zones(MC)), set(MC["led_zones"].zones))
+        self.assertNotIn("rainbow", ui.edit_modes(MC))
 
     def test_no_pending_change_means_nothing_to_send(self):
-        self.assertEqual(ui.changed_zones(self.s, {}), [])
-        self.assertEqual(ui.planned_packets(self.s, {}), [])
+        self.assertEqual(ui.changed_zones(MC, self.s, {}), [])
+        self.assertEqual(ui.planned_packets(MC, self.s, {}), [])
         same = {"logo": dict(self.s.leds["logo"])}
-        self.assertEqual(ui.changed_zones(self.s, same), [])
-        self.assertIn("Nothing is sent", ui.apply_status(self.s, same))
+        self.assertEqual(ui.changed_zones(MC, self.s, same), [])
+        self.assertIn("Nothing is sent", ui.apply_status(MC, self.s, same))
 
     def test_pending_change_previews_and_plans_exact_bytes(self):
         pending = {"logo": {"mode": "static", "brightness": 100, "color": "#3d8bff"}}
-        preview = ui.preview_settings(self.s, pending)
+        preview = ui.preview_settings(MC, self.s, pending)
         self.assertEqual(preview.leds["logo"]["mode"], "static")
         self.assertEqual(self.s.leds["logo"]["mode"], "color-cycle")     # original untouched
-        self.assertEqual(ui.zone_summary(preview, "logo"), "Static · 100 %")
-        self.assertEqual(ui.planned_packets(self.s, pending),
+        self.assertEqual(ui.zone_summary(MC, preview, "logo"), "Static · 100 %")
+        self.assertEqual(ui.planned_packets(MC, self.s, pending),
                          ["03 51 28 00 00 00 64 3d 8b ff 00 00 00 …", "03 50 03 …  (save)"])
-        self.assertIn("Logo light", ui.apply_status(self.s, pending))
+        self.assertIn("Logo light", ui.apply_status(MC, self.s, pending))
 
     def test_zone_byte_for_wheel_and_side(self):
         pending = {"wheel": {"mode": "static", "brightness": 100, "color": "#3d8bff"},
                    "side": {"mode": "off", "brightness": 50, "color": "#0000ff"}}
-        lines = ui.planned_packets(self.s, pending)
+        lines = ui.planned_packets(MC, self.s, pending)
         self.assertEqual(lines[0], "03 51 28 01 00 00 64 3d 8b ff 00 00 00 …")
         self.assertEqual(lines[1], "03 51 28 02 00 f0 32 00 00 ff 00 00 00 …")
         self.assertEqual(lines[2], "03 50 03 …  (save)")
         self.assertEqual(len(lines), 3)    # one save for all changed zones
 
     def test_edit_one_zone_and_back(self):
-        pending = ui.edit_pending(self.s, {}, "logo", mode="static")
-        self.assertEqual(ui.changed_zones(self.s, pending), ["logo"])
-        self.assertEqual(ui.edit_pending(self.s, pending, "logo", mode="color-cycle"), {})
+        pending = ui.edit_pending(MC, self.s, {}, "logo", mode="static")
+        self.assertEqual(ui.changed_zones(MC, self.s, pending), ["logo"])
+        self.assertEqual(ui.edit_pending(MC, self.s, pending, "logo", mode="color-cycle"), {})
 
     def test_linked_edit_sets_every_zone_and_saves_once(self):
-        pending = ui.edit_pending(self.s, {}, "logo", linked=True, mode="static", brightness=100, color="#3d8bff")
-        self.assertEqual(sorted(ui.changed_zones(self.s, pending)), ["logo", "side", "wheel"])
+        pending = ui.edit_pending(MC, self.s, {}, "logo", linked=True, mode="static", brightness=100, color="#3d8bff")
+        self.assertEqual(sorted(ui.changed_zones(MC, self.s, pending)), ["logo", "side", "wheel"])
         for zone in ("logo", "wheel", "side"):
             self.assertEqual(pending[zone], {"mode": "static", "brightness": 100, "color": "#3d8bff"})
-        lines = ui.planned_packets(self.s, pending)
+        lines = ui.planned_packets(MC, self.s, pending)
         self.assertEqual(sorted(line[:11] for line in lines[:3]), ["03 51 28 00", "03 51 28 01", "03 51 28 02"])
         self.assertEqual(lines[3], "03 50 03 …  (save)")
         self.assertEqual(len(lines), 4)
@@ -153,65 +163,65 @@ class EditTests(unittest.TestCase):
         import dataclasses
         logo = {"mode": "static", "brightness": 80, "color": "#f78013"}
         s = dataclasses.replace(self.s, leds={**self.s.leds, "logo": logo, "side": dict(logo)})   # wheel: colour cycle
-        pending = ui.edit_pending(s, {}, "logo", linked=True)       # the switch turned on, no other change
-        self.assertEqual(ui.changed_zones(s, pending), ["wheel"])     # side has it already, logo is unchanged
+        pending = ui.edit_pending(MC, s, {}, "logo", linked=True)       # the switch turned on, no other change
+        self.assertEqual(ui.changed_zones(MC, s, pending), ["wheel"])     # side has it already, logo is unchanged
         self.assertEqual(pending["wheel"], logo)
 
     def test_effect_squire_cannot_write_is_not_linked(self):
         import dataclasses
         s = dataclasses.replace(self.s, leds={**self.s.leds, "logo": {"mode": "rainbow", "brightness": 50,
                                                                        "color": "#ff0000"}})
-        self.assertFalse(ui.can_link(s, {}, "logo"))
-        self.assertTrue(ui.can_link(s, {"logo": {"mode": "static", "brightness": 50, "color": "#ff0000"}}, "logo"))
-        self.assertTrue(ui.can_link(self.s, {}, "wheel"))
+        self.assertFalse(ui.can_link(MC, s, {}, "logo"))
+        self.assertTrue(ui.can_link(MC, s, {"logo": {"mode": "static", "brightness": 50, "color": "#ff0000"}}, "logo"))
+        self.assertTrue(ui.can_link(MC, self.s, {}, "wheel"))
 
     def test_power_and_sensor_edits_plan_exact_bytes(self):
         # demo: off after 3 min, warning 20 %, snapping off, tuning 0°
         pending = ui.edit_other(self.s, {}, "power", {"power_off_minutes": 10, "low_warning": 30})
         pending = ui.edit_other(self.s, pending, "angle_snapping", True)
         pending = ui.edit_other(self.s, pending, "angle_tuning", -5)
-        pending = ui.edit_pending(self.s, pending, "logo", mode="static", brightness=100, color="#3d8bff")
-        self.assertEqual(ui.changes(self.s, pending), ["logo", "power", "angle_snapping", "angle_tuning"])
-        self.assertEqual(ui.planned_packets(self.s, pending),
+        pending = ui.edit_pending(MC, self.s, pending, "logo", mode="static", brightness=100, color="#3d8bff")
+        self.assertEqual(ui.changes(MC, self.s, pending), ["logo", "power", "angle_snapping", "angle_tuning"])
+        self.assertEqual(ui.planned_packets(MC, self.s, pending),
                          ["03 51 28 00 00 00 64 3d 8b ff 00 00 00 …", "03 51 37 00 00 04 00 1e …",
                           "03 51 31 06 00 01 …", "03 51 31 0b 00 fb ff …", "03 50 03 …  (save)"])
-        self.assertIn("Power, Angle snapping, Angle tuning", ui.apply_status(self.s, pending))
-        preview = ui.preview_settings(self.s, pending)
+        self.assertIn("Power, Angle snapping, Angle tuning", ui.apply_status(MC, self.s, pending))
+        preview = ui.preview_settings(MC, self.s, pending)
         self.assertEqual((preview.power_off_minutes, preview.low_warning, preview.angle_snapping, preview.angle_tuning),
                          (10, 30, True, -5))
-        self.assertEqual(ui.zone_summary(preview, "power"), "off after 10 min · warn at 30 %")   # the chip
+        self.assertEqual(ui.zone_summary(MC, preview, "power"), "off after 10 min · warn at 30 %")   # the chip
         self.assertEqual(self.s.power_off_minutes, 3)       # original untouched
 
     def test_other_edit_back_to_the_mouse_value_is_dropped(self):
         pending = ui.edit_other(self.s, {}, "angle_snapping", True)
         self.assertEqual(ui.edit_other(self.s, pending, "angle_snapping", False), {})
         pending = ui.edit_other(self.s, {}, "power", {"power_off_minutes": None, "low_warning": 20})
-        self.assertEqual(ui.planned_packets(self.s, pending)[0], "03 51 37 00 00 ff 00 14 …")   # never
+        self.assertEqual(ui.planned_packets(MC, self.s, pending)[0], "03 51 37 00 00 ff 00 14 …")   # never
         self.assertEqual(ui.edit_other(self.s, pending, "power", {"power_off_minutes": 3, "low_warning": 20}), {})
 
     def test_power_is_shown_only_for_a_warning_squire_cannot_write(self):
         import dataclasses
-        self.assertTrue(ui.can_edit_power(self.s))
-        self.assertFalse(ui.can_edit_power(dataclasses.replace(self.s, low_warning=15)))
-        self.assertFalse(ui.can_edit_power(dataclasses.replace(self.s, low_warning=None)))
+        self.assertTrue(ui.can_edit_power(MC, self.s))
+        self.assertFalse(ui.can_edit_power(MC, dataclasses.replace(self.s, low_warning=15)))
+        self.assertFalse(ui.can_edit_power(MC, dataclasses.replace(self.s, low_warning=None)))
 
     def test_liftoff_edit_keeps_the_surface(self):
         import dataclasses
         # demo capture: no surface (ff), lift-off low
         self.assertEqual((self.s.surface_id, self.s.liftoff), (0xFF, "low"))
         pending = ui.edit_other(self.s, {}, "liftoff", "high")
-        self.assertEqual(ui.planned_packets(self.s, pending), ["03 51 35 ff 00 ff 01 …", "03 50 03 …  (save)"])
-        self.assertEqual(ui.zone_summary(ui.preview_settings(self.s, pending), "sensor"), "1000 Hz · lift-off high")
-        self.assertIn("Lift-off distance", ui.apply_status(self.s, pending))
+        self.assertEqual(ui.planned_packets(MC, self.s, pending), ["03 51 35 ff 00 ff 01 …", "03 50 03 …  (save)"])
+        self.assertEqual(ui.zone_summary(MC, ui.preview_settings(MC, self.s, pending), "sensor"), "1000 Hz · lift-off high")
+        self.assertIn("Lift-off distance", ui.apply_status(MC, self.s, pending))
         sheath = dataclasses.replace(self.s, surface_id=0x01, surface_params="1c 34 16")
-        self.assertEqual(ui.planned_packets(sheath, pending)[0], "03 51 35 00 00 01 01 00 1c 34 16 …")
+        self.assertEqual(ui.planned_packets(MC, sheath, pending)[0], "03 51 35 00 00 01 01 00 1c 34 16 …")
         self.assertEqual(ui.edit_other(self.s, pending, "liftoff", "low"), {})
 
     def test_liftoff_is_shown_only_for_a_surface_squire_does_not_know(self):
         import dataclasses
-        self.assertTrue(ui.can_edit_liftoff(self.s))
-        self.assertFalse(ui.can_edit_liftoff(dataclasses.replace(self.s, surface_id=0x02, surface_params="1c 34 16")))
-        self.assertFalse(ui.can_edit_liftoff(dataclasses.replace(self.s, surface_id=None)))
+        self.assertTrue(ui.can_edit_liftoff(MC, self.s))
+        self.assertFalse(ui.can_edit_liftoff(MC, dataclasses.replace(self.s, surface_id=0x02, surface_params="1c 34 16")))
+        self.assertFalse(ui.can_edit_liftoff(MC, dataclasses.replace(self.s, surface_id=None)))
 
     def test_polling_and_surface_plan_exact_bytes(self):
         import dataclasses
@@ -219,49 +229,49 @@ class EditTests(unittest.TestCase):
         pending = ui.edit_other(sheath, {}, "polling_hz", 500)
         pending = ui.edit_other(sheath, pending, "surface_id", 0x0B)
         pending = ui.edit_other(sheath, pending, "liftoff", "high")
-        self.assertEqual(ui.changes(sheath, pending), ["polling_hz", "surface_id", "liftoff"])
+        self.assertEqual(ui.changes(MC, sheath, pending), ["polling_hz", "surface_id", "liftoff"])
         # surface first with the lift-off the mouse has, then lift-off with the new surface
-        self.assertEqual(ui.planned_packets(sheath, pending),
+        self.assertEqual(ui.planned_packets(MC, sheath, pending),
                          ["03 51 31 04 00 02 …", "03 51 35 00 00 0b 00 00 1a 32 20 …",
                           "03 51 35 00 00 0b 01 00 1a 32 20 …", "03 50 03 …  (save)"])
-        preview = ui.preview_settings(sheath, pending)
+        preview = ui.preview_settings(MC, sheath, pending)
         self.assertEqual((preview.polling_hz, preview.surface_id, preview.surface_params), (500, 0x0B, "1a 32 20"))
         self.assertEqual(ui.edit_other(sheath, {}, "surface_id", 0x01), {})
-        self.assertEqual(ui.planned_packets(sheath, {"surface_id": 0xFF})[0], "03 51 35 ff 00 ff 00 …")
+        self.assertEqual(ui.planned_packets(MC, sheath, {"surface_id": 0xFF})[0], "03 51 35 ff 00 ff 00 …")
 
     def test_surface_choices(self):
         import dataclasses
-        self.assertEqual(ui.SURFACE_CHOICES[0], 0xFF)
-        self.assertEqual(set(ui.SURFACE_CHOICES), set(squire.SURFACE_PARAMS))
-        self.assertTrue(ui.can_edit_surface(self.s))
-        self.assertFalse(ui.can_edit_surface(dataclasses.replace(self.s, surface_id=0x02)))
+        self.assertEqual(ui.surface_choices(MC)[0], 0xFF)
+        self.assertEqual(set(ui.surface_choices(MC)), set(MC["surface"].surface_params))
+        self.assertTrue(ui.can_edit_surface(MC, self.s))
+        self.assertFalse(ui.can_edit_surface(MC, dataclasses.replace(self.s, surface_id=0x02)))
 
     def test_dpi_edits_plan_exact_bytes(self):
         # demo: 400 / 800 / 650 / 3200, colours #ff0000 #c100ff #000000 #31ff00, active stage 4 of 4
         pending = ui.edit_other(self.s, {}, "dpi_3", {"dpi": 700, "color": "#000000"})
         pending = ui.edit_other(self.s, pending, "dpi_1", {"dpi": 400, "color": "#3d8bff"})    # colour only
-        pending = ui.edit_dpi_stages(self.s, pending, active=3)
-        self.assertEqual(ui.changes(self.s, pending), ["dpi_1", "dpi_3", "dpi_stage"])
-        self.assertEqual(ui.planned_packets(self.s, pending),
+        pending = ui.edit_dpi_stages(MC, self.s, pending, active=3)
+        self.assertEqual(ui.changes(MC, self.s, pending), ["dpi_1", "dpi_3", "dpi_stage"])
+        self.assertEqual(ui.planned_packets(MC, self.s, pending),
                          ["03 51 31 00 00 07 00 3d 8b ff …", "03 51 31 02 00 0d 00 00 00 00 …",
                           "03 51 31 09 00 03 …", "03 50 03 …  (save)"])
-        preview = ui.preview_settings(self.s, pending)
+        preview = ui.preview_settings(MC, self.s, pending)
         self.assertEqual((preview.dpi, preview.dpi_stage, preview.dpi_colors[0]), ([400, 800, 700, 3200], 3, "#3d8bff"))
-        self.assertEqual(ui.zone_summary(preview, "dpi"), "400 / 800 / 700 / 3200 DPI")
+        self.assertEqual(ui.zone_summary(MC, preview, "dpi"), "400 / 800 / 700 / 3200 DPI")
         self.assertEqual(self.s.dpi[2], 650)                                    # original untouched
         self.assertEqual(ui.edit_other(self.s, {}, "dpi_2", {"dpi": 800, "color": "#c100ff"}), {})
 
     def test_active_stage_and_count_stay_consistent(self):
         # fewer stages than the active one: the active stage follows, and is written first
-        pending = ui.edit_dpi_stages(self.s, {}, count=2)
+        pending = ui.edit_dpi_stages(MC, self.s, {}, count=2)
         self.assertEqual((pending["dpi_stage"], pending["dpi_stage_count"]), (2, 2))
-        self.assertEqual(ui.planned_packets(self.s, pending)[:2], ["03 51 31 09 00 02 …", "03 51 31 0a 00 02 …"])
+        self.assertEqual(ui.planned_packets(MC, self.s, pending)[:2], ["03 51 31 09 00 02 …", "03 51 31 0a 00 02 …"])
         # from 2 stages, choosing stage 4 raises the count, which is written first
         import dataclasses
         two = dataclasses.replace(self.s, dpi_stage=2, dpi_stage_count=2)
-        pending = ui.edit_dpi_stages(two, {}, active=4)
-        self.assertEqual(ui.planned_packets(two, pending)[:2], ["03 51 31 0a 00 04 …", "03 51 31 09 00 04 …"])
-        self.assertEqual(ui.edit_dpi_stages(two, pending, active=2, count=2), {})
+        pending = ui.edit_dpi_stages(MC, two, {}, active=4)
+        self.assertEqual(ui.planned_packets(MC, two, pending)[:2], ["03 51 31 0a 00 04 …", "03 51 31 09 00 04 …"])
+        self.assertEqual(ui.edit_dpi_stages(MC, two, pending, active=2, count=2), {})
 
     def test_stage_with_separate_x_y_is_shown_only(self):
         import dataclasses
@@ -272,7 +282,7 @@ class EditTests(unittest.TestCase):
     def test_wired_mouse_plans_unnumbered_packets(self):
         import dataclasses
         wired = dataclasses.replace(self.s, connection="wired")
-        lines = ui.planned_packets(wired, {"logo": {"mode": "off", "brightness": 50, "color": "#ff0000"}})
+        lines = ui.planned_packets(MC, wired, {"logo": {"mode": "off", "brightness": 50, "color": "#ff0000"}})
         self.assertEqual(lines[0][:17], "00 51 28 00 00 f0")
         self.assertEqual(lines[1][:5], "00 50")
 
@@ -288,61 +298,61 @@ class KeyboardEditTests(unittest.TestCase):
     """The keyboard page's editing logic: lighting, sleep, warning; colour known only from what Squire saved."""
 
     def kb(self, effect="raindrop", sleep_code=0x02, warn=20, profile=4):
-        k = squire.KeyboardSettings("ROG Falchion RX LP", "omni")
+        k = settings.KeyboardSettings("ROG Falchion RX LP", "omni")
         reply = bytearray(63)
         reply[0:2], reply[6], reply[9], reply[10] = b"\x12\x01", sleep_code, warn, 70
-        squire.parse_keyboard_settings(k, "battery", bytes(reply))
+        core.parse_keyboard_settings(k, "battery", bytes(reply))
         k.raw["battery"] = bytes(reply).hex(" ")
         k.light_mode, k.profile = effect, profile
         return k
 
     def test_unwritable_effect_starts_from_static_and_any_edit_is_pending(self):
         k = self.kb("host-driven")
-        self.assertEqual(ui.kb_light_start(k, None),
+        self.assertEqual(ui.kb_light_start(KC, k, None),
                          {"effect": "static", "brightness": 100, "color": "#ffffff", "speed": "none",
                           "gradient": None, "direction": None, "thickness": None, "mode": None, "color2": None, "background": None})
-        pending = ui.kb_edit_light(k, {}, None, effect="breathing")
+        pending = ui.kb_edit_light(KC, k, {}, None, effect="breathing")
         self.assertEqual(pending["kb_light"]["speed"], "normal")             # a new effect: its default speed
-        self.assertEqual(ui.kb_planned_packets(k, pending),
+        self.assertEqual(ui.kb_planned_packets(KC, k, pending),
                          ["02 51 2c 01 00 1e 64 00 ff ff ff ff ff …", "02 50 55 …  (save)"])
 
     def test_known_light_drops_an_edit_that_is_back_to_it(self):
         k = self.kb("static")
         known = {"effect": "static", "brightness": 50, "color": "#ff0000", "speed": "none"}
-        pending = ui.kb_edit_light(k, {}, known, brightness=80)
+        pending = ui.kb_edit_light(KC, k, {}, known, brightness=80)
         self.assertIn("kb_light", pending)
-        self.assertEqual(ui.kb_edit_light(k, pending, known, brightness=50), {})
+        self.assertEqual(ui.kb_edit_light(KC, k, pending, known, brightness=50), {})
         # without knowledge the same values stay pending: the keyboard cannot be asked
-        self.assertIn("kb_light", ui.kb_edit_light(k, {}, None, color="#ff0000", brightness=50))
+        self.assertIn("kb_light", ui.kb_edit_light(KC, k, {}, None, color="#ff0000", brightness=50))
 
     def test_colour_cycle_sends_no_colour_but_keeps_the_choice(self):
         k = self.kb("static")
-        pending = ui.kb_edit_light(k, {}, None, color="#3d8bff")
-        pending = ui.kb_edit_light(k, pending, None, effect="color-cycle")
-        self.assertEqual(ui.kb_planned_packets(k, pending)[0], "02 51 2c 02 00 1f 64 00 ff ff 00 00 00 …")
-        pending = ui.kb_edit_light(k, pending, None, effect="static")
+        pending = ui.kb_edit_light(KC, k, {}, None, color="#3d8bff")
+        pending = ui.kb_edit_light(KC, k, pending, None, effect="color-cycle")
+        self.assertEqual(ui.kb_planned_packets(KC, k, pending)[0], "02 51 2c 02 00 1f 64 00 ff ff 00 00 00 …")
+        pending = ui.kb_edit_light(KC, k, pending, None, effect="static")
         self.assertEqual(pending["kb_light"]["color"], "#3d8bff")
 
     def test_power_edits_and_apply_order(self):
         k = self.kb()
         pending = ui.kb_edit(k, {}, "kb_sleep", 5)
         self.assertEqual(ui.kb_edit(k, pending, "kb_sleep", 3), {})          # back to what the keyboard has
-        pending = ui.kb_edit_light(k, ui.kb_edit(k, pending, "kb_warning", 10), None, effect="static")
+        pending = ui.kb_edit_light(KC, k, ui.kb_edit(k, pending, "kb_warning", 10), None, effect="static")
         self.assertEqual(ui.kb_changes(pending), ["kb_sleep", "kb_warning", "kb_light"])
-        lines = ui.kb_planned_packets(k, pending)
+        lines = ui.kb_planned_packets(KC, k, pending)
         self.assertEqual([line[:17] for line in lines],
                          ["02 51 38 00 00 03", "02 51 3a 00 00 0a", "02 51 2c 00 00 ff", "02 50 55 …  (save"])
         wired = dataclasses.replace(k, connection="wired")
-        self.assertTrue(ui.kb_planned_packets(wired, pending)[0].startswith("00 51 38"))
+        self.assertTrue(ui.kb_planned_packets(KC, wired, pending)[0].startswith("00 51 38"))
         self.assertIn("Sleep, Low-battery warning, Lighting", ui.kb_apply_status(pending))
 
     def test_preview(self):
         k = self.kb("raindrop")
-        pending = ui.kb_edit_light(k, ui.kb_edit(k, {}, "kb_sleep", None), None, effect="static", brightness=40)
+        pending = ui.kb_edit_light(KC, k, ui.kb_edit(k, {}, "kb_sleep", None), None, effect="static", brightness=40)
         p, light = ui.kb_preview(k, pending, None)
         self.assertEqual((p.light_mode, p.sleep_minutes, light["brightness"]), ("static", None, 40))
-        self.assertEqual(ui.keyboard_zone_summary(p, "kb_light", light), "Static · 40 %")
-        self.assertEqual(ui.keyboard_zone_summary(p, "kb_power", light), "never sleeps · warn at 20 %")
+        self.assertEqual(ui.keyboard_zone_summary(KC, p, "kb_light", light), "Static · 40 %")
+        self.assertEqual(ui.keyboard_zone_summary(KC, p, "kb_power", light), "never sleeps · warn at 20 %")
         self.assertEqual(k.light_mode, "raindrop")                            # the read values stay untouched
 
     def test_glow_shows_a_known_colour_only_for_its_effect(self):
@@ -356,15 +366,15 @@ class KeyboardEditTests(unittest.TestCase):
 
     def test_gradient_edits(self):
         k = self.kb("static")
-        pending = ui.kb_edit_light(k, {}, None, color="#3d8bff")
-        pending = ui.kb_edit_light(k, pending, None, effect="rainbow")
+        pending = ui.kb_edit_light(KC, k, {}, None, color="#3d8bff")
+        pending = ui.kb_edit_light(KC, k, pending, None, effect="rainbow")
         light = pending["kb_light"]
         self.assertEqual((light["gradient"], light["direction"], light["speed"], light["color"]),
                          ("spectrum", "right", "normal", "#3d8bff"))      # the colour is kept for later
-        pending = ui.kb_edit_light(k, pending, None, gradient="sunset", direction="right-to-left")
-        self.assertEqual([line[:20] for line in ui.kb_planned_packets(k, pending)],
+        pending = ui.kb_edit_light(KC, k, pending, None, gradient="sunset", direction="right-to-left")
+        self.assertEqual([line[:20] for line in ui.kb_planned_packets(KC, k, pending)],
                          ["02 51 2c 04 02 3e 64", "02 51 2c 04 01 64 f9", "02 51 2c 04 00 …", "02 50 55 …  (save)"])
-        pending = ui.kb_edit_light(k, pending, None, effect="ripple")           # ripple has no direction
+        pending = ui.kb_edit_light(KC, k, pending, None, effect="ripple")           # ripple has no direction
         self.assertEqual((pending["kb_light"]["direction"], pending["kb_light"]["gradient"]), ("none", "sunset"))
         stops = ui.keyboard_gradient_stops({"effect": "rainbow", "gradient": "sunset", "direction": "right-to-left"})
         self.assertEqual(stops, [(0.0, "#f91d1d"), (0.43, "#fe3f7d"), (0.86, "#febe3f")])
@@ -374,60 +384,60 @@ class KeyboardEditTests(unittest.TestCase):
         ET.fromstring(ui.keyboard_svg(p, light))
 
     def test_power_is_editable_only_with_values_squire_can_write_back(self):
-        self.assertTrue(ui.can_edit_kb_sleep(self.kb(sleep_code=0xFF)))      # never
-        self.assertFalse(ui.can_edit_kb_sleep(self.kb(sleep_code=0x07)))     # unknown code, also parsed as None
-        self.assertTrue(ui.can_edit_kb_warning(self.kb(warn=50)))
-        self.assertFalse(ui.can_edit_kb_warning(self.kb(warn=25)))
+        self.assertTrue(ui.can_edit_kb_sleep(KC, self.kb(sleep_code=0xFF)))      # never
+        self.assertFalse(ui.can_edit_kb_sleep(KC, self.kb(sleep_code=0x07)))     # unknown code, also parsed as None
+        self.assertTrue(ui.can_edit_kb_warning(KC, self.kb(warn=50)))
+        self.assertFalse(ui.can_edit_kb_warning(KC, self.kb(warn=25)))
 
 
     def test_off_is_a_black_static_and_matches_the_static_read(self):
         k = self.kb("reactive")
-        pending = ui.kb_edit_light(k, {}, None, effect="off")
-        self.assertEqual(ui.kb_planned_packets(k, pending),
+        pending = ui.kb_edit_light(KC, k, {}, None, effect="off")
+        self.assertEqual(ui.kb_planned_packets(KC, k, pending),
                          ["02 51 2c 00 00 ff 04 00 ff ff 00 00 00 …", "02 50 55 …  (save)"])
         p, light = ui.kb_preview(k, pending, None)
         self.assertEqual(ui.keyboard_glow(p, light), ("none", 0.0))
-        known = squire.keyboard_light_value("off", 4)
+        known = KC["kb_lighting"].value("off", 4)
         static = self.kb("static")
-        self.assertEqual(ui.keyboard_zone_summary(static, "kb_light", known), "Off")
-        self.assertEqual(ui.kb_edit_light(static, {}, known, effect="off"), {})      # nothing to send
-        pending = ui.kb_edit_light(static, {}, known, effect="static")
+        self.assertEqual(ui.keyboard_zone_summary(KC, static, "kb_light", known), "Off")
+        self.assertEqual(ui.kb_edit_light(KC, static, {}, known, effect="off"), {})      # nothing to send
+        pending = ui.kb_edit_light(KC, static, {}, known, effect="static")
         self.assertEqual(pending["kb_light"]["brightness"], 100)                     # not off's 4 %
 
     def test_colour_modes_second_colour_and_background(self):
         k = self.kb("raindrop")
-        pending = ui.kb_edit_light(k, {}, None, effect="current", color="#ff0000", mode="double")
-        self.assertEqual(ui.kb_planned_packets(k, pending)[0],
+        pending = ui.kb_edit_light(KC, k, {}, None, effect="current", color="#ff0000", mode="double")
+        self.assertEqual(ui.kb_planned_packets(KC, k, pending)[0],
                          "02 51 2c 08 00 0a 64 10 ff ff ff 00 00 ff 00 ff 00 00 00 …")
-        pending = ui.kb_edit_light(k, pending, None, background="#1bff00", color2="#00ff00")
-        self.assertEqual(ui.kb_planned_packets(k, pending)[0],
+        pending = ui.kb_edit_light(KC, k, pending, None, background="#1bff00", color2="#00ff00")
+        self.assertEqual(ui.kb_planned_packets(KC, k, pending)[0],
                          "02 51 2c 08 00 0a 64 10 ff ff ff 00 00 00 ff 00 1b ff 00 …")
-        pending = ui.kb_edit_light(k, pending, None, effect="quicksand")              # another kind of mode
+        pending = ui.kb_edit_light(KC, k, pending, None, effect="quicksand")              # another kind of mode
         self.assertEqual((pending["kb_light"]["mode"], pending["kb_light"]["direction"]), ("scale", "down"))
-        pending = ui.kb_edit_light(k, pending, None, mode="random", direction="up")
-        self.assertEqual(ui.kb_planned_packets(k, pending)[0][:26], "02 51 2c 07 01 0f 64 01 06")
-        pending = ui.kb_edit_light(k, pending, None, effect="starry-night")          # colours were kept
+        pending = ui.kb_edit_light(KC, k, pending, None, mode="random", direction="up")
+        self.assertEqual(ui.kb_planned_packets(KC, k, pending)[0][:26], "02 51 2c 07 01 0f 64 01 06")
+        pending = ui.kb_edit_light(KC, k, pending, None, effect="starry-night")          # colours were kept
         light = pending["kb_light"]
         self.assertEqual((light["mode"], light["color2"], light["background"]), ("single", "#00ff00", "#1bff00"))
 
     def test_gradient_thickness_and_directions(self):
         k = self.kb("rainbow")
-        pending = ui.kb_edit_light(k, {}, None, effect="rainbow", gradient="red", direction="outwards",
+        pending = ui.kb_edit_light(KC, k, {}, None, effect="rainbow", gradient="red", direction="outwards",
                                    thickness="low", speed="slow")
-        self.assertEqual(ui.kb_planned_packets(k, pending)[0][:50],
+        self.assertEqual(ui.kb_planned_packets(KC, k, pending)[0][:50],
                          "02 51 2c 04 02 55 64 00 08 00 02 0e ff 00 29 64 ff")
-        self.assertEqual(set(ui.KB_DIRECTION_NAMES) >= set(squire.KEYBOARD_DIRECTIONS["rainbow"]), True)
-        self.assertEqual(set(ui.KB_GRADIENT_NAMES), set(squire.KEYBOARD_GRADIENTS))
+        self.assertEqual(set(ui.KB_DIRECTION_NAMES) >= set(KC["kb_lighting"].directions["rainbow"]), True)
+        self.assertEqual(set(ui.KB_GRADIENT_NAMES), set(KC["kb_lighting"].gradients))
         mirrored = ui.keyboard_gradient_stops({"effect": "rainbow", "gradient": "blue-red", "direction": "left"})
         self.assertEqual(mirrored, [(0.0, "#ff0031"), (0.86, "#0018f0")])
 
     def test_warning_never(self):
         k = self.kb(warn=0)
-        self.assertEqual((k.low_warning, ui.can_edit_kb_warning(k)), (0, True))
-        self.assertIn("never warns", ui.keyboard_zone_summary(k, "kb_power"))
+        self.assertEqual((k.low_warning, ui.can_edit_kb_warning(KC, k)), (0, True))
+        self.assertIn("never warns", ui.keyboard_zone_summary(KC, k, "kb_power"))
         self.assertEqual(dict(ui.keyboard_groups(k))["Power"][1][1], "Never")
         pending = ui.kb_edit(self.kb(), {}, "kb_warning", 0)
-        self.assertEqual(ui.kb_planned_packets(k, pending), ["02 51 3a 00 00 00 …", "02 50 55 …  (save)"])
+        self.assertEqual(ui.kb_planned_packets(KC, k, pending), ["02 51 3a 00 00 00 …", "02 50 55 …  (save)"])
 
 
 class KeyboardPageTests(unittest.TestCase):
@@ -453,7 +463,7 @@ class KeyboardPageTests(unittest.TestCase):
         self.assertEqual(ui.keyboard_effect_name(None), "–")
 
     def test_unknown_layout_and_missing_values(self):
-        k = squire.KeyboardSettings("k", "wired", layout_id=0x63, iso=False)
+        k = settings.KeyboardSettings("k", "wired", layout_id=0x63, iso=False)
         v = self.values(k)
         self.assertEqual(v["Layout"], "Unknown (id 99) · ANSI")
         self.assertEqual(v["Active profile"], "–")
@@ -466,13 +476,13 @@ class KeyboardPageTests(unittest.TestCase):
         groups = dict(ui.keyboard_groups(k))
         for zone, title in ui.KB_ZONE_TITLES.items():
             self.assertIn(title, groups)
-            self.assertTrue(ui.keyboard_zone_summary(k, zone))
-        self.assertEqual(ui.keyboard_zone_summary(k, "kb_layout"), "CH-DE · ISO")
+            self.assertTrue(ui.keyboard_zone_summary(KC, k, zone))
+        self.assertEqual(ui.keyboard_zone_summary(KC, k, "kb_layout"), "CH-DE · ISO")
 
 
 class PerKeyTests(unittest.TestCase):
     """Per-key colours in the keyboard page: painting, presets and what Apply sends (never saved)."""
-    iso = squire.KeyboardSettings("k", "omni", layout_id=25, layout="CH-DE", iso=True, light_mode="starry-night",
+    iso = settings.KeyboardSettings("k", "omni", layout_id=25, layout="CH-DE", iso=True, light_mode="starry-night",
                                   sleep_minutes=3, low_warning=20)
 
     def test_key_at_matches_the_drawing(self):
@@ -489,7 +499,7 @@ class PerKeyTests(unittest.TestCase):
         for layout in ("iso", "ansi"):
             for r, row in enumerate(ui.KEYBOARD_ROWS[layout]):
                 with self.subTest(layout=layout, row=r):
-                    self.assertEqual(len(row), len(squire.KEYBOARD_KEY_IDS[layout][r]))
+                    self.assertEqual(len(row), len(KC["per_key"].layouts[layout][r]))
 
     def test_legends_follow_the_key_ids(self):
         root = ET.fromstring(ui.keyboard_svg(self.iso))
@@ -500,48 +510,48 @@ class PerKeyTests(unittest.TestCase):
         self.assertNotIn("End", legends)
 
     def test_select_paint_and_drop(self):
-        pending = ui.kb_edit_light(self.iso, {}, None, effect="static")
-        pending = ui.kb_select_per_key(self.iso, pending, None, "#000000")
+        pending = ui.kb_edit_light(KC, self.iso, {}, None, effect="static")
+        pending = ui.kb_select_per_key(KC, self.iso, pending, None, "#000000")
         self.assertNotIn("kb_light", pending)                       # one or the other is sent
         self.assertEqual(set(pending["kb_keys"].values()), {"#000000"})
         self.assertEqual(len(pending["kb_keys"]), 69)
-        pending = ui.kb_paint(self.iso, pending, None, {0x01: "#FF0000"})
+        pending = ui.kb_paint(KC, self.iso, pending, None, {0x01: "#FF0000"})
         self.assertEqual(pending["kb_keys"][0x01], "#ff0000")
         active = dict(pending["kb_keys"])
         # after Apply: painting back to what was sent drops the edit
-        changed = ui.kb_paint(self.iso, {}, active, {0x09: "#00ff00"})
+        changed = ui.kb_paint(KC, self.iso, {}, active, {0x09: "#00ff00"})
         self.assertEqual(changed["kb_keys"][0x09], "#00ff00")
-        self.assertEqual(ui.kb_paint(self.iso, changed, active, {0x09: "#000000"}), {})
+        self.assertEqual(ui.kb_paint(KC, self.iso, changed, active, {0x09: "#000000"}), {})
         self.assertEqual(ui.kb_shown_keys({}, active, True), active)
         self.assertIsNone(ui.kb_shown_keys({}, active, False))
 
     def test_apply_saves_first_then_sends_keys_unsaved(self):
         pending = ui.kb_edit(self.iso, {}, "kb_sleep", 5)
-        pending = ui.kb_select_per_key(self.iso, pending, None, "#000000")
-        pending = ui.kb_paint(self.iso, pending, None, {0x01: "#ff0000"})
+        pending = ui.kb_select_per_key(KC, self.iso, pending, None, "#000000")
+        pending = ui.kb_paint(KC, self.iso, pending, None, {0x01: "#ff0000"})
         self.assertEqual(ui.kb_changes(pending), ["kb_sleep", "kb_keys"])
         self.assertEqual(ui.kb_saved_changes(pending), ["kb_sleep"])
-        lines = ui.kb_planned_packets(self.iso, pending)
+        lines = ui.kb_planned_packets(KC, self.iso, pending)
         self.assertEqual([line[:11] for line in lines],
                          ["02 51 38 00", "02 50 55 … ", "02 c0 81 0e", "02 c0 81 0e", "02 c0 81 0e", "02 c0 81 0e",
                           "02 c0 81 0d"])
         self.assertTrue(lines[2].startswith("02 c0 81 0e 00 01 ff 00 00 02 00 00 00"))
         self.assertTrue(lines[-1].endswith("(per-key colors, not saved)"))
         only_keys = {"kb_keys": pending["kb_keys"]}
-        self.assertNotIn("50 55", " ".join(ui.kb_planned_packets(self.iso, only_keys)))
+        self.assertNotIn("50 55", " ".join(ui.kb_planned_packets(KC, self.iso, only_keys)))
         self.assertIn("until it is switched off", ui.kb_apply_status(only_keys))
         self.assertIn("not saved", ui.kb_apply_status(pending))
-        for command in ui.kb_change(squire.CAPABILITIES[KB], "kb_keys", pending["kb_keys"]).commands():
-            self.assertTrue(squire.is_allowed_write(command, KB))
+        for command in ui.kb_change(core.CAPABILITIES[KB], "kb_keys", pending["kb_keys"]).commands():
+            self.assertTrue(core.is_allowed_write(command, KB))
 
     def test_effect_choices_sorted_by_name(self):
-        names = [ui.keyboard_effect_name(e) for e in ui.KB_EFFECT_CHOICES]
+        names = [ui.keyboard_effect_name(e) for e in ui.kb_effect_choices(KC)]
         self.assertEqual(names[-2:], ["Per-key colors", "Off"])
         self.assertEqual(names[:-2], sorted(names[:-2], key=str.casefold))
-        self.assertEqual(set(ui.KB_EFFECT_CHOICES), set(ui.KB_EFFECTS) | {ui.KB_PER_KEY})
+        self.assertEqual(set(ui.kb_effect_choices(KC)), set(KC["kb_lighting"].effects) | {ui.KB_PER_KEY})
 
     def test_drawing_with_key_colours(self):
-        keys = ui.kb_full_keys(self.iso, {0x01: "#ff0000", 0x71: "#ffff00"})
+        keys = ui.kb_full_keys(KC, self.iso, {0x01: "#ff0000", 0x71: "#ffff00"})
         svg = ui.keyboard_svg(self.iso, None, keys)
         ET.fromstring(svg)
         self.assertIn('style="fill:#ff0000"', svg)
@@ -568,14 +578,14 @@ class KeyboardDrawingTests(unittest.TestCase):
         self.assertIn("↵", legends)          # the tall ISO Enter
 
     def test_ansi_shape_for_an_ansi_layout(self):
-        k = squire.KeyboardSettings("k", "omni", layout_id=17, layout="US", iso=False, light_mode="static")
+        k = settings.KeyboardSettings("k", "omni", layout_id=17, layout="US", iso=False, light_mode="static")
         legends, _ = self.keys(ui.keyboard_svg(k))
         self.assertNotIn("<", legends)
         self.assertIn("Enter", legends)
 
     def test_glow_only_when_lit(self):
-        lit = ui.keyboard_svg(squire.KeyboardSettings("k", "omni", light_mode="reactive"))
-        dark = ui.keyboard_svg(squire.KeyboardSettings("k", "omni"))
+        lit = ui.keyboard_svg(settings.KeyboardSettings("k", "omni", light_mode="reactive"))
+        dark = ui.keyboard_svg(settings.KeyboardSettings("k", "omni"))
         self.assertIn("kb-glow)", lit)
         self.assertNotIn("kb-glow)", dark)
 
@@ -596,9 +606,9 @@ class PageTests(unittest.TestCase):
         from settings.pages.keyboard import KeyboardPage
         from settings.pages.mouse import MousePage
         _, s = ui.demo_data()
-        self.mouse = MousePage(self.FakeWindow(), squire.DEVICES.by_kind("mouse"))
+        self.mouse = MousePage(self.FakeWindow(), core.DEVICES.by_kind("mouse"))
         self.mouse.load(s)
-        self.keyboard = KeyboardPage(self.FakeWindow(), squire.DEVICES.by_kind("keyboard"))
+        self.keyboard = KeyboardPage(self.FakeWindow(), core.DEVICES.by_kind("keyboard"))
         self.keyboard.load(ui.demo_keyboard())          # common.DEMO is off: known comes from the saved file
         self.keyboard.known = None
 
@@ -611,7 +621,7 @@ class PageTests(unittest.TestCase):
     def test_per_key_colours_are_never_saved(self):
         k = self.keyboard.keyboard
         pending = ui.kb_edit(k, {}, "kb_sleep", 10)
-        pending = ui.kb_select_per_key(k, pending, None, "#000000")
+        pending = ui.kb_select_per_key(KC, k, pending, None, "#000000")
         self.keyboard.pending = pending
         work = {key: pending[key] for key in self.keyboard.changes()}
         self.assertEqual(list(work), ["kb_sleep", "kb_keys"])
@@ -620,32 +630,32 @@ class PageTests(unittest.TestCase):
     def test_a_saved_result_is_taken_over(self):
         page = self.mouse
         page.pending = {"polling_hz": 500}
-        self.assertTrue(page.accept("polling_hz", 500, squire.WriteResult("ok", saved=True)))
+        self.assertTrue(page.accept("polling_hz", 500, session.WriteResult("ok", saved=True)))
         self.assertEqual((page.settings.polling_hz, page.settings.polling_raw & 0x07, page.pending), (500, 2, {}))
 
     def test_an_unsaved_or_failed_result_stays_pending(self):
         page = self.mouse
         page.pending = {"polling_hz": 500}
-        self.assertFalse(page.accept("polling_hz", 500, squire.WriteResult("ok", saved=False)))
-        self.assertFalse(page.accept("polling_hz", 500, squire.WriteResult("mismatch")))
+        self.assertFalse(page.accept("polling_hz", 500, session.WriteResult("ok", saved=False)))
+        self.assertFalse(page.accept("polling_hz", 500, session.WriteResult("mismatch")))
         self.assertEqual((page.settings.polling_hz, page.pending), (1000, {"polling_hz": 500}))
 
     def test_per_key_colours_count_when_sent(self):
         page = self.keyboard
-        keys = ui.kb_keys_start(page.keyboard, None, "#ff0000")
+        keys = ui.kb_keys_start(KC, page.keyboard, None, "#ff0000")
         page.pending = {"kb_keys": keys}
-        self.assertTrue(page.accept("kb_keys", keys, squire.WriteResult("ok", saved=False)))
+        self.assertTrue(page.accept("kb_keys", keys, session.WriteResult("ok", saved=False)))
         self.assertEqual((page.keys_active, page.pending), (keys, {}))
         self.assertTrue(page.per_key_mode())
 
     def test_a_saved_effect_ends_per_key_mode(self):
         page = self.keyboard
-        page.keys_active = ui.kb_keys_start(page.keyboard, None, "#ff0000")
-        light = squire.keyboard_light_value("static", 50, "#00ff00")
+        page.keys_active = ui.kb_keys_start(KC, page.keyboard, None, "#ff0000")
+        light = KC["kb_lighting"].value("static", 50, "#00ff00")
         page.pending = {"kb_light": light}
-        self.assertTrue(page.accept("kb_light", light, squire.WriteResult("ok", saved=True)))
+        self.assertTrue(page.accept("kb_light", light, session.WriteResult("ok", saved=True)))
         self.assertEqual((page.keyboard.light_mode, page.keys_active), ("static", None))
-        self.assertEqual(page.known, ui.kb_light_sent(light))
+        self.assertEqual(page.known, ui.kb_light_sent(KC, light))
 
     def run_apply(self, page, state):
         """Every page.write of Apply, recorded instead of sent: (packets as hex, save, device) per change. A change
@@ -657,9 +667,8 @@ class PageTests(unittest.TestCase):
         def recorder(command, reads, extract, matches, save=False, dry_run=False, debug=False, hid=None, *, device):
             built = command(extract(state(len(sent)))) if callable(command) else command
             sent.append(([c.hex(" ") for c in ([built] if isinstance(built, bytes) else built)], save, device))
-            return squire.WriteResult("ok", saved=save, after={"profile": 3, "light_mode": "static"})
+            return session.WriteResult("ok", saved=save, after={"profile": 3, "light_mode": "static"})
         remembered = []
-        from squirelib import core, lighting_memory
         with mock.patch.object(core, "write_verified", recorder), \
                 mock.patch.object(lighting_memory, "remember_keyboard_light", lambda *a: remembered.append(a)):
             for key in keys:
@@ -676,15 +685,15 @@ class PageTests(unittest.TestCase):
         page.pending = {"logo": {"mode": "static", "brightness": 80, "color": "#3d8bff"}, "surface_id": 0x0B,
                         "liftoff": "high", "dpi_2": {"dpi": 1600, "color": "#ff00ff"}, "polling_hz": 500}
         keys = page.changes()
-        sent, _ = self.run_apply(page, lambda i: ui.preview_settings(s, {k: page.pending[k] for k in keys[:i]}))
+        sent, _ = self.run_apply(page, lambda i: ui.preview_settings(MC, s, {k: page.pending[k] for k in keys[:i]}))
         lines = page.planned_packets()
         self.assertEqual(self.shown(lines), [c for commands, _, _ in sent for c in commands] + ["50 03"])
         self.assertEqual([save for _, save, _ in sent], [False] * (len(keys) - 1) + [True])   # one save, the last
-        self.assertEqual({device for _, _, device in sent}, {squire.MOUSE.id})
+        self.assertEqual({device for _, _, device in sent}, {core.MOUSE.id})
 
     def test_show_bytes_is_what_apply_sends_keyboard(self):
         page, k = self.keyboard, self.keyboard.keyboard
-        light = squire.keyboard_light_value("rainbow", 90, None, gradient="sunset", direction="left")
+        light = KC["kb_lighting"].value("rainbow", 90, None, gradient="sunset", direction="left")
         keys = {0x01: "#ff0000", 0x75: "#0000ff"}
         page.pending = {"kb_sleep": 5, "kb_light": light, "kb_keys": keys}
         sent, remembered = self.run_apply(page, lambda i: k)
@@ -697,7 +706,7 @@ class PageTests(unittest.TestCase):
     def test_a_refused_build_shows_as_not_sent(self):
         s = dataclasses.replace(self.mouse.settings, dpi_xy=[list(xy) for xy in self.mouse.settings.dpi_xy])
         s.dpi_xy[1] = [1000, 1200]                          # separate X / Y: Squire would set both alike
-        lines = ui.planned_packets(s, {"dpi_2": {"dpi": 1600, "color": "#ff00ff"}})
+        lines = ui.planned_packets(MC, s, {"dpi_2": {"dpi": 1600, "color": "#ff00ff"}})
         self.assertTrue(lines[0].startswith("DPI stage 2: not sent (stage 2 has X 1000 / Y 1200"), lines[0])
 
 
@@ -708,7 +717,7 @@ class SidebarTests(unittest.TestCase):
         return battery("mouse", "ROG Keris II Origin", connection, percent, status=status)
 
     def settings(self, status):
-        return squire.MouseSettings("ROG Keris II Origin", "", status=status)
+        return settings.MouseSettings("ROG Keris II Origin", "", status=status)
 
     def test_found_by_the_battery_read_in_any_state(self):
         from settings.pages import is_present
@@ -745,15 +754,15 @@ class PlainPageTests(unittest.TestCase):
     def test_zones_of_todays_models(self):
         from settings.pages.keyboard import keyboard_zones
         from settings.pages.mouse import mouse_zones
-        self.assertEqual(mouse_zones(squire.DEVICES.by_kind("mouse")),
+        self.assertEqual(mouse_zones(core.DEVICES.by_kind("mouse")),
                          [("logo", "Logo"), ("wheel", "Scroll wheel"), ("side", "Side"), ("dpi", "DPI"),
                           ("sensor", "Sensor"), ("power", "Power")])
-        self.assertEqual([z for z, _ in keyboard_zones(squire.DEVICES.by_kind("keyboard"))],
+        self.assertEqual([z for z, _ in keyboard_zones(core.DEVICES.by_kind("keyboard"))],
                          ["kb_light", "kb_profile", "kb_layout", "kb_power"])
 
     def test_todays_models_have_drawings(self):
         from settings.drawings import has_drawing
-        for model in squire.DEVICES.devices:
+        for model in core.DEVICES.devices:
             self.assertTrue(has_drawing(model), model.id)
 
     def test_a_new_model_gets_its_own_zones_and_no_drawing(self):
@@ -761,7 +770,6 @@ class PlainPageTests(unittest.TestCase):
         from settings.pages.mouse import MousePage, mouse_zones, zone_title
         import copy
         import json
-        from squirelib import registry
         # a devices.json model of its own: the Keris with a wheel and a rear light, power only
         data = json.loads((Path(__file__).parent / "devices.json").read_text())
         data["devices"] = [copy.deepcopy(next(d for d in data["devices"] if d["kind"] == "mouse"))]

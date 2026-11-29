@@ -2,9 +2,14 @@
 colours and the key under a click. No GTK."""
 from typing import Optional
 
-import squire
+from squirelib import core
+from squirelib.capabilities import kb_lighting
+from squirelib.settings import KeyboardSettings
 
 from ..pages.keyboard import same_effect
+
+MODEL = "falchion-rx-lp"          # the model this drawing shows (drawings.DRAWINGS): key rows and ids are its own
+CAPS = core.CAPABILITIES[MODEL]
 
 
 # --- keyboard drawing (own neutral artwork, no ASUS marks): a 65 % low-profile board, 16 units wide ---
@@ -35,16 +40,16 @@ KB_W = round(16 * KB_UNIT + 2 * KB_PAD)      # 612
 KB_H = round(5 * KB_UNIT + 2 * KB_PAD)       # 216
 
 
-def keyboard_glow(k: "squire.KeyboardSettings", light: Optional[dict] = None) -> tuple[str, float]:
+def keyboard_glow(k: KeyboardSettings, light: Optional[dict] = None) -> tuple[str, float]:
     """Fill and opacity of the glow under the keys. The keyboard cannot report its colour: with `light` (what Squire
     saved, or an edit not sent yet) the glow shows it, otherwise a lit effect is a neutral glow."""
     if k.light_mode in (None, "off"):
         return "none", 0.0
-    if same_effect(light, k.light_mode):
-        if light["brightness"] == 0 or light["effect"] == squire.KEYBOARD_OFF:
+    if same_effect(CAPS, light, k.light_mode):
+        if light["brightness"] == 0 or light["effect"] == kb_lighting.OFF:
             return "none", 0.0
         opacity = round(0.2 + light["brightness"] / 100 * 0.4, 2)
-        if light["effect"] in squire.KEYBOARD_COLOURLESS:
+        if light["effect"] in kb_lighting.COLOURLESS:
             return "url(#kb-cycle)", opacity
         return light["color"], opacity
     return "#cfd6e0", 0.22
@@ -53,23 +58,23 @@ def keyboard_glow(k: "squire.KeyboardSettings", light: Optional[dict] = None) ->
 def keyboard_gradient_stops(light: Optional[dict]) -> list[tuple[float, str]]:
     """Colour stops for the glow of an effect without one colour: the gradient sent (rainbow, ripple), quicksand's
     scale, or a plain spectrum (colour cycle). A leftward direction mirrors the gradient."""
-    if light and light["effect"] in squire.KEYBOARD_GRADIENT_EFFECTS:
+    if light and light["effect"] in kb_lighting.GRADIENT_EFFECTS:
         try:
-            gradient = squire.keyboard_gradient_stops(light.get("gradient"))
+            gradient = CAPS["kb_lighting"].gradient_stops_of(light.get("gradient"))
         except ValueError:
-            gradient = squire.KEYBOARD_GRADIENTS["spectrum"]
+            gradient = CAPS["kb_lighting"].gradients["spectrum"]
         stops = [(pos / 100, "#" + rgb) for pos, rgb in gradient]
-        direction = squire.KEYBOARD_DIRECTION_ALIASES.get(light.get("direction"), light.get("direction"))
+        direction = kb_lighting.DIRECTION_ALIASES.get(light.get("direction"), light.get("direction"))
         if direction in ("left", "up-left", "down-left"):
             stops = [(round(1 - pos, 2), color) for pos, color in reversed(stops)]
         return stops
     if light and light["effect"] == "quicksand":
-        scale = squire.KEYBOARD_QUICKSAND_SCALE
+        scale = CAPS["kb_lighting"].quicksand_scale
         return [(round(i / (len(scale) - 1), 2), "#" + rgb) for i, rgb in enumerate(scale)]
     return [(0, "#ff5a5a"), (0.5, "#3ccf7a"), (1, "#3d8bff")]
 
 
-def kb_layout(k: "squire.KeyboardSettings") -> str:
+def kb_layout(k: KeyboardSettings) -> str:
     return "ansi" if k.iso is False else "iso"
 
 
@@ -82,9 +87,9 @@ def kb_key_style(color: Optional[str]) -> tuple[str, str]:
     return f' style="fill:{color}"', " on-light" if light else " on-color"
 
 
-def kb_key_at(k: "squire.KeyboardSettings", x: float, y: float) -> Optional[int]:
+def kb_key_at(k: KeyboardSettings, x: float, y: float) -> Optional[int]:
     """The key id under (x, y) in drawing coordinates (keyboard_svg), or None between keys."""
-    rows, ids = KEYBOARD_ROWS[kb_layout(k)], squire.KEYBOARD_KEY_IDS[kb_layout(k)]
+    rows, ids = KEYBOARD_ROWS[kb_layout(k)], CAPS["per_key"].layouts[kb_layout(k)]
     u, g, pad = KB_UNIT, KB_GAP, KB_PAD
     r = int((y - pad) // u)
     if not 0 <= r < len(rows) or (y - pad) - r * u > u - g:
@@ -97,12 +102,12 @@ def kb_key_at(k: "squire.KeyboardSettings", x: float, y: float) -> Optional[int]
     return None
 
 
-def keyboard_svg(k: "squire.KeyboardSettings", light: Optional[dict] = None, keys: Optional[dict] = None) -> str:
+def keyboard_svg(k: KeyboardSettings, light: Optional[dict] = None, keys: Optional[dict] = None) -> str:
     """Top view of the keyboard, glowing in the lighting colour when Squire knows it (keyboard_glow), or with each
     key in its own colour (`keys` = {key id: "#rrggbb"}, per-key colours)."""
     from xml.sax.saxutils import escape
     rows = KEYBOARD_ROWS[kb_layout(k)]
-    ids = squire.KEYBOARD_KEY_IDS[kb_layout(k)]
+    ids = CAPS["per_key"].layouts[kb_layout(k)]
     fill, opacity = keyboard_glow(k, light) if keys is None else ("none", 0.0)
     stops = "".join(f'<stop offset="{pos}" stop-color="{color}"/>' for pos, color in keyboard_gradient_stops(light))
     u, g, pad = KB_UNIT, KB_GAP, KB_PAD
