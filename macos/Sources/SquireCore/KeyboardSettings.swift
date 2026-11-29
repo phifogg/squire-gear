@@ -16,10 +16,15 @@ public enum KeyboardQuery: String, CaseIterable, Sendable {
 
     /// The read's bytes from devices.json (only confirmed reads pass Packet.build).
     public var command: Command {
-        guard let bytes = KeyboardCapabilities.bundled.model.command(rawValue)?.bytes?.bytes else {
+        guard let command = command(in: KeyboardCapabilities.bundled.model) else {
             fatalError("devices.json: no keyboard read \(rawValue)")
         }
-        return Command(bytes, echoLength: KeyboardCapabilities.bundled.model.echoLength(bytes))
+        return command
+    }
+
+    /// The read's bytes in one model; nil if the model has no such read.
+    public func command(in model: DeviceModels.Model) -> Command? {
+        model.command(rawValue)?.bytes.map { Command($0.bytes, echoLength: model.echoLength($0.bytes)) }
     }
 }
 
@@ -203,7 +208,8 @@ extension ProtocolCaptures {
     /// vector. Sends nothing.
     public func demoKeyboard() -> KeyboardSettings {
         var k = KeyboardSettings(connection: .omni)
-        if let v = vectors.first(where: { $0.device == "keyboard" && $0.reportId == Int(Target.omniKeyboard.reportID!) }) {
+        let reportID = Target.route(KeyboardCapabilities.bundled.model.id, .omni)?.reportID
+        if let v = vectors.first(where: { $0.device == "keyboard" && $0.reportId == reportID.map(Int.init) }) {
             k.applyBattery(Array(v.bytes.dropFirst()))
         }
         var seen = Set<String>()

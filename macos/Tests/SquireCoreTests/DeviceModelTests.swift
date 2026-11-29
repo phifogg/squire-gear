@@ -78,39 +78,42 @@ private func named(_ table: [(String, UInt8)]) -> [String] { table.map { "\($0.0
 
     /// Before / after stage 1b: the hand-written tables the app used until then, value for value.
     @Test func sameRoutesAsTheHandWrittenTables() {
+        let kb = KeyboardCapabilities.bundled.model.capabilities.battery
+        let ms = MouseCapabilities.bundled.model.capabilities.battery
         let before = [
-            Target(device: .keyboard, name: "ROG Falchion RX LP", connection: .omni, productID: 0x1ACE,
-                   reportID: 0x02, query: [0x12, 0x01], reportLengths: [64]),
-            Target(device: .keyboard, name: "ROG Falchion RX LP", connection: .wired, productID: 0x1B04,
-                   reportID: nil, query: [0x12, 0x01], reportLengths: [65]),
-            Target(device: .mouse, name: "ROG Keris II Origin", connection: .omni, productID: 0x1ACE,
-                   reportID: 0x03, query: [0x12, 0x07], reportLengths: [64]),
-            Target(device: .mouse, name: "ROG Keris II Origin", connection: .wired, productID: 0x1C0C,
-                   reportID: nil, query: [0x12, 0x07], reportLengths: [65, 64]),
+            Target(device: KB, kind: .keyboard, name: "ROG Falchion RX LP", connection: .omni, productID: 0x1ACE,
+                   reportID: 0x02, query: [0x12, 0x01], battery: kb, reportLengths: [64]),
+            Target(device: KB, kind: .keyboard, name: "ROG Falchion RX LP", connection: .wired, productID: 0x1B04,
+                   reportID: nil, query: [0x12, 0x01], battery: kb, reportLengths: [65]),
+            Target(device: MS, kind: .mouse, name: "ROG Keris II Origin", connection: .omni, productID: 0x1ACE,
+                   reportID: 0x03, query: [0x12, 0x07], battery: ms, reportLengths: [64]),
+            Target(device: MS, kind: .mouse, name: "ROG Keris II Origin", connection: .wired, productID: 0x1C0C,
+                   reportID: nil, query: [0x12, 0x07], battery: ms, reportLengths: [65, 64]),
         ]
         #expect(Target.all == before)
-        #expect(Target.keyboardTargets == Array(before[0...1]))
-        #expect(Target.mouseTargets == Array(before[2...3]))
+        #expect(Target.routes(of: KB) == Array(before[0...1]))
+        #expect(Target.routes(of: MS) == Array(before[2...3]))
         #expect([Target.omniKeyboard, .wiredKeyboard, .omniMouse, .wiredMouse] == before)
         #expect(SquireProtocol.vendorID == 0x0B05)
-        #expect(Bluetooth.productIDs == [0x1B08: .keyboard, 0x1C0F: .mouse])
-        #expect(Bluetooth.device(forName: "ROG FALCHION RX LOW PROFILE") == .keyboard)
-        #expect(Bluetooth.device(forName: "ROG Keris II Origin") == .mouse)
+        #expect(Bluetooth.productIDs == [0x1B08: KB, 0x1C0F: MS])
+        #expect(Bluetooth.device(forName: "ROG FALCHION RX LOW PROFILE") == KB)
+        #expect(Bluetooth.device(forName: "ROG Keris II Origin") == MS)
         #expect(Bluetooth.device(forName: "ROG Harpe") == nil)
         #expect(Bluetooth.device(forName: nil) == nil)
     }
 
     @Test func sameAllowlistAsTheHandWrittenTables() {
-        #expect(Allowlist.mouseReads == Set([[0x12, 0x07], [0x12, 0x00], [0x12, 0x04, 0x00], [0x12, 0x04, 0x02],
+        #expect(Allowlist.reads(for: MS) == Set([[0x12, 0x07], [0x12, 0x00], [0x12, 0x04, 0x00], [0x12, 0x04, 0x02],
                                              [0x12, 0x04, 0x03], [0x12, 0x03, 0x00], [0x12, 0x03, 0x01],
                                              [0x12, 0x03, 0x02], [0x12, 0x06]]))
-        #expect(Allowlist.keyboardReads == Set([[0x12, 0x01], [0x12, 0x00], [0x12, 0x12]]))
-        #expect(Allowlist.mouseReads == Set([Command.mouseBattery.bytes] + SettingsQuery.allCases.map(\.command.bytes)))
-        #expect(Allowlist.keyboardReads == Set([Command.keyboardBattery.bytes] + KeyboardQuery.allCases.map(\.command.bytes)))
-        #expect(Allowlist.reportIDs == [.keyboard: 0x02, .mouse: 0x03])
-        #expect(Set(Allowlist.writePrefixes[.keyboard] ?? []) == Set([[0x50, 0x55], [0x51, 0x2C], [0x51, 0x38],
+        #expect(Allowlist.reads(for: KB) == Set([[0x12, 0x01], [0x12, 0x00], [0x12, 0x12]]))
+        #expect(Allowlist.reads(for: MS) == Set([Command.mouseBattery.bytes] + SettingsQuery.allCases.map(\.command.bytes)))
+        #expect(Allowlist.reads(for: KB) == Set([Command.keyboardBattery.bytes] + KeyboardQuery.allCases.map(\.command.bytes)))
+        // Omni report ID + unnumbered (cable) per model
+        #expect(Allowlist.reportIDs == [KB: [0x02, nil], MS: [0x03, nil]])
+        #expect(Set(Allowlist.writePrefixes[KB] ?? []) == Set([[0x50, 0x55], [0x51, 0x2C], [0x51, 0x38],
                                                                     [0x51, 0x3A], [0xC0, 0x81]]))
-        #expect(Set(Allowlist.writePrefixes[.mouse] ?? []) == Set([
+        #expect(Set(Allowlist.writePrefixes[MS] ?? []) == Set([
             [0x50, 0x03], [0x51, 0x28], [0x51, 0x37], [0x51, 0x31, 0x06], [0x51, 0x31, 0x0B], [0x51, 0x35],
             [0x51, 0x31, 0x04], [0x51, 0x31, 0x00], [0x51, 0x31, 0x01], [0x51, 0x31, 0x02], [0x51, 0x31, 0x03],
             [0x51, 0x31, 0x09], [0x51, 0x31, 0x0A]]))
@@ -124,10 +127,10 @@ private func named(_ table: [(String, UInt8)]) -> [String] { table.map { "\($0.0
         let unconfirmed = try DeviceModels.decode(Data(text.replacingOccurrences(
             of: led, with: led.replacingOccurrences(of: "\"confirmed\"", with: "\"captured\"")).utf8))
         let write = try Command.setLED(.logo, LEDState(mode: .static, brightness: 100, color: RGB(0, 0, 255)))
-        #expect(Allowlist.isAllowedWrite(write.bytes, for: .mouse))
+        #expect(Allowlist.isAllowedWrite(write.bytes, for: MS))
         let prefixes = try #require(unconfirmed.model(.mouse)).confirmedWritePrefixes
-        #expect(!Allowlist.isAllowedWrite(write.bytes, for: .mouse, prefixes: prefixes))
-        #expect(!Allowlist.isAllowedWrite(write.bytes, for: .keyboard))   // never the other device's command
+        #expect(!Allowlist.isAllowedWrite(write.bytes, for: MS, prefixes: prefixes))
+        #expect(!Allowlist.isAllowedWrite(write.bytes, for: KB))   // never the other device's command
     }
 }
 
@@ -224,7 +227,7 @@ private func named(_ table: [(String, UInt8)]) -> [String] { table.map { "\($0.0
             #expect(!change.change.reads.isEmpty)
             for read in change.change.reads {
                 let bytes = try #require(mouse.command(read)?.bytes?.bytes, "\(change): \(read)")
-                #expect(Allowlist.mouseReads.contains(bytes), "\(change): \(read)")
+                #expect(Allowlist.reads(for: MS).contains(bytes), "\(change): \(read)")
             }
         }
         #expect(SettingChange.power(PowerSetting(offMinutes: 3, lowWarning: 20)).reads == [nil])
@@ -235,7 +238,7 @@ private func named(_ table: [(String, UInt8)]) -> [String] { table.map { "\($0.0
         for change in keyboardChanges {
             for read in change.change.reads {
                 let bytes = try #require(keyboard.command(read)?.bytes?.bytes, "\(change): \(read)")
-                #expect(Allowlist.keyboardReads.contains(bytes), "\(change): \(read)")
+                #expect(Allowlist.reads(for: KB).contains(bytes), "\(change): \(read)")
             }
         }
         #expect(KeyboardChange.keys([1: "#ff0000"]).isSaved == false)
@@ -255,9 +258,11 @@ private func named(_ table: [(String, UInt8)]) -> [String] { table.map { "\($0.0
     @Test func targets() throws {
         let m = try models()
         for target in Target.all {
-            let model = try #require(m.model(target.device))
+            let model = try #require(m.model(id: target.device))
             let route = try #require(model.route(target.connection))
             #expect(target.name == model.name)
+            #expect(target.kind.rawValue == model.kind)
+            #expect(target.battery == model.capabilities.battery)
             let battery = try #require(model.command(model.capabilities.battery.read)?.bytes)
             #expect(target.query == battery.bytes)
             if let receiverID = route.receiver {
@@ -275,20 +280,20 @@ private func named(_ table: [(String, UInt8)]) -> [String] { table.map { "\($0.0
 
     @Test func bluetooth() throws {
         let m = try models()
-        var ids: [UInt16: Battery.Device] = [:]
-        for kind in [Battery.Device.keyboard, .mouse] {
-            let route = try #require(m.model(kind)?.route(.bluetooth))
-            ids[try #require(route.pid?.value)] = kind
-            #expect(Bluetooth.device(forName: "ROG " + (route.gattName ?? "")) == kind)
+        var ids: [UInt16: String] = [:]
+        for model in m.devices {
+            let route = try #require(model.route(.bluetooth))
+            ids[try #require(route.pid?.value)] = model.id
+            #expect(Bluetooth.device(forName: "ROG " + (route.gattName ?? "")) == model.id)
         }
         #expect(Bluetooth.productIDs == ids)
     }
 
     @Test func allowlists() throws {
-        #expect(Allowlist.keyboardReads == (try keyboard()).confirmedReads)
-        #expect(Allowlist.mouseReads == (try mouse()).confirmedReads)
-        #expect(Allowlist.reportIDs[.keyboard] == (try keyboard()).route(.omni)?.reportID?.value)
-        #expect(Allowlist.reportIDs[.mouse] == (try mouse()).route(.omni)?.reportID?.value)
+        #expect(Allowlist.reads(for: KB) == (try keyboard()).confirmedReads)
+        #expect(Allowlist.reads(for: MS) == (try mouse()).confirmedReads)
+        #expect(Allowlist.reportIDs[KB]?.contains((try keyboard()).route(.omni)?.reportID?.value) == true)
+        #expect(Allowlist.reportIDs[MS]?.contains((try mouse()).route(.omni)?.reportID?.value) == true)
         #expect((try mouse()).command("save")?.prefixes?.map(\.bytes) == [Command.save.bytes])
         #expect((try keyboard()).command("save")?.prefixes?.map(\.bytes) == [Command.keyboardSave.bytes])
         let perKey = try #require((try keyboard()).command("per_key"))

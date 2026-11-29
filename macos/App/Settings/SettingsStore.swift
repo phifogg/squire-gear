@@ -15,9 +15,9 @@ final class SettingsStore: ObservableObject {
     @Published private(set) var keyboard: KeyboardSettings?
     /// The selected part of the keyboard page (keys = lighting, or a chip).
     @Published var keyboardZone: KeyboardZone = .light
-    @Published private(set) var batteries: [Battery.Device: Battery] = [:]
+    @Published private(set) var batteries: [Battery.Kind: Battery] = [:]
     /// The page shown; nil before the first read and when no device was found.
-    @Published var device: Battery.Device?
+    @Published var device: Battery.Kind?
     @Published var selected: SettingsZone = .logo
     @Published private(set) var pending: [LEDZone: LEDState] = [:]
     /// Pending power and sensor edits.
@@ -40,7 +40,7 @@ final class SettingsStore: ObservableObject {
     @Published private(set) var userKeyPresets: [String: [UInt8: String]] = KeyPresets.load()
 
     /// The devices the sidebar lists, in devices.json order: the ones a read found (SettingsSidebar.isPresent).
-    var listed: [Battery.Device] {
+    var listed: [Battery.Kind] {
         SettingsSidebar.kinds().filter { kind in
             SettingsSidebar.isPresent(battery: batteries[kind], status: kind == .keyboard ? keyboard?.status : settings?.status)
         }
@@ -80,7 +80,7 @@ final class SettingsStore: ObservableObject {
                 let bluetooth = demo ? [] : [BatteryStore.shared.keyboard, BatteryStore.shared.mouse]
                     .compactMap { $0 }.filter { $0.connection == .bluetooth }
                 let merged = Bluetooth.merge(hid: batteries, bluetooth: bluetooth)
-                self.batteries = Dictionary(uniqueKeysWithValues: merged.map { ($0.device, $0) })
+                self.batteries = Dictionary(merged.map { ($0.kind, $0) }, uniquingKeysWith: { first, _ in first })
                 self.settings = settings
                 self.keyboard = keyboard
                 self.device = SettingsSidebar.pick(self.listed, current: self.device)

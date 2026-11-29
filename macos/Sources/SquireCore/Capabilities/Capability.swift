@@ -129,3 +129,15 @@ func firmwareVersion(_ p: [UInt8], _ i: Int) -> String? {
     p[i..<i + 3].allSatisfy { $0 == 0 } ? nil
         : [p[i + 2], p[i + 1], p[i]].map { ReplyParser.hex([$0]).uppercased() }.joined(separator: ".")
 }
+
+extension DeviceCapabilities {
+    /// The write side of a model's capabilities, by the capability set of its kind (MouseCapabilities /
+    /// KeyboardCapabilities: every capability that code uses must be in the model).
+    public static func of(_ model: DeviceModels.Model) throws -> DeviceCapabilities {
+        switch model.batteryKind {
+        case .mouse: return try MouseCapabilities(model: model).device
+        case .keyboard: return try KeyboardCapabilities(model: model).device
+        case nil: throw ModelError("\(model.id): kind \(model.kind)")
+        }
+    }
+}

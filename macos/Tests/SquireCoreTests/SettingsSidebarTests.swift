@@ -5,7 +5,7 @@ import Testing
 @Suite struct SettingsSidebarTests {
     private func battery(_ status: Battery.Status = .ok, _ percent: Int? = 80,
                          _ connection: Battery.Connection = .omni) -> Battery {
-        Battery(device: .mouse, name: "ROG Keris II Origin", connection: connection, percent: percent, status: status)
+        Battery(device: MS, kind: .mouse, name: "ROG Keris II Origin", connection: connection, percent: percent, status: status)
     }
 
     @Test func foundByTheBatteryReadInAnyState() {
@@ -23,10 +23,10 @@ import Testing
     }
 
     @Test func selectionStaysWhileListed() {
-        #expect(SettingsSidebar.pick([Battery.Device.keyboard, .mouse], current: .mouse) == .mouse)
-        #expect(SettingsSidebar.pick([Battery.Device.keyboard], current: .mouse) == .keyboard)
-        #expect(SettingsSidebar.pick([Battery.Device.keyboard, .mouse], current: nil) == .keyboard)
-        #expect(SettingsSidebar.pick([Battery.Device](), current: .mouse) == nil)
+        #expect(SettingsSidebar.pick([Battery.Kind.keyboard, .mouse], current: .mouse) == .mouse)
+        #expect(SettingsSidebar.pick([Battery.Kind.keyboard], current: .mouse) == .keyboard)
+        #expect(SettingsSidebar.pick([Battery.Kind.keyboard, .mouse], current: nil) == .keyboard)
+        #expect(SettingsSidebar.pick([Battery.Kind](), current: .mouse) == nil)
     }
 
     @Test func subtitle() {
@@ -38,7 +38,7 @@ import Testing
     }
 
     @Test func orderIsDevicesJSON() {
-        #expect(SettingsSidebar.kinds() == DeviceModels.bundled.devices.map { Battery.Device(rawValue: $0.kind)! })
+        #expect(SettingsSidebar.kinds() == DeviceModels.bundled.devices.map { Battery.Kind(rawValue: $0.kind)! })
         #expect(Set(SettingsSidebar.kinds()) == [.keyboard, .mouse])
     }
 }

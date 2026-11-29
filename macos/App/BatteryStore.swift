@@ -50,7 +50,7 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
         pollQueue.async {
             let hid = HIDReader().read().batteries
             // Bluetooth only for a device without a value from the Omni or the cable.
-            let missing = [Battery.Device.keyboard, .mouse].filter { device in
+            let missing = DeviceModels.bundled.ids.filter { device in
                 hid.first { $0.device == device }?.percent == nil
             }
             let ble = missing.isEmpty ? [] : bluetooth.read().batteries
@@ -62,15 +62,15 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
     private func apply(_ batteries: [Battery]) {
         isRefreshing = false
         lastUpdate = Date()
-        keyboard = batteries.first { $0.device == .keyboard }
-        mouse = batteries.first { $0.device == .mouse }
+        keyboard = batteries.first { $0.kind == .keyboard }
+        mouse = batteries.first { $0.kind == .mouse }
         guard UserDefaults.standard.bool(forKey: Self.notifyKey) else { return }
         let outcome = LowBattery.evaluate(batteries, state: notificationState)
         for battery in outcome.toNotify {
             let level = battery.lowWarning ?? SquireProtocol.defaultLowWarning
             post(title: "\(battery.name): battery low",
                  body: "\(battery.percent ?? 0)% left (device warning level \(level)%)",
-                 identifier: "low-\(battery.device.rawValue)")
+                 identifier: "low-\(battery.device)")
         }
         saveState(outcome.state)
     }

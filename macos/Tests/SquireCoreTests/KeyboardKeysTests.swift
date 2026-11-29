@@ -42,7 +42,7 @@ private let iso = KeyboardSettings(connection: .omni)
             let commands = try KeyboardDirect.commands(KeyboardDirect.colours(keySpec(spec)))
             #expect(commands.count == heads.count)
             for (command, head) in zip(commands, heads) {
-                let packet = try Packet.build(device: .keyboard, reportID: wired ? nil : 0x02, command: command,
+                let packet = try Packet.build(device: KB, reportID: wired ? nil : 0x02, command: command,
                                               length: wired ? 65 : 64)
                 #expect(Array(packet.prefix(bytes(head).count)) == bytes(head))
                 #expect(packet.dropFirst(bytes(head).count).allSatisfy { $0 == 0 })
@@ -54,15 +54,15 @@ private let iso = KeyboardSettings(connection: .omni)
     }
 
     @Test func allowlist() throws {
-        #expect(Allowlist.isAllowedWrite(bytes("c0 81 01 00 74 ff ff ff"), for: .keyboard))
-        #expect(!Allowlist.isAllowedWrite(bytes("c0 81 01 00 74 ff ff ff"), for: .mouse))
+        #expect(Allowlist.isAllowedWrite(bytes("c0 81 01 00 74 ff ff ff"), for: KB))
+        #expect(!Allowlist.isAllowedWrite(bytes("c0 81 01 00 74 ff ff ff"), for: MS))
         for bad in ["c0 81 01 00 00 ff ff ff", "c0 81 01 00 06 ff ff ff", "c0 81 01 00 79 ff ff ff",
                     "c0 81 02 00 01 ff ff ff", "c0 81 00 00", "c0 81 01 01 01 ff ff ff"] {
-            #expect(!Allowlist.isAllowedWrite(bytes(bad), for: .keyboard), "\(bad)")
+            #expect(!Allowlist.isAllowedWrite(bytes(bad), for: KB), "\(bad)")
         }
         let fifteen = bytes("c0 81 0f 00") + Array(repeating: bytes("01 ff ff ff"), count: 15).flatMap { $0 }
         #expect(!KeyboardDirect.isAllowed(fifteen))           // one over the Omni's 64 bytes
-        #expect(throws: (any Error).self) { try Packet.build(device: .mouse, reportID: 0x03,
+        #expect(throws: (any Error).self) { try Packet.build(device: MS, reportID: 0x03,
                                                               command: Command(bytes("c0 81 01 00 01 ff 00 00"), isWrite: true),
                                                               length: 64) }
     }
