@@ -117,7 +117,14 @@ with behaviour snapshots and --demo screenshots), each its own branch + PR:
    `page.caps`. A drawing binds to its own model (`drawings/keyboard.py` MODEL). Tests use `MC` / `KC` (the mouse's /
    keyboard's capabilities); protocol.json's builder names map through `BUILDERS` in test_squire.py. Tests that patch
    a function patch it where it lives.
-5. Swift the same: model id as identity in SettingsStore / HIDReader / Battery, pages generic like Linux.
+5. (done, PRs #30 + #31) Swift the same. 5a: `Battery.device` / `Target.device` = model id (`Battery.Kind` next to it,
+   icons and wording only); `Allowlist.Table` per model id (reads, write prefixes, report IDs from all routes, byte
+   check via the model's capabilities); battery reply parsed from the devices.json layout; HIDReader / BluetoothReader
+   / `Bluetooth.merge` keyed by model id; `MouseCapabilities.of(id)` / `KeyboardCapabilities.of(id)`, `.bundled` only
+   where code picks the one mouse / keyboard. 5b: `MousePageState` / `KeyboardPageState` per model id with its caps;
+   SettingsStore keeps pages, batteries and the device shown by model id; editors take tables from `page.caps`;
+   `SettingChange` / `KeyboardChange` / SettingsEditing / KeyboardEditing take `caps:`. Still on the bundled keyboard:
+   `KeyboardLightMemory` (stored per profile, not per model) and the keyboard drawing.
 Then stage 5: a second model as proof, ideally another ASUS mouse on the same protocol (a Reddit user may test; owner
 asks then).
 Process (owner): merge each stage via PR, no release until the whole refactoring is done. Test each stage on the
@@ -264,7 +271,7 @@ Windows capture setup (owner's PC): USBPcap, Omni = \\.\USBPcap2 device 8, USBPc
 Done so far: 0.1–0.5.0 (batteries, wired, notifications, macOS app, Linux tray, About + icon-only mode, mouse and
 keyboard configuration incl. per-key colours and presets on both platforms, Bluetooth battery); details in git
 history and PRs.
-- [ ] Cleanup steps 1–5, then refactoring stage 5: a second model (see Architecture)
+- [ ] Refactoring stage 5: a second model (see Architecture; cleanup steps 1–5 done)
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget
