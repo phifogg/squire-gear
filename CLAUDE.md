@@ -14,17 +14,21 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
 
 ## Layout
 ```
-squire.py          entry point + re-exports of everything moved into squirelib (import squire keeps working);
-                   CLI (--json, --swiftbar, --notify, --list, --settings, --keyboard-settings, --debug, --dry-run,
-                   --set-*, --version); keeps __version__ (release.yml, install.sh, build-packages.sh read it with sed),
-                   settings dataclasses, Bluetooth merge, key presets, keyboard-lighting.json
+squire.py          the CLI (--json, --swiftbar, --notify, --list, --settings, --keyboard-settings, --debug, --dry-run,
+                   --set-*, --version) + __version__ (release.yml, install.sh, build-packages.sh read it with sed);
+                   still re-exports squirelib's names and the old capability constants (import squire keeps working,
+                   removed in step 4b)
 devices.json       device models: ids, routes, commands + confirmation status, capability parameters + reply offsets
 protocol.json      real replies / writes captured from hardware = shared test vectors (Python and Swift tests)
 squirelib/         registry.py (loads + checks devices.json, stdlib only; `python3 -m squirelib.registry`)
                    transport/ (hidraw.py, lock.py = device_lock, bluez.py = busctl), protocol.py (frame, echo search,
                    ff aa, exchange), routes.py (Target per route, best_reading = Bluetooth merge), state.py,
                    capabilities/ (one module per devices.json capability: builders, byte check, parser, Change =
-                   read-back check), session.py (Sessions = squire.SESSIONS: packet() gate, query, read_*, write_verified)
+                   read-back check), session.py (Sessions: packet() gate, query, read_*, write_verified),
+                   core.py (DEVICES, CAPABILITIES, TARGETS, SESSIONS, read_all, read_*_settings, apply_change),
+                   settings.py (Mouse/KeyboardSettings), bluetooth.py (BlueZ levels), writes.py (set_* for the CLI),
+                   lighting_memory.py (keyboard-lighting.json), presets.py (key presets), notify.py, swiftbar.py;
+                   state.py: state_dir(), SQUIRE_STATE_DIR overrides it (every test module sets it to a temp folder)
 test_*.py          unit tests, no hardware (fake HID device; test_devices.py: checker, installers copy every file)
 install.sh         macOS: venv + hidapi into ~/Library/Application Support/squire-gear, SwiftBar plugin
                    squire-gear.5m.sh; on Linux hands over to linux/install.sh
@@ -105,8 +109,10 @@ with behaviour snapshots and --demo screenshots), each its own branch + PR:
    the sub-command: `12 03 01` echoes the zone, captures in mouse_settings), 2 bytes of a write; lighting `"echo": 4`
    (command + effect + chunk index). `Device.echo_length()` / `Model.echoLength()`; replaces `read_match()` and the
    chunk rule (Python matched `12 03 xx` on 2 bytes, Swift on 3).
-4. squire.py down to CLI + `__version__`: settings dataclasses, Bluetooth parsing, key presets, lighting memory,
-   notifications and SwiftBar output into squirelib; the re-exported constants go away once nothing uses them.
+4. squire.py down to CLI + `__version__`, two PRs. 4a: the code moves into squirelib (core, settings, bluetooth,
+   writes, lighting_memory, presets, notify, swiftbar), squire.py re-exports every old name (pure move: CLI outputs,
+   dry-runs and --demo screenshots identical). 4b: window, tray and tests import from squirelib / `page.caps`, then the
+   re-exports and the old capability constants go. Tests that patch a moved function patch it where it lives now.
 5. Swift the same: model id as identity in SettingsStore / HIDReader / Battery, pages generic like Linux.
 Then stage 5: a second model as proof, ideally another ASUS mouse on the same protocol (a Reddit user may test; owner
 asks then).

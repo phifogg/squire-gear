@@ -5,8 +5,9 @@ check for its writes (its part of the allowlist), the parser for its part of the
 of a write (a Change). DeviceCapabilities puts a device's capabilities together: its write allowlist is exactly the
 commands its capabilities accept, and only with a prefix devices.json marks "confirmed".
 
-Sending is not done here: squire.write_verified() runs a Change in one device session (awake check, read, write,
-read back, save only on a match), and squire.packet() checks every packet against DeviceCapabilities once more."""
+Sending is not done here: core.apply_change() runs a Change in one device session (session.write_verified: awake check,
+read, write, read back, save only on a match), and SESSIONS.packet() checks every packet against DeviceCapabilities
+once more."""
 from dataclasses import dataclass
 from typing import Callable, Optional, Union
 
