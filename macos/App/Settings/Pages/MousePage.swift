@@ -3,25 +3,26 @@ import SquireCore
 
 struct MouseSettingsView: View {
     @ObservedObject var store: SettingsStore
+    @ObservedObject var page: MousePageState
     let settings: MouseSettings
 
     var body: some View {
         HStack(spacing: 0) {
             // The stage has a fixed layout (same coordinates as on Linux); scale it down to fit narrow windows.
             Group {
-                if Drawings.has(DeviceModels.bundled.model(.mouse)) {
+                if Drawings.has(page.model) {
                     GeometryReader { geo in
                         let scale = min(1, geo.size.width / (StageView.size.width + 16), geo.size.height / (StageView.size.height + 16))
-                        StageView(store: store, settings: settings, preview: store.preview ?? settings)
+                        StageView(page: page, settings: settings, preview: page.preview ?? settings)
                             .scaleEffect(scale)
                             .frame(width: geo.size.width, height: geo.size.height)
                     }
                 } else {
-                    let preview = store.preview ?? settings
-                    PlainStage(name: settings.name, battery: store.batteries[.mouse]) {
-                        ForEach(store.mouseZones) { zone in
+                    let preview = page.preview ?? settings
+                    PlainStage(name: settings.name, battery: page.battery) {
+                        ForEach(page.zones) { zone in
                             ZoneCard(zone: zone, value: SettingsEditing.summary(preview, zone),
-                                     selected: zone == store.selected, width: 190) { store.selected = zone }
+                                     selected: zone == page.zone, width: 190) { page.zone = zone }
                         }
                     }
                 }
@@ -29,7 +30,7 @@ struct MouseSettingsView: View {
             .background(Color.primary.opacity(0.03))
             Divider()
             VStack(spacing: 0) {
-                InspectorView(store: store, settings: settings)
+                InspectorView(page: page, settings: settings)
                 Divider()
                 ApplyBar(store: store)
             }
@@ -40,7 +41,7 @@ struct MouseSettingsView: View {
 
 /// Fixed 660 x 660 layout, same coordinates as the Linux window.
 struct StageView: View {
-    @ObservedObject var store: SettingsStore
+    @ObservedObject var page: MousePageState
     let settings: MouseSettings
     let preview: MouseSettings
 
@@ -62,21 +63,21 @@ struct StageView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
-            StageTitle(name: settings.name, battery: store.batteries[.mouse])
+            StageTitle(name: settings.name, battery: page.battery)
                 .offset(x: 32, y: 24)
 
             MouseDrawing(settings: preview)
                 .offset(x: Self.drawing.x, y: Self.drawing.y)
 
             ForEach(Self.lines, id: \.0) { zone, start, width in
-                let selected = zone == store.selected
+                let selected = zone == page.zone
                 Path { p in p.move(to: start); p.addLine(to: CGPoint(x: start.x + width, y: start.y)) }
                     .stroke(selected ? Color.accentColor : Color.primary.opacity(0.45),
                             style: StrokeStyle(lineWidth: 1, dash: selected ? [] : [3, 3]))
             }
 
             ForEach(Self.hotspots, id: \.0) { zone, rect in
-                Hotspot(selected: zone == store.selected) { store.selected = zone }
+                Hotspot(selected: zone == page.zone) { page.zone = zone }
                     .frame(width: rect.width, height: rect.height)
                     .help(zone.title)
                     .accessibilityLabel(zone.title)
@@ -84,8 +85,8 @@ struct StageView: View {
             }
 
             ForEach(Self.callouts, id: \.0) { zone, origin in
-                ZoneCard(zone: zone, value: SettingsEditing.summary(preview, zone), selected: zone == store.selected,
-                         width: 150) { store.selected = zone }
+                ZoneCard(zone: zone, value: SettingsEditing.summary(preview, zone), selected: zone == page.zone,
+                         width: 150) { page.zone = zone }
                     .offset(x: origin.x, y: origin.y)
             }
 
@@ -94,7 +95,7 @@ struct StageView: View {
                 HStack(spacing: 10) {
                     ForEach(SettingsZone.chips) { zone in
                         ZoneCard(zone: zone, value: SettingsEditing.summary(preview, zone),
-                                 selected: zone == store.selected, width: 190) { store.selected = zone }
+                                 selected: zone == page.zone, width: 190) { page.zone = zone }
                     }
                 }
             }
@@ -107,25 +108,25 @@ struct StageView: View {
 
 /// The selected zone's editor (one per capability), and what Squire read about the mouse.
 struct InspectorView: View {
-    @ObservedObject var store: SettingsStore
+    @ObservedObject var page: MousePageState
     let settings: MouseSettings
 
     var body: some View {
-        let zone = store.selected
+        let zone = page.zone
         Form {
             Section {
                 if let led = zone.ledZone {
-                    if let state = store.led(led) {
-                        LEDEditor(store: store, zone: led, state: state)
+                    if let state = page.led(led) {
+                        LEDEditor(page: page, zone: led, state: state)
                     } else {
                         InfoRow("Not read", "")
                     }
                 } else if zone == .dpi {
-                    DPIEditor(store: store, settings: settings)
+                    DPIEditor(page: page, settings: settings)
                 } else if zone == .sensor {
-                    SensorEditor(store: store, settings: settings)
+                    SensorEditor(page: page, settings: settings)
                 } else if zone == .power {
-                    PowerEditor(store: store, settings: settings)
+                    PowerEditor(page: page, settings: settings)
                 }
             } header: {
                 VStack(alignment: .leading, spacing: 2) {

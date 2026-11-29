@@ -46,6 +46,9 @@ public struct KeyboardCapabilities: Sendable {
         return caps
     }()
 
+    /// 50 55 (kb_lighting "save"): stores the keyboard's settings, only after an explicit Apply.
+    public var save: Command { Command(lighting.save, isWrite: true, echoLength: model.echoLength(lighting.save)) }
+
     /// Command from bytes one of these capabilities built; it must pass the whole allowlist.
     func checked(_ bytes: [UInt8], echoLength: Int? = nil, reply: [UInt8]? = nil) throws -> Command {
         guard device.isAllowedWrite(bytes) else { throw CommandError.notAllowed(ReplyParser.hex(bytes)) }

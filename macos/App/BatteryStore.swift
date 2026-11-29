@@ -14,8 +14,8 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
     static let showPercentagesKey = "showPercentages"
     private static let stateKey = "notificationState"
 
-    @Published private(set) var keyboard: Battery?
-    @Published private(set) var mouse: Battery?
+    /// One reading per model found, in devices.json order (keyed by model id, so two mice do not collide).
+    @Published private(set) var batteries: [Battery] = []
     @Published private(set) var lastUpdate: Date?
     @Published private(set) var isRefreshing = false
     /// Notification permission as macOS reports it (shown in the hidden debug section).
@@ -62,8 +62,7 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
     private func apply(_ batteries: [Battery]) {
         isRefreshing = false
         lastUpdate = Date()
-        keyboard = batteries.first { $0.kind == .keyboard }
-        mouse = batteries.first { $0.kind == .mouse }
+        self.batteries = batteries
         guard UserDefaults.standard.bool(forKey: Self.notifyKey) else { return }
         let outcome = LowBattery.evaluate(batteries, state: notificationState)
         for battery in outcome.toNotify {
