@@ -30,8 +30,11 @@ struct MenuBarLabel: View {
 
     private var percentages: some View {
         HStack(spacing: 8) {
-            part("keyboard", store.keyboard)
-            part("computermouse", store.mouse)
+            // one part per model in devices.json order ("–" while it is not found), like the Linux tray label
+            ForEach(DeviceModels.bundled.devices, id: \.id) { model in
+                part(model.batteryKind == .keyboard ? "keyboard" : "computermouse",
+                     store.batteries.first { $0.device == model.id })
+            }
         }
         .font(.system(size: 13, weight: .medium))
     }
@@ -77,13 +80,12 @@ struct PopoverView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if store.keyboard == nil && store.mouse == nil {
+            if store.batteries.isEmpty {
                 Label(store.lastUpdate == nil ? "Looking for devices…" : "No ASUS devices found",
                       systemImage: "keyboard")
                     .foregroundStyle(.secondary)
             }
-            if let keyboard = store.keyboard { DeviceRow(battery: keyboard) }
-            if let mouse = store.mouse { DeviceRow(battery: mouse) }
+            ForEach(store.batteries, id: \.device) { DeviceRow(battery: $0) }
             Divider()
             Button("Settings…") { SettingsWindowController.shared.show() }
             Divider()

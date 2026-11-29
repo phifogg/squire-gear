@@ -117,9 +117,11 @@ public enum KeyboardChange: Equatable, Hashable, Sendable {
     /// Per-key colours {key id: "#rrggbb"} (KeyboardKeys.swift): never saved, the keyboard cannot store them.
     case keys([UInt8: String])
 
-    /// The capability's description of this write: commands, reads, read-back check (Capabilities/).
-    public var change: Change<KeyboardSettings> {
-        let k = KeyboardCapabilities.bundled
+    /// The capability's description of this write in the bundled keyboard (see `change(in:)`).
+    public var change: Change<KeyboardSettings> { change(in: .bundled) }
+
+    /// The capability's description of this write in one keyboard model: commands, reads, read-back check.
+    public func change(in k: KeyboardCapabilities) -> Change<KeyboardSettings> {
         switch self {
         case .sleep(let minutes): return k.sleep.change(minutes)
         case .warning(let percent): return k.warning.change(percent)
@@ -128,7 +130,7 @@ public enum KeyboardChange: Equatable, Hashable, Sendable {
         }
     }
 
-    public func commands() throws -> [Command] { try KeyboardCapabilities.bundled.commands(change) }
+    public func commands(caps: KeyboardCapabilities = .bundled) throws -> [Command] { try caps.commands(change(in: caps)) }
 
     /// Whether Apply saves it (50 55). Per-key colours are not: 50 55 stores nothing (tested 2026-11-25).
     public var isSaved: Bool { change.isSaved }
@@ -139,7 +141,10 @@ public enum KeyboardChange: Equatable, Hashable, Sendable {
 
     /// Does the keyboard (as read) show this value? For lighting only the effect is readable, and the profile must
     /// not have changed in between.
-    public func matches(_ k: KeyboardSettings, before: KeyboardSettings? = nil) -> Bool { change.matches(k, before: before) }
+    public func matches(_ k: KeyboardSettings, before: KeyboardSettings? = nil,
+                        caps: KeyboardCapabilities = .bundled) -> Bool {
+        change(in: caps).matches(k, before: before)
+    }
 
     public var title: String {
         switch self {

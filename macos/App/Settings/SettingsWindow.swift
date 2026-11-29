@@ -57,12 +57,14 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView {
-            // only the devices found, in devices.json order (SettingsStore.listed)
+            // only the devices found, in devices.json order (SettingsStore.listed), one row per model id
             List(selection: $store.device) {
                 ForEach(store.listed, id: \.self) { device in
-                    DeviceSidebarRow(device: device, battery: store.batteries[device]).tag(device)
+                    if let page = store.pages[device] {
+                        DeviceSidebarRow(model: page.model, kind: page.kind, battery: store.batteries[device]).tag(device)
+                    }
                 }
-                if store.listed.isEmpty && store.settings != nil {
+                if store.listed.isEmpty && store.hasRead {
                     Text(SettingsSidebar.noDevices.title).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity).padding(.vertical, 12)   // no tag: not selectable
                 }
@@ -103,14 +105,14 @@ struct SettingsView: View {
                 }
                 .disabled(store.loading || store.applying)
                 .help("Read the settings again")
-                if store.loading && store.settings != nil { ProgressView().controlSize(.small) }
+                if store.loading && store.hasRead { ProgressView().controlSize(.small) }
                 Spacer()
                 if store.demo { Text("Demo: protocol.json captures, nothing is sent").font(.caption).foregroundStyle(.secondary) }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            if store.device != nil {   // nothing to apply without a device
+            if let page = store.page {   // nothing to apply without a device
                 Text(bluetoothOnly ? "Connected over Bluetooth: battery level only, no settings."
-                     : store.device == .keyboard
+                     : page.kind == .keyboard
                      ? "Lighting, sleep and the low-battery warning can be changed. Nothing is sent until you click Apply."
                      : "Lights, DPI, sensor and power settings can be changed. Nothing is sent until you click Apply.")
                     .font(.callout)
@@ -122,59 +124,63 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if store.device == nil {
-            if store.settings == nil {   // before the first read
+        switch store.page {
+        case nil:
+            if !store.hasRead {   // before the first read
                 StatusPage(systemImage: nil, title: "Reading your devices…",
                            text: "Squire reads the current settings. This takes about a second.")
             } else {
                 StatusPage(systemImage: "magnifyingglass", title: SettingsSidebar.noDevices.title,
                            text: SettingsSidebar.noDevices.text)
             }
-        } else if store.device == .keyboard {
-            if let keyboard = store.keyboard {
+        case .keyboard(let page):
+            if let keyboard = page.settings {
                 if keyboard.status == .ok {
-                    KeyboardSettingsView(store: store, settings: keyboard)
-                } else if let page = bluetoothPage(.keyboard) {
-                    page
+                    KeyboardSettingsView(store: store, page: page, settings: keyboard)
                 } else {
-                    let (title, text) = Self.keyboardStatusTexts[keyboard.status]
-                        ?? ("Could not read the keyboard", keyboard.status.rawValue)
-                    StatusPage(systemImage: "keyboard", title: title, text: text)
+                    statusPage(.keyboard, keyboard.status)
                 }
             } else {
                 StatusPage(systemImage: nil, title: "Reading the keyboard…",
                            text: "Squire reads the current settings. This takes about a second.")
             }
-        } else if let settings = store.settings {
-            if settings.status == .ok {
-                MouseSettingsView(store: store, settings: settings)
-            } else if let page = bluetoothPage(.mouse) {
-                page
+        case .mouse(let page):
+            if let settings = page.settings {
+                if settings.status == .ok {
+                    MouseSettingsView(store: store, page: page, settings: settings)
+                } else {
+                    statusPage(.mouse, settings.status)
+                }
             } else {
-                let (title, text) = Self.statusTexts[settings.status] ?? ("Could not read the mouse", settings.status.rawValue)
-                StatusPage(systemImage: "computermouse", title: title, text: text)
+                StatusPage(systemImage: nil, title: "Reading the mouse…",
+                           text: "Squire reads the current settings. This takes about a second.")
             }
-        } else {
-            StatusPage(systemImage: nil, title: "Reading the mouse…",
-                       text: "Squire reads the current settings. This takes about a second.")
         }
+    }
+
+    /// A device whose settings could not be read: over Bluetooth say so, else why.
+    private func statusPage(_ kind: Battery.Kind, _ status: MouseSettings.Status) -> StatusPage {
+        if let page = bluetoothPage() { return page }
+        let texts = kind == .keyboard ? Self.keyboardStatusTexts : Self.statusTexts
+        let (title, text) = texts[status] ?? ("Could not read the \(kind.rawValue)", status.rawValue)
+        return StatusPage(systemImage: kind == .mouse ? "computermouse" : "keyboard", title: title, text: text)
     }
 
     /// The selected device has no settings read (HID) but a Bluetooth battery level.
     private var bluetoothOnly: Bool {
-        let status: MouseSettings.Status? = store.device == .keyboard ? store.keyboard?.status : store.settings?.status
-        guard let device = store.device, let status, status != .ok else { return false }
-        return bluetoothPage(device) != nil
+        guard let status = store.page?.status, status != .ok else { return false }
+        return bluetoothPage() != nil
     }
 
     /// No settings over Bluetooth (no vendor HID collection there), but the device is connected: say so instead of
     /// "not found" / "asleep".
-    private func bluetoothPage(_ device: Battery.Kind) -> StatusPage? {
-        guard let battery = store.batteries[device], battery.connection == .bluetooth, battery.percent != nil else {
+    private func bluetoothPage() -> StatusPage? {
+        guard let device = store.device, let kind = store.page?.kind, let battery = store.batteries[device],
+              battery.connection == .bluetooth, battery.percent != nil else {
             return nil
         }
-        let name = device == .mouse ? "mouse" : "keyboard"
-        return StatusPage(systemImage: device == .mouse ? "computermouse" : "keyboard",
+        let name = kind.rawValue
+        return StatusPage(systemImage: kind == .mouse ? "computermouse" : "keyboard",
                           title: "The \(name) is connected over Bluetooth",
                           text: "Over Bluetooth Squire can only read the battery level. To change settings, connect the "
                               + "\(name) through the Omni receiver or the USB cable, then read again.")
@@ -196,17 +202,19 @@ struct SettingsView: View {
 }
 
 struct DeviceSidebarRow: View {
-    let device: Battery.Kind
+    let model: DeviceModels.Model
+    /// Only for the icon.
+    let kind: Battery.Kind
     let battery: Battery?
 
     var body: some View {
         Label {
             VStack(alignment: .leading, spacing: 2) {
-                Text(DeviceModels.bundled.model(device)?.name ?? device.rawValue)
+                Text(model.name)
                 Text(SettingsSidebar.subtitle(battery)).font(.caption).foregroundStyle(.secondary)
             }
         } icon: {
-            Image(systemName: device == .mouse ? "computermouse" : "keyboard")
+            Image(systemName: kind == .mouse ? "computermouse" : "keyboard")
         }
         .padding(.vertical, 3)
     }
