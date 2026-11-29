@@ -137,10 +137,15 @@ public enum SettingsQuery: String, CaseIterable, Sendable {
 
     /// The read's bytes from devices.json (only confirmed reads pass Packet.build).
     public var command: Command {
-        guard let bytes = MouseCapabilities.bundled.model.command(rawValue)?.bytes?.bytes else {
+        guard let command = command(in: MouseCapabilities.bundled.model) else {
             fatalError("devices.json: no mouse read \(rawValue)")
         }
-        return Command(bytes, echoLength: MouseCapabilities.bundled.model.echoLength(bytes))
+        return command
+    }
+
+    /// The read's bytes in one model; nil if the model has no such read.
+    public func command(in model: DeviceModels.Model) -> Command? {
+        model.command(rawValue)?.bytes.map { Command($0.bytes, echoLength: model.echoLength($0.bytes)) }
     }
 
     public static func led(_ zone: LEDZone) -> SettingsQuery {
@@ -148,63 +153,93 @@ public enum SettingsQuery: String, CaseIterable, Sendable {
     }
 }
 
-/// Per device, like squire.py (ALLOWED_READS, is_allowed_write(command, device), REPORT_IDS): the keyboard never
-/// gets a mouse command and the other way round, since the same bytes can mean something else on the other device.
+/// Per model id, like squirelib.session (allowed_reads, report_ids, caps[device].is_allowed_write): a device never
+/// gets another model's command, since the same bytes can mean something else there, and two models of one kind
+/// each have their own lists.
 public enum Allowlist {
-    /// Confirmed reads per device, from devices.json (status "confirmed"; anything else is never sent).
-    public static let mouseReads: Set<[UInt8]> = DeviceModels.bundled.required(.mouse).confirmedReads
-    public static let keyboardReads: Set<[UInt8]> = DeviceModels.bundled.required(.keyboard).confirmedReads
-    /// All reads of both devices (for checks over both).
-    public static let reads: Set<[UInt8]> = mouseReads.union(keyboardReads)
-    /// Report ID of each device on the Omni receiver (devices.json omni routes); wired, both are unnumbered (nil).
-    public static let reportIDs: [Battery.Device: UInt8] = Dictionary(uniqueKeysWithValues: Target.all.compactMap { t in
-        t.connection == .omni ? t.reportID.map { (t.device, $0) } : nil
-    })
-    /// Confirmed write prefixes per device, from devices.json. A write must start with one of them AND pass the
-    /// byte check of its device below (squire.is_allowed_write: confirmed prefix + the capability's allows()).
-    public static let writePrefixes: [Battery.Device: [[UInt8]]] = [
-        .mouse: DeviceModels.bundled.required(.mouse).confirmedWritePrefixes,
-        .keyboard: DeviceModels.bundled.required(.keyboard).confirmedWritePrefixes,
-    ]
+    /// The lists of every model in one devices.json (`bundled`: the copy in SquireCore; tests build their own).
+    public struct Table: Sendable {
+        /// Confirmed reads per model id (status "confirmed"; anything else is never sent).
+        public let reads: [String: Set<[UInt8]>]
+        /// Report IDs per model id from all its HID routes (Omni 02 / 03; nil = unnumbered, wired).
+        public let reportIDs: [String: Set<UInt8?>]
+        /// Confirmed write prefixes per model id. A write must start with one of them AND pass the byte check of
+        /// the model's capabilities (squire's is_allowed_write: confirmed prefix + the capability's allows()).
+        public let writePrefixes: [String: [[UInt8]]]
+        /// The write side of each model's capabilities (the owner of each write prefix and its byte check).
+        let capabilities: [String: DeviceCapabilities]
 
-    public static func reads(for device: Battery.Device) -> Set<[UInt8]> {
-        device == .mouse ? mouseReads : keyboardReads
-    }
+        public init(_ models: DeviceModels) throws {
+            let targets = try models.hidTargets()
+            var reads: [String: Set<[UInt8]>] = [:], reportIDs: [String: Set<UInt8?>] = [:]
+            var prefixes: [String: [[UInt8]]] = [:], capabilities: [String: DeviceCapabilities] = [:]
+            for model in models.devices {
+                reads[model.id] = model.confirmedReads
+                reportIDs[model.id] = Set(targets.filter { $0.device == model.id }.map(\.reportID))
+                prefixes[model.id] = model.confirmedWritePrefixes
+                capabilities[model.id] = try DeviceCapabilities.of(model)
+            }
+            self.reads = reads
+            self.reportIDs = reportIDs
+            self.writePrefixes = prefixes
+            self.capabilities = capabilities
+        }
 
-    public static func isAllowedWrite(_ c: [UInt8], for device: Battery.Device) -> Bool {
-        isAllowedWrite(c, for: device, prefixes: writePrefixes[device, default: []])
-    }
+        public func isAllowedWrite(_ c: [UInt8], for device: String, prefixes: [[UInt8]]? = nil) -> Bool {
+            capabilities[device]?.isAllowedWrite(c, confirmed: prefixes ?? writePrefixes[device, default: []]) ?? false
+        }
 
-    /// The gate with explicit prefixes (tests: a model whose command is not confirmed refuses it).
-    static func isAllowedWrite(_ c: [UInt8], for device: Battery.Device, prefixes: [[UInt8]]) -> Bool {
-        switch device {
-        case .mouse: return MouseCapabilities.bundled.device.isAllowedWrite(c, confirmed: prefixes)
-        case .keyboard: return KeyboardCapabilities.bundled.device.isAllowedWrite(c, confirmed: prefixes)
+        public func isAllowed(_ command: Command, for device: String) -> Bool {
+            command.isWrite ? isAllowedWrite(command.bytes, for: device) : reads[device]?.contains(command.bytes) == true
+        }
+
+        /// Report ID (0x00 = unnumbered) + command, zero-padded to `length`, or why it is refused.
+        public func packet(device: String, reportID: UInt8?, command: Command, length: Int) throws -> [UInt8] {
+            guard let ids = reportIDs[device] else { throw CommandError.notAllowed("unknown device \(device)") }
+            guard ids.contains(reportID) else {
+                throw CommandError.notAllowed("report ID \(reportID.map { ReplyParser.hex([$0]) } ?? "none") for \(device)")
+            }
+            guard isAllowed(command, for: device) else {
+                throw CommandError.notAllowed((command.isWrite ? "write " : "") + ReplyParser.hex(command.bytes)
+                                              + " for \(device)")
+            }
+            return SquireProtocol.frame(reportID: reportID, bytes: command.bytes, length: length)
         }
     }
 
-    public static func isAllowed(_ command: Command, for device: Battery.Device) -> Bool {
-        command.isWrite ? isAllowedWrite(command.bytes, for: device) : reads(for: device).contains(command.bytes)
+    public static let bundled: Table = {
+        do { return try Table(DeviceModels.bundled) } catch { fatalError("devices.json: \(error)") }
+    }()
+
+    public static var reportIDs: [String: Set<UInt8?>] { bundled.reportIDs }
+    public static var writePrefixes: [String: [[UInt8]]] { bundled.writePrefixes }
+    /// All reads of all models (for checks over all of them).
+    public static let reads: Set<[UInt8]> = bundled.reads.values.reduce(into: []) { $0.formUnion($1) }
+
+    public static func reads(for device: String) -> Set<[UInt8]> { bundled.reads[device] ?? [] }
+
+    public static func isAllowedWrite(_ c: [UInt8], for device: String) -> Bool { bundled.isAllowedWrite(c, for: device) }
+
+    /// The gate with explicit prefixes (tests: a model whose command is not confirmed refuses it).
+    static func isAllowedWrite(_ c: [UInt8], for device: String, prefixes: [[UInt8]]) -> Bool {
+        bundled.isAllowedWrite(c, for: device, prefixes: prefixes)
     }
+
+    public static func isAllowed(_ command: Command, for device: String) -> Bool { bundled.isAllowed(command, for: device) }
 }
 
 public enum Packet {
     /// Report ID (0x00 = unnumbered) + command, zero-padded to `length`. Refuses anything not on the allowlist;
     /// a read can never carry write bytes because `isWrite` decides which list is checked. The list is the
-    /// device's own, and the report ID must be that device's on the Omni (or nil, wired).
-    public static func build(device: Battery.Device, reportID: UInt8?, command: Command, length: Int) throws -> [UInt8] {
-        if let reportID, reportID != Allowlist.reportIDs[device] {
-            throw CommandError.notAllowed("report ID \(reportID) for the \(device.rawValue)")
-        }
-        guard Allowlist.isAllowed(command, for: device) else {
-            throw CommandError.notAllowed((command.isWrite ? "write " : "") + ReplyParser.hex(command.bytes)
-                                          + " for the \(device.rawValue)")
-        }
-        return SquireProtocol.frame(reportID: reportID, bytes: command.bytes, length: length)
+    /// model's own (`device` = model id), and the report ID must be one of that model's routes (nil = unnumbered).
+    public static func build(device: String, reportID: UInt8?, command: Command, length: Int) throws -> [UInt8] {
+        try Allowlist.bundled.packet(device: device, reportID: reportID, command: command, length: length)
     }
 }
 
 extension Target {
-    /// The battery query of this target as an allowlisted command.
-    public var command: Command { device == .keyboard ? .keyboardBattery : .mouseBattery }
+    /// The battery query of this target's model (devices.json capabilities.battery) as an allowlisted command.
+    public var command: Command {
+        Command(query, echoLength: DeviceModels.bundled.model(id: device)?.echoLength(query))
+    }
 }

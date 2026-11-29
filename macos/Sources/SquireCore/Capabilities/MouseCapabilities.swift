@@ -33,10 +33,20 @@ public struct MouseCapabilities: Sendable {
         device = DeviceCapabilities(model: model, items: parsers)
     }
 
-    /// The mouse in the bundled devices.json.
+    /// Every mouse model in the bundled devices.json, by model id.
+    public static let byModel: [String: MouseCapabilities] = Dictionary(uniqueKeysWithValues:
+        DeviceModels.bundled.devices.filter { $0.batteryKind == .mouse }.map { model in
+            do { return (model.id, try MouseCapabilities(model: model)) } catch { fatalError("devices.json: \(error)") }
+        })
+
+    /// The capabilities of one mouse model; nil for an id that is not a mouse.
+    public static func of(_ device: String) -> MouseCapabilities? { byModel[device] }
+
+    /// The one mouse in the bundled devices.json, for code that deliberately picks it (squire-probe, the
+    /// window's mouse page until pages are built per model).
     public static let bundled: MouseCapabilities = {
-        do { return try MouseCapabilities(model: DeviceModels.bundled.required(.mouse)) }
-        catch { fatalError("devices.json: \(error)") }
+        guard let caps = of(DeviceModels.bundled.required(.mouse).id) else { fatalError("devices.json: no mouse") }
+        return caps
     }()
 
     /// A command one of these capabilities built: it must pass the whole allowlist (confirmed prefix included).

@@ -26,7 +26,7 @@ public final class BluetoothReader: NSObject, CBCentralManagerDelegate, CBPeriph
     // Everything below is only touched on `queue`.
     private var peripherals: [UUID: CBPeripheral] = [:]
     private var pending: Set<UUID> = []
-    private var results: [Battery.Device: Battery] = [:]
+    private var results: [String: Battery] = [:]   // by model id
     private var log: [String] = []
     private var done: DispatchSemaphore?
 
@@ -82,12 +82,11 @@ public final class BluetoothReader: NSObject, CBCentralManagerDelegate, CBPeriph
                 log.append("bluetooth: timeout, \(pending.count) peripheral(s) without a reply")
                 for id in pending {
                     if let device = Bluetooth.device(forName: peripherals[id]?.name), results[device] == nil {
-                        results[device] = Battery(device: device, name: Target.name(of: device),
-                                                  connection: .bluetooth, status: .noResponse)
+                        results[device] = Bluetooth.reading(device, status: .noResponse)
                     }
                 }
             }
-            result = Result(batteries: [Battery.Device.keyboard, .mouse].compactMap { results[$0] }, diagnostics: log)
+            result = Result(batteries: DeviceModels.bundled.ids.compactMap { results[$0] }, diagnostics: log)
             done = nil
             pending = []
         }
@@ -137,8 +136,8 @@ public final class BluetoothReader: NSObject, CBCentralManagerDelegate, CBPeriph
 
     private func fail(_ peripheral: CBPeripheral, _ message: String) {
         log.append("bluetooth: \(peripheral.name ?? "?"): \(message)")
-        let battery = Bluetooth.device(forName: peripheral.name).map {
-            Battery(device: $0, name: Target.name(of: $0), connection: .bluetooth, status: .error, raw: message)
+        let battery = Bluetooth.device(forName: peripheral.name).flatMap {
+            Bluetooth.reading($0, status: .error, raw: message)
         }
         finish(peripheral, battery)
     }
@@ -176,6 +175,6 @@ public final class BluetoothReader: NSObject, CBCentralManagerDelegate, CBPeriph
         if let error { return fail(peripheral, "read failed: \(error)") }
         let value = [UInt8](characteristic.value ?? Data())
         log.append("bluetooth: \(peripheral.name ?? "?") 2A19 = \(ReplyParser.hex(value))")
-        finish(peripheral, Bluetooth.device(forName: peripheral.name).map { Bluetooth.battery($0, level: value) })
+        finish(peripheral, Bluetooth.device(forName: peripheral.name).flatMap { Bluetooth.battery($0, level: value) })
     }
 }

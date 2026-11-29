@@ -1,10 +1,13 @@
 /// Battery state of one peripheral, as reported by the device.
 public struct Battery: Equatable, Sendable {
-    public enum Device: String, Sendable { case keyboard, mouse }
+    /// Keyboard or mouse: only for icons and wording. The identity is `device` (the model id).
+    public enum Kind: String, Sendable { case keyboard, mouse }
     public enum Connection: String, Sendable { case omni, wired, bluetooth }
     public enum Status: String, Sendable { case ok, asleep, noResponse = "no-response", error }
 
-    public var device: Device
+    /// Model id from devices.json ("keris-ii-origin"): the identity, so two models of one kind do not collide.
+    public var device: String
+    public var kind: Kind
     public var name: String
     public var connection: Connection
     /// nil = not reachable (asleep, no response, error).
@@ -15,9 +18,10 @@ public struct Battery: Equatable, Sendable {
     public var lowWarning: Int?
     public var raw: String
 
-    public init(device: Device, name: String, connection: Connection, percent: Int? = nil,
+    public init(device: String, kind: Kind, name: String, connection: Connection, percent: Int? = nil,
                 charging: Bool = false, status: Status = .ok, lowWarning: Int? = nil, raw: String = "") {
         self.device = device
+        self.kind = kind
         self.name = name
         self.connection = connection
         self.percent = percent
