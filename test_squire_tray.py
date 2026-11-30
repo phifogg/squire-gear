@@ -200,6 +200,7 @@ class PackagingTests(unittest.TestCase):
         self.assertIn(src.removeprefix("linux/"), (self.ROOT / "linux/install.sh").read_text())
         root = ET.parse(self.ROOT / src).getroot()
         self.assertEqual(root.findtext("project_license"), "MIT")
+        self.assertEqual(root.findtext("pkgname"), self.config["name"])     # App Center links the package by it
         self.assertEqual(root.find("launchable").text, "squire-gear.desktop")
         version = re.search(r'^__version__ = "(.+)"', (self.ROOT / "squire.py").read_text(), re.M).group(1)
         self.assertEqual(root.find("releases/release").get("version"), version)
