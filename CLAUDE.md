@@ -307,7 +307,8 @@ Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml` (tests + builds on m
 **draft** release with six files (Mac zip, .deb, .rpm, each + .sha256). The owner writes "What's new" and publishes;
 never publish the draft unless asked.
 ```sh
-# bump __version__ in squire.py and MARKETING_VERSION in macos/project.yml, merge, then:
+# bump __version__ in squire.py and MARKETING_VERSION in macos/project.yml, add a <release version date> on top
+# of linux/packaging/io.github.phifogg.Squire.metainfo.xml (App Center data; a test checks it), merge, then:
 git tag -a vX.Y.Z -m "Squire X.Y.Z" && git push origin vX.Y.Z
 ```
 - Release notes template: `.github/release-notes.md` (`{{VERSION}}` replaced). Re-running replaces the files.
