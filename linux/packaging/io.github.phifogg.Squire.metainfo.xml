@@ -5,6 +5,8 @@
   <id>io.github.phifogg.Squire</id>
 
   <name>Squire</name>
+  <!-- links this entry to the installed .deb / .rpm: without it App Center shows the package as "unknown" -->
+  <pkgname>squire-gear</pkgname>
   <summary>Battery level of ASUS ROG keyboard and mouse in the top bar</summary>
   <developer id="io.github.phifogg">
     <name>Daniel Draes</name>
