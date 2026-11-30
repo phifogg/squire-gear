@@ -455,17 +455,18 @@ class KeyboardPage:
         return True
 
     def demo_edit(self, flags) -> bool:
-        """--screenshot ... keyboard edit [perkey|rainbow|raindrop]: a sample edit (not sent); True when made."""
-        from ..editors.per_key import kb_paint, kb_select_per_key
+        """--screenshot ... keyboard edit [perkey|rainbow|raindrop] [nobytes]: a sample edit (not sent); True when made."""
+        from squirelib import presets
+        from ..editors.per_key import kb_full_keys, kb_paint, kb_select_per_key
         if "edit" not in flags or {"kb_light", "kb_keys"} & set(self.pending):
             return False
         self.selected = "kb_light"
         if "perkey" in flags:
             self.pending = kb_select_per_key(self.caps, self.keyboard, self.pending, None, "#000000")
-            self.preset = "Fixed rainbow"                 # shows a long preset name
-            self.pending = kb_paint(self.caps, self.keyboard, self.pending, None, {
-                0x01: "#ff0000", 0x1A: "#ff8000", 0x12: "#ff8000", 0x22: "#ff8000", 0x13: "#ff8000",
-                0x71: "#3d8bff", 0x75: "#ffff00", 0x6D: "#ffff00", 0x65: "#ffff00", 0x6C: "#ffff00"})
+            self.preset = "Fixed rainbow"                 # the built-in preset, as the Mac demo loads it
+            keys = presets.builtin_key_presets(self.keyboard.iso)[self.preset]
+            self.pending = kb_paint(self.caps, self.keyboard, self.pending, None,
+                                    kb_full_keys(self.caps, self.keyboard, keys))
         elif "rainbow" in flags:
             self.on_light(effect="rainbow", gradient="sunset", direction="left")
         elif "raindrop" in flags:

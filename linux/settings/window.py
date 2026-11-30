@@ -154,7 +154,7 @@ class Window(Adw.ApplicationWindow):
         return False
 
     def capture(self):
-        """--screenshot PATH [ZONE] [edit ...]: save the window as PNG and quit (development aid)."""
+        """--screenshot PATH [ZONE] [edit ...] [nobytes]: save the window as PNG and quit (development aid)."""
         path, zone = common.SCREENSHOT[0], (common.SCREENSHOT[1:] or [None])[0]
         flags = common.SCREENSHOT[2:]
         mouse, keyboard = self.page_of_kind("mouse"), self.page_of_kind("keyboard")
@@ -175,7 +175,7 @@ class Window(Adw.ApplicationWindow):
             return False
         if zone == "keyboard" and keyboard.demo_edit(flags):                       # not sent
             self.render()
-            self.bytes_toggle.set_active("perkey" not in flags)   # per-key: show the editor rows
+            self.bytes_toggle.set_active(not {"perkey", "nobytes"} & set(flags))   # per-key: show the editor rows
             GLib.timeout_add(600, self.capture)
             return False
         if zone and zone != "keyboard" and zone != mouse.selected:
