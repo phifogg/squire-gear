@@ -5,6 +5,7 @@ import tempfile as _tempfile  # noqa: E402
 _os.environ["SQUIRE_STATE_DIR"] = _tempfile.mkdtemp(prefix="squire-test-state-")
 
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -191,6 +192,17 @@ class PackagingTests(unittest.TestCase):
     def test_udev_rule_is_the_same_file_as_install_sh_uses(self):
         self.assertEqual(self.contents[("/usr/lib/udev/rules.d/70-squire-gear.rules", None)]["src"],
                          "linux/70-squire-gear.rules")
+
+    def test_metainfo_is_installed_and_its_newest_release_is_the_version(self):
+        import xml.etree.ElementTree as ET
+        src = "linux/packaging/io.github.phifogg.Squire.metainfo.xml"
+        self.assertEqual(self.contents[("/usr/share/metainfo/io.github.phifogg.Squire.metainfo.xml", None)]["src"], src)
+        self.assertIn(src.removeprefix("linux/"), (self.ROOT / "linux/install.sh").read_text())
+        root = ET.parse(self.ROOT / src).getroot()
+        self.assertEqual(root.findtext("project_license"), "MIT")
+        self.assertEqual(root.find("launchable").text, "squire-gear.desktop")
+        version = re.search(r'^__version__ = "(.+)"', (self.ROOT / "squire.py").read_text(), re.M).group(1)
+        self.assertEqual(root.find("releases/release").get("version"), version)
 
     def test_deb_and_rpm_both_have_dependencies(self):
         for packager in ("deb", "rpm"):

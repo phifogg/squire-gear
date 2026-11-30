@@ -11,13 +11,13 @@ Like a squire looking after a knight's blades, it keeps an eye on your Falchion 
 ⌨ 78%⚡︎  🖱 77%
 ```
 
-![Squire's settings window on macOS: per-key colours on the Falchion RX Low Profile](docs/screenshots/keyboard-per-key.png)
-
-| Mouse: lights, DPI, sensor, power | Keyboard: lighting effects |
+| macOS | Linux (GTK 4 and libadwaita) |
 |---|---|
-| ![Mouse settings: Keris II Origin with logo, scroll wheel and side light](docs/screenshots/mouse-settings.png) | ![Keyboard lighting: raindrop with two colours and a background colour](docs/screenshots/keyboard-lighting.png) |
+| ![Settings window on macOS: per-key colours on the Falchion RX Low Profile](docs/screenshots/keyboard-per-key.png) | ![Settings window on Linux: per-key colours on the Falchion RX Low Profile](docs/screenshots/linux/keyboard-per-key.png) |
+| ![Mouse settings on macOS: Keris II Origin with logo, scroll wheel and side light](docs/screenshots/mouse-settings.png) | ![Mouse settings on Linux: Keris II Origin with logo, scroll wheel and side light](docs/screenshots/linux/mouse-settings.png) |
+| ![Keyboard lighting on macOS: raindrop with two colours and a background colour](docs/screenshots/keyboard-lighting.png) | ![Keyboard lighting on Linux: raindrop with two colours and a background colour](docs/screenshots/linux/keyboard-lighting.png) |
 
-The Linux settings window has the same layout (GTK 4 and libadwaita).
+Per-key colours, mouse lights / DPI / sensor / power, and keyboard lighting effects: the same window on both.
 
 ## Features
 

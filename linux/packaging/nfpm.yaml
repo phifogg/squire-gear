@@ -229,6 +229,10 @@ contents:
   - src: linux/packaging/io.github.phifogg.Squire.Settings.desktop
     dst: /usr/share/applications/io.github.phifogg.Squire.Settings.desktop
     file_info: {mode: 0644}
+  # AppStream: licence, developer, icon, screenshots and release dates in the App Center / GNOME Software
+  - src: linux/packaging/io.github.phifogg.Squire.metainfo.xml
+    dst: /usr/share/metainfo/io.github.phifogg.Squire.metainfo.xml
+    file_info: {mode: 0644}
   - src: linux/70-squire-gear.rules
     dst: /usr/lib/udev/rules.d/70-squire-gear.rules
     file_info: {mode: 0644}

@@ -74,7 +74,7 @@ def main() -> int:
     args = sys.argv[1:]
     if "--screenshot" in args:
         i = args.index("--screenshot")
-        common.SCREENSHOT.extend(a for a in args[i + 1:i + 5] if not a.startswith("-"))
+        common.SCREENSHOT.extend(a for a in args[i + 1:i + 6] if not a.startswith("-"))
         del args[i:i + 1 + len(common.SCREENSHOT)]
     common.DEMO = "--demo" in args
     common.PLAIN = "--plain" in args        # the plain page for every model (as for one without a drawing)
