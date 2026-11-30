@@ -100,6 +100,8 @@ Categories=Settings;HardwareSettings;
 Keywords=keyboard;mouse;lighting;RGB;DPI;ROG;ASUS;
 EOF
 update-desktop-database -q "$DATA/applications" 2>/dev/null || true
+install -D -m 0644 "$HERE/packaging/io.github.phifogg.Squire.metainfo.xml" \
+  "$DATA/metainfo/io.github.phifogg.Squire.metainfo.xml"
 
 # An existing autostart entry points to the old location if it was enabled from the repository.
 AUTOSTART="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/squire-gear.desktop"

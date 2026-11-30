@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata: what software centres (Ubuntu App Center, GNOME Software) show for the package.
+     The newest <release> must match __version__ in squire.py (a test checks it). -->
+<component type="desktop-application">
+  <id>io.github.phifogg.Squire</id>
+
+  <name>Squire</name>
+  <summary>Battery level of ASUS ROG keyboard and mouse in the top bar</summary>
+  <developer id="io.github.phifogg">
+    <name>Daniel Draes</name>
+  </developer>
+
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <url type="homepage">https://github.com/phifogg/squire-gear</url>
+  <url type="bugtracker">https://github.com/phifogg/squire-gear/issues</url>
+  <url type="vcs-browser">https://github.com/phifogg/squire-gear</url>
+
+  <description>
+    <p>
+      Squire shows battery level and charging state of the ASUS ROG Falchion RX Low Profile keyboard and the
+      ASUS ROG Keris II Origin mouse, through the ROG Omni receiver, the USB cable or Bluetooth.
+    </p>
+    <p>
+      The battery display only reads. The settings window changes the mouse's lights, DPI, sensor and power
+      settings and the keyboard's lighting, per-key colours, sleep time and low-battery warning, and only when
+      you click Apply.
+    </p>
+    <p>Not affiliated with ASUS.</p>
+  </description>
+
+  <launchable type="desktop-id">squire-gear.desktop</launchable>
+  <icon type="stock">squire-gear</icon>
+  <provides>
+    <binary>squire</binary>
+    <binary>squire-tray</binary>
+    <binary>squire-settings</binary>
+    <modalias>usb:v0B05p1ACE*</modalias>
+    <modalias>usb:v0B05p1B04*</modalias>
+    <modalias>usb:v0B05p1C0C*</modalias>
+  </provides>
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>battery</keyword>
+    <keyword>keyboard</keyword>
+    <keyword>mouse</keyword>
+    <keyword>RGB</keyword>
+    <keyword>ROG</keyword>
+  </keywords>
+  <recommends>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </recommends>
+  <content_rating type="oars-1.1" />
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Per-key colours on the Falchion RX Low Profile</caption>
+      <image>https://raw.githubusercontent.com/phifogg/squire-gear/main/docs/screenshots/linux/keyboard-per-key.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Mouse settings: logo, scroll wheel and side light of the Keris II Origin</caption>
+      <image>https://raw.githubusercontent.com/phifogg/squire-gear/main/docs/screenshots/linux/mouse-settings.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Keyboard lighting: raindrop with two colours and a background colour</caption>
+      <image>https://raw.githubusercontent.com/phifogg/squire-gear/main/docs/screenshots/linux/keyboard-lighting.png</image>
+    </screenshot>
+  </screenshots>
+
+  <releases>
+    <release version="0.5.1" date="2026-11-29" />
+    <release version="0.5.0" date="2026-11-28" />
+    <release version="0.4.1" date="2026-11-25" />
+    <release version="0.4.0" date="2026-11-22" />
+    <release version="0.3.0" date="2026-11-13" />
+    <release version="0.2.1" date="2026-11-10" />
+  </releases>
+</component>
