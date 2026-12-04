@@ -13,6 +13,7 @@ DEVICES_FILE = Path(__file__).resolve().parent.parent / "devices.json"   # next 
 SCHEMA = 1
 KINDS = ("keyboard", "mouse")
 CONNECTIONS = ("omni", "wired", "bluetooth")      # also the route priority: cable / receiver first, Bluetooth last
+FIRMWARE_SOURCES = ("gearlink",)                    # devices.json firmware_updates.source (squirelib/firmware.py)
 STATUSES = ("confirmed", "unconfirmed")           # only "confirmed" is ever sent; the rest is --dry-run only
 # How many leading bytes of a command its reply echoes (and is matched on), unless the command says "echo": a read is
 # echoed whole (12 04 02, 12 03 01: the sub-command too), a write on its first two bytes (51 28 ...).
@@ -434,6 +435,23 @@ def check(data) -> list:
                             c.fail(f"{rw}.report_lengths[{k}]", f"{n!r} is not a report length")
         c.unique([x for x in connections if x], f"{w}.routes", "connection")
         c.unique([x for x in report_ids if x], f"{w}.routes", "report id")
+
+        updates = c.field(d, "firmware_updates", w, dict, required=False)
+        if updates is not None:
+            uw = f"{w}.firmware_updates"
+            source = c.field(updates, "source", uw, str)
+            if source is not None and source not in FIRMWARE_SOURCES:
+                c.fail(f"{uw}.source", f"{source!r} is not one of {FIRMWARE_SOURCES}")
+            pid = c.field(updates, "pid", uw, str, pattern=_HEX4)
+            own = [r.get("pid") for r in d.get("routes") or [] if isinstance(r, dict) and r.get("connection") == "wired"]
+            if pid is not None and pid not in own:
+                c.fail(f"{uw}.pid", f"{pid!r} is not this device's cable pid")
+            receiver = c.field(updates, "receiver", uw, str, required=False)
+            if receiver is not None and receiver not in receivers:
+                c.fail(f"{uw}.receiver", f"no receiver {receiver!r}")
+            for key in updates:
+                if key not in ("source", "pid", "receiver"):
+                    c.fail(uw, f"unknown key {key!r}")
 
         commands = {}
         for j, cmd in enumerate(c.items(d, "commands", w)):
