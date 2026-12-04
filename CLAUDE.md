@@ -287,7 +287,8 @@ toolVersion, filename (a Windows .exe in a zip), lastModified. Keris 7180 = 1c0c
 `[]` for the Falchion (6916 = 1b04, not a Gear Link device) and the Omni alone (6862). Gear Link compares
 dot-separated parts as numbers. `/view/<pid>/manifest.json` = its device page bundle (not firmware). The Keris box
 holds its own Omni (same pid 1ace); a receiver's firmware is also its USB bcdDevice (0x0708 = 07.00.08). Armoury
-Crate's own update channel (covers the keyboard) is not known: capture its Update Center on Windows.
+Crate's own update channel (covers the keyboard) is not known: capture its Update Center on Windows (Armoury Crate
+Gear for Mac does not check, see Related projects).
 Windows capture setup (owner's PC): USBPcap, Omni = \\.\USBPcap2 device 8, USBPcapCMD via Start-Process (hidden).
 
 ## Roadmap (open)
@@ -326,6 +327,16 @@ history and PRs.
 - SwiftBar: https://github.com/swiftbar/SwiftBar
 - OpenRGB (GPL-2.0): https://gitlab.com/CalcProgrammer1/OpenRGB; ASUS packets in
   `Controllers/AsusAuraUSBController/`, SDK in `Documentation/OpenRGBSDK.md` (TCP 6742, lighting only)
+- Armoury Crate Gear for Mac (ASUS, com.asus.acgearmac; 1.4.11 looked at 2026-12-04, bundle only, never run against
+  the devices): a Go binary (local gin web server on 127.0.0.1) + an Electron helper "ASUS NodeJS Web Framework.app".
+  Device SDKs in `Contents/Helper/ASUS NodeJS Web Framework.app/Contents/ExternalFiles/dll/{mouse,keyboard}/
+  asus_*_sdk.dylib` (config.ini), per-device React pages in `ExternalFiles/view/<decimal pid>/` (6916 = 1b04 and
+  6920 = 1b08 Falchion; 6787..6978 others; no Keris 7180): same front end as Gear Link (`isWebApp` switch). Each page
+  has a caps object (lighting, power, performance, `firmwareUpdate.versions` = fields shown, e.g. fwVersion) and
+  language XMLs in `AC_Frontend_Common/src/_ref/language/`. Firmware: it shows the installed version only; the update
+  flag (`hasFWUpdate`) counts only as web app, `checkFWUpdate` posts to the Windows host, and on a Mac the update
+  button is hidden. No ASUS update server in the bundle. A possible source of protocol facts and UI ideas
+  (device caps, option lists, strings): facts only, no code.
 - OpenLogi (MIT/Apache-2.0, Rust + GPUI): https://github.com/AprilNEA/OpenLogi; same idea for Logitech, a source of
   UX ideas: quick settings in the menu bar, "Device support" issue template asking for diag output, fixture workflow
   for user captures (no serials), low-battery notice once per discharge, per-route write ordering
