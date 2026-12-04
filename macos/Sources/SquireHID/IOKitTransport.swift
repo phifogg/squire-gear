@@ -35,6 +35,7 @@ final class IOKitTransport {
             log.append("device pid=\(String(Self.intProperty(device, kIOHIDProductIDKey) ?? 0, radix: 16)) "
                        + "name=\(Self.stringProperty(device, kIOHIDProductKey) ?? "?") "
                        + "transport=\(Self.stringProperty(device, kIOHIDTransportKey) ?? "?") "
+                       + "location=\(String(Self.intProperty(device, kIOHIDLocationIDKey) ?? 0, radix: 16)) "
                        + "pages=\(Self.usagePages(device).map { String($0, radix: 16) }) "
                        + "maxIn=\(Self.intProperty(device, kIOHIDMaxInputReportSizeKey) ?? -1) "
                        + "maxOut=\(Self.intProperty(device, kIOHIDMaxOutputReportSizeKey) ?? -1)")
@@ -48,6 +49,12 @@ final class IOKitTransport {
             Self.intProperty($0, kIOHIDProductIDKey) == Int(productID)
                 && Self.usagePages($0).contains(where: { $0 >= SquireProtocol.minVendorUsagePage })
         }
+    }
+
+    /// The physical interface an entry belongs to: the collections of one receiver share its USB location
+    /// (two Omni receivers: two locations). 0 when IOKit reports none.
+    func interface(_ device: IOHIDDevice) -> Int {
+        Self.intProperty(device, kIOHIDLocationIDKey) ?? 0
     }
 
     /// One request, one reply wait, on a fresh IOHIDDevice. `packets` are complete packets (report-ID byte first),

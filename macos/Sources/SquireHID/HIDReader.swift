@@ -38,14 +38,15 @@ public final class HIDReader {
             var found: [String: Battery] = [:]   // by model id
             for target in Target.all {
                 if found[target.device]?.percent != nil { continue }   // already have a value (e.g. via Omni)
-                for device in transport.candidates(devices, productID: target.productID) {
+                // One entry per collection of an interface: a definitive answer from one of them is enough for
+                // that interface; "asleep" on one receiver still tries the next (CandidateSearch).
+                CandidateSearch.run(transport.candidates(devices, productID: target.productID),
+                                    interface: transport.interface) { device in
                     let battery = queryBattery(device, target: target, log: &log)
                     if found[target.device] == nil || (found[target.device]?.percent == nil && battery.percent != nil) {
                         found[target.device] = battery
                     }
-                    // macOS lists one entry per collection of the same interface: a definitive answer
-                    // ("ok" or "asleep") from the first one is enough.
-                    if battery.status == .ok || battery.status == .asleep { break }
+                    return battery.status == .ok ? .stop : battery.status == .asleep ? .nextInterface : .next
                 }
             }
             return Result(batteries: DeviceModels.bundled.ids.compactMap { found[$0] }, diagnostics: log)
@@ -74,14 +75,14 @@ public final class HIDReader {
             let devices = transport.listDevices(log: &log)
             var result = MouseSettings(status: .notFound)
             for target in Target.routes(of: model) {
-                for device in transport.candidates(devices, productID: target.productID) {
+                let done = CandidateSearch.run(transport.candidates(devices, productID: target.productID),
+                                               interface: transport.interface) { device in
                     var settings = MouseSettings(name: target.name, connection: target.connection)
                     let battery = exchange(device, target: target, command: target.command, log: &log)
                     guard battery.status == .ok else {
                         result = settings
                         result.status = Self.settingsStatus(battery.status)
-                        if battery.status == .asleep { break }   // definitive for this interface; try the other connection
-                        continue
+                        return CandidateSearch.step(battery.status)   // asleep: try the next receiver / connection
                     }
                     settings.raw["battery"] = ReplyParser.hex(battery.payload)
                     settings.applyBattery(battery.payload, capabilities: caps)
@@ -92,8 +93,10 @@ public final class HIDReader {
                         settings.raw[query.rawValue] = ReplyParser.hex(ex.payload)
                         settings.apply(query, ex.payload, capabilities: caps)
                     }
-                    return SettingsResult(settings: settings, diagnostics: log)
+                    result = settings
+                    return .stop
                 }
+                if done { return SettingsResult(settings: result, diagnostics: log) }
             }
             return SettingsResult(settings: result, diagnostics: log)
         }
@@ -113,14 +116,14 @@ public final class HIDReader {
             let devices = transport.listDevices(log: &log)
             var result = KeyboardSettings(status: .notFound)
             for target in Target.routes(of: model) {
-                for device in transport.candidates(devices, productID: target.productID) {
+                let done = CandidateSearch.run(transport.candidates(devices, productID: target.productID),
+                                               interface: transport.interface) { device in
                     var settings = KeyboardSettings(name: target.name, connection: target.connection)
                     let battery = exchange(device, target: target, command: target.command, log: &log)
                     guard battery.status == .ok else {
                         result = settings
                         result.status = Self.settingsStatus(battery.status)
-                        if battery.status == .asleep { break }   // definitive for this interface; try the other connection
-                        continue
+                        return CandidateSearch.step(battery.status)   // asleep: try the next receiver / connection
                     }
                     settings.raw["battery"] = ReplyParser.hex(battery.payload)
                     settings.applyBattery(battery.payload, capabilities: caps)
@@ -131,8 +134,10 @@ public final class HIDReader {
                         settings.raw[query.rawValue] = ReplyParser.hex(ex.payload)
                         settings.apply(query, ex.payload, capabilities: caps)
                     }
-                    return KeyboardSettingsResult(settings: settings, diagnostics: log)
+                    result = settings
+                    return .stop
                 }
+                if done { return KeyboardSettingsResult(settings: result, diagnostics: log) }
             }
             return KeyboardSettingsResult(settings: result, diagnostics: log)
         }
@@ -166,12 +171,13 @@ public final class HIDReader {
             let devices = transport.listDevices(log: &log)
             var result = WriteResult(status: .notFound)
             for target in Target.routes(of: model) {
-                for device in transport.candidates(devices, productID: target.productID) {
+                // every `.stop` below ends the write with `result`
+                let done = CandidateSearch.run(transport.candidates(devices, productID: target.productID),
+                                               interface: transport.interface) { device in
                     let awake = exchange(device, target: target, command: target.command, log: &log)
                     guard awake.status == .ok else {
                         result = WriteResult(status: Self.writeStatus(awake.status), message: "mouse not awake: nothing written")
-                        if awake.status == .asleep { break }
-                        continue
+                        return CandidateSearch.step(awake.status)   // asleep: try the next receiver / connection
                     }
                     result = WriteResult(status: .error)
                     let before = readBack(device, target: target, change: change, caps: caps, log: &log)
@@ -182,16 +188,16 @@ public final class HIDReader {
                     } else {
                         guard let before else {
                             result.message = "could not read the current value: nothing written"
-                            return (result, log)
+                            return .stop
                         }
                         do { command = try change.command(current: before, caps: caps) } catch {
                             result.message = "\(error)"
-                            return (result, log)
+                            return .stop
                         }
                     }
                     let written = exchange(device, target: target, command: command, log: &log)
                     result.sent.append(Self.describe(target: target, command: command, prefix: command.bytes.count + 1))
-                    if written.status == .error { result.message = written.raw; return (result, log) }
+                    if written.status == .error { result.message = written.raw; return .stop }
                     let after = readBack(device, target: target, change: change, caps: caps, log: &log)
                     result.after = Self.led(change, after)
                     result.readBack = after
@@ -206,8 +212,9 @@ public final class HIDReader {
                                 + (saved.status == .asleep ? "it answered ff aa" : saved.status == .noResponse ? "no reply" : saved.raw)
                         }
                     }
-                    return (result, log)
+                    return .stop
                 }
+                if done { return (result, log) }
             }
             return (result, log)
         }
@@ -231,7 +238,9 @@ public final class HIDReader {
             let devices = transport.listDevices(log: &log)
             var result = KeyboardWriteResult(status: .notFound)
             for target in Target.routes(of: model) {
-                candidates: for device in transport.candidates(devices, productID: target.productID) {
+                // every `.stop` below ends the write with `result`
+                let done = CandidateSearch.run(transport.candidates(devices, productID: target.productID),
+                                               interface: transport.interface) { device in
                     var sentBefore: [String] = []
                     // a multi-chunk write refused on a chunk (ff aa only) is repeated once in full (as squire.py)
                     attempts: for attempt in 1...2 {
@@ -240,8 +249,7 @@ public final class HIDReader {
                             result = KeyboardWriteResult(status: Self.writeStatus(awake.status),
                                                          message: "keyboard not awake: nothing written")
                             result.sent = sentBefore
-                            if awake.status == .asleep { break candidates }
-                            continue candidates
+                            return CandidateSearch.step(awake.status)   // asleep: try the next receiver / connection
                         }
                         result = KeyboardWriteResult(status: .error)
                         result.sent = sentBefore
@@ -263,7 +271,7 @@ public final class HIDReader {
                                 result.message = written.status == .error ? written.raw
                                     : "chunk \(ReplyParser.hex(Array(command.bytes.prefix(4)))): \(what)"
                                         + (repeats ? ", also after one repeat" : "") + "; nothing saved"
-                                return (result, log)
+                                return .stop
                             }
                         }
                         result.after = readKeyboard(device, target: target, query: change.readBack, caps: caps, log: &log)
@@ -279,9 +287,11 @@ public final class HIDReader {
                                     + (saved.status == .asleep ? "it answered ff aa" : saved.status == .noResponse ? "no reply" : saved.raw)
                             }
                         }
-                        return (result, log)
+                        return .stop
                     }
+                    return .next   // not reached: every attempt ends with a return or repeats once
                 }
+                if done { return (result, log) }
             }
             return (result, log)
         }
