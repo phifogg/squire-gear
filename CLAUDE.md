@@ -220,6 +220,10 @@ Swift scope stays pragmatic: no split of SquireCore into separate SwiftPM target
   Regression check: `swift run squire-probe --repeat 60` must not crash.
 - `ff aa` is provisional (the receiver sometimes sends it before the real reply): "asleep" only if no valid reply
   arrives within the timeout. 0 % and not charging = asleep.
+- "Asleep" holds for one physical interface only. The Keris ships with its own Omni (same pid 1ace), so two receivers
+  can be plugged in; the unused one answers `ff aa`. Python tries every hidraw node; Swift groups IOKit's entries
+  (one per collection, listed in random order) by `LocationID` (SquireCore `CandidateSearch`): asleep ends that
+  receiver, not the search.
 - G-Helper (GPL-3.0) and OpenRGB (GPL-2.0): protocol facts only, never code. Cite sources in the README.
 - Every new real capture goes into `protocol.json` with `expect` values and notes; tests read it.
   `.pcapng` captures stay out of the repo (may contain keystrokes).
