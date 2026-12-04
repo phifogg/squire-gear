@@ -19,6 +19,7 @@ __version__ = "0.5.1"
 import argparse
 import json
 import sys
+import time
 from dataclasses import asdict
 from pathlib import Path
 
@@ -30,7 +31,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # squirelib/ sits nex
 from squirelib.bluetooth import read_bluetooth  # noqa: E402
 from squirelib.capabilities import kb_lighting  # noqa: E402
 from squirelib.core import (  # noqa: E402
-    BLUETOOTH_PIDS, CAPABILITIES, KEYBOARD, MOUSE, VID, read_all, read_keyboard_settings, read_mouse_settings)
+    BLUETOOTH_PIDS, CAPABILITIES, DEVICES, KEYBOARD, MOUSE, SESSIONS, VID, read_all, read_keyboard_settings,
+    read_mouse_settings)
+from squirelib import firmware  # noqa: E402
 from squirelib.notify import check_low_battery  # noqa: E402
 from squirelib.presets import builtin_key_presets, delete_key_preset, key_presets, save_key_preset  # noqa: E402
 from squirelib.settings import KeyboardSettings, MouseSettings, warning_text  # noqa: E402
@@ -84,6 +87,28 @@ def print_mouse_settings(s: MouseSettings) -> None:
             print(f"  LED {zone:<6}    {led['mode']}, {led['brightness']} %, {led['color']}")
     power = "never" if s.power_off_minutes is None else f"{s.power_off_minutes} min"
     print(f"  Power:        off after {power}, low-battery warning {s.low_warning} %")
+
+
+def check_firmware(debug: bool = False, as_json: bool = False) -> int:
+    """--check-firmware: the installed versions (settings reads) against ASUS Gear Link. Asks the server only here."""
+    receivers = {rid: r["name"] for rid, r in DEVICES.receivers.items()}
+    try:
+        checks, _ = firmware.run(DEVICES.devices, receivers, lambda model: SESSIONS.read_settings(model, debug),
+                                 time.time())
+    except (OSError, ValueError) as error:
+        print(f"firmware check failed: {error}", file=sys.stderr)
+        return 1
+    if as_json:
+        print(json.dumps([asdict(c) for c in checks], indent=2))
+    else:
+        covered = {c.device for c in checks}
+        for c in checks:
+            state = "update available" if c.update else c.note or "up to date"
+            print(f"{c.name:<22} installed {c.installed or '?':<9} published {c.published or '-':<9} {state}")
+        for d in DEVICES.devices:
+            if d.id not in covered:
+                print(f"{d.name:<22} no published source known")
+    return 0
 
 
 def list_devices(hid=None) -> None:
@@ -167,6 +192,8 @@ def main() -> int:
                     help="Read the mouse settings (DPI, LEDs, sensor, power); read-only, add --json for JSON")
     ap.add_argument("--keyboard-settings", action="store_true",
                     help="Read the keyboard settings (profile, layout, lighting effect); read-only, add --json")
+    ap.add_argument("--check-firmware", action="store_true",
+                    help="compare the firmware versions with ASUS Gear Link (one web request: the cable pid only)")
     ap.add_argument("--debug", action="store_true", help="Print raw replies to stderr")
     ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = ap.parse_args()
@@ -268,6 +295,8 @@ def main() -> int:
             if args.save and result.status == "ok" and not result.saved:
                 return 1
             return 0 if result.status in ("ok", "dry-run") else 1
+        if args.check_firmware:
+            return check_firmware(args.debug, args.json)
         if args.keyboard_settings:
             settings = read_keyboard_settings(args.debug)
             if args.json:
