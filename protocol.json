@@ -1628,5 +1628,146 @@
       "expect": [{"device": "keyboard", "connection": "bluetooth", "percent": 58, "status": "ok"},
                  {"device": "mouse", "connection": "bluetooth", "percent": 51, "status": "ok"}]
     }
+  },
+  "firmware": {
+    "notes": "Firmware update check (squirelib/firmware.py, SquireCore Firmware.swift): Gear Link's manifest answer and the expected checks; versions = [published, installed, newer?]. Not device traffic: a web answer from gearlink.asus.com.",
+    "gearlink": {
+      "captured": "2026-12-04",
+      "url": "https://gearlink.asus.com/api/v1/firmware-update-tools/manifests?pids%5B%5D=7180&os=Windows",
+      "pids": [
+        "1c0c"
+      ],
+      "answer": [
+        {
+          "pid": "7180",
+          "toolVersion": "1.00.06",
+          "deviceFWVersion": "1.00.10",
+          "dongleFWVersion": "7.00.07",
+          "boosterFWVersion": "2.00.13",
+          "firmwareUpdateMethod": "STANDALONE_TOOL",
+          "toolPath": "./ROG KERIS II ORIGIN Firmware Update Tool v1.0.0.6.zip",
+          "filename": "ROG KERIS II ORIGIN Firmware Update Tool v1.0.0.6.zip",
+          "lastModified": "Mon, 15 Jun 2026 07:28:41 GMT"
+        }
+      ]
+    },
+    "versions": [
+      [
+        "1.00.11",
+        "01.00.10",
+        true
+      ],
+      [
+        "7.00.07",
+        "07.00.02",
+        true
+      ],
+      [
+        "1.00.10",
+        "01.00.9",
+        true
+      ],
+      [
+        "1.00.10",
+        "01.00.10",
+        false
+      ],
+      [
+        "7.00.07",
+        "07.00.08",
+        false
+      ],
+      [
+        "1.0.0.1",
+        "1.0.0",
+        true
+      ],
+      [
+        "1.0.0",
+        "1.0.0.0",
+        false
+      ],
+      [
+        null,
+        "1.00.10",
+        false
+      ],
+      [
+        "1.00.11",
+        null,
+        false
+      ],
+      [
+        "1.00.11",
+        "?",
+        false
+      ]
+    ],
+    "cases": [
+      {
+        "notes": "Owner's Mac 2026-12-04: mouse = published, main Omni updated by Armoury Crate beyond the tool's",
+        "installed": {
+          "keris-ii-origin": [
+            "01.00.10",
+            "07.00.08"
+          ]
+        },
+        "expect": [
+          [
+            "keris-ii-origin",
+            "01.00.10",
+            "1.00.10",
+            false
+          ],
+          [
+            "rog-omni",
+            "07.00.08",
+            "7.00.07",
+            false
+          ]
+        ]
+      },
+      {
+        "notes": "Older mouse on the spare Omni from the Keris box",
+        "installed": {
+          "keris-ii-origin": [
+            "01.00.09",
+            "07.00.02"
+          ]
+        },
+        "expect": [
+          [
+            "keris-ii-origin",
+            "01.00.09",
+            "1.00.10",
+            true
+          ],
+          [
+            "rog-omni",
+            "07.00.02",
+            "7.00.07",
+            true
+          ]
+        ]
+      },
+      {
+        "notes": "Mouse asleep: nothing read, no update claimed",
+        "installed": {},
+        "expect": [
+          [
+            "keris-ii-origin",
+            null,
+            "1.00.10",
+            false
+          ],
+          [
+            "rog-omni",
+            null,
+            "7.00.07",
+            false
+          ]
+        ]
+      }
+    ]
   }
 }

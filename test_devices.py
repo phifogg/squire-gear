@@ -81,6 +81,18 @@ class CheckerTests(unittest.TestCase):
         self.assertEqual(kb.echo_length(h("51 38 00 00 02")), 2)
         self.assertEqual(kb.echo_length(h("12 12")), 2)
 
+    def test_firmware_updates(self):
+        """firmware_updates: a known source, the device's own cable pid, a known receiver, nothing else."""
+        self.assertEqual(device(DATA, "mouse")["firmware_updates"],
+                         {"source": "gearlink", "pid": "1c0c", "receiver": "rog-omni"})
+        for key, value, fragment in (("source", "armoury-crate", "is not one of"),
+                                     ("pid", "1b04", "is not this device's cable pid"),
+                                     ("receiver", "rog-booster", "no receiver"),
+                                     ("url", "https://example.org", "unknown key")):
+            data = self.broken()
+            device(data, "mouse")["firmware_updates"][key] = value
+            self.assertProblem(data, fragment)
+
     def test_echo_must_fit(self):
         data = self.broken()
         command(data, "mouse", "led_wheel")["echo"] = 4               # 12 03 01 has 3 bytes

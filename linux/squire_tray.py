@@ -21,7 +21,7 @@ except ImportError:  # running from the repository: squire.py lives one folder u
 
 import json  # noqa: E402
 
-from squirelib import core, notify  # noqa: E402  (squirelib/ sits next to squire.py)
+from squirelib import core, firmware, notify  # noqa: E402  (squirelib/ sits next to squire.py)
 from squirelib.routes import connection_label  # noqa: E402
 from squirelib.session import Battery  # noqa: E402
 from squirelib.state import state_dir  # noqa: E402
@@ -367,6 +367,7 @@ def run() -> int:
             self.batteries: dict[str, Battery] = {}
             self.last_update: Optional[float] = None
             self.refreshing = False
+            self.checking_firmware = False
             self.notifier = Notifier()
             self.notification_status = self.notifier.status()
             self.indicator = AppIndicator.Indicator.new_with_path(
@@ -377,11 +378,42 @@ def run() -> int:
             self.indicator.set_menu(self.menu.menu)
             self.update_ui()
             self.refresh()
+            self.maybe_check_firmware()
             GLib.timeout_add_seconds(POLL_SECONDS, self.on_timer)
 
         def on_timer(self) -> bool:
             self.refresh()
+            self.maybe_check_firmware()
             return True
+
+        def maybe_check_firmware(self) -> None:
+            """The daily check, only when the user turned it on in the settings window (state read every tick)."""
+            state = firmware.load_state()
+            if self.checking_firmware or not firmware.daily(state) or not firmware.is_due(state, time.time()):
+                return
+            self.checking_firmware = True
+            receivers = {rid: r["name"] for rid, r in core.DEVICES.receivers.items()}
+
+            def worker():
+                checks, fresh, error = [], [], None
+                try:
+                    checks, fresh = firmware.run(core.DEVICES.devices, receivers,
+                                                 lambda model: core.SESSIONS.read_settings(model, DEBUG), time.time())
+                except Exception as e:  # network, server or device: report, keep the app alive
+                    error = str(e)
+                GLib.idle_add(self.firmware_done, checks, fresh, error)
+
+            threading.Thread(target=worker, name="squire-firmware", daemon=True).start()
+
+        def firmware_done(self, checks, fresh, error) -> bool:
+            """Notifies the updates not notified yet; the result is shown in the settings window."""
+            self.checking_firmware = False
+            if DEBUG:
+                print("squire: firmware", [(c.device, c.installed, c.published, c.update) for c in checks], error,
+                      file=sys.stderr)
+            for c in fresh:
+                self.notifier.post(*firmware.notice(c), key=f"firmware-{c.device}")
+            return False
 
         def refresh(self) -> None:
             if self.refreshing:
