@@ -12,13 +12,18 @@ maintainer: Daniel Draes <foggch@gmail.com>
 vendor: Squire
 homepage: https://github.com/phifogg/squire-gear
 license: MIT
+# = the metainfo's summary + description (App Center shows this for a .deb not installed yet; a test
+#   keeps them equal; nfpm writes a blank line as the .deb's paragraph break " .")
 description: |
   Battery level of ASUS ROG keyboard and mouse in the top bar
-  Squire shows battery level and charging state of the ASUS ROG Falchion RX Low Profile
-  keyboard and the ASUS ROG Keris II Origin mouse, through the ROG Omni receiver or the
-  USB cable. The battery display only reads; the settings window changes the mouse's lights,
-  DPI, sensor and power settings and the keyboard's lighting, per-key colours, sleep time and low-battery
-  warning only when you click Apply. Not affiliated with ASUS.
+  Squire shows battery level and charging state of the ASUS ROG Falchion RX Low Profile keyboard and the
+  ASUS ROG Keris II Origin mouse, through the ROG Omni receiver, the USB cable or Bluetooth.
+
+  The battery display only reads. The settings window changes the mouse's lights, DPI, sensor and power
+  settings and the keyboard's lighting, per-key colours, sleep time and low-battery warning, and only when
+  you click Apply.
+
+  Not affiliated with ASUS.
 
 overrides:
   deb:
