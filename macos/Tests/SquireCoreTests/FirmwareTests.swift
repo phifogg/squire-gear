@@ -117,8 +117,8 @@ import Testing
         _ = Firmware.record(try checks(installed(["keris-ii-origin": ["01.00.09", "07.00.08"]])), in: &state, now: 1000)
         let after = Firmware.pageRows(DeviceModels.bundled, state: state, installed: [:])
         #expect(after.dropFirst().map { [$0.name, $0.installed, $0.published, $0.status.rawValue, $0.text] } == [
-            ["ROG Keris II Origin", "01.00.09", "1.00.10", "update", "Update available"],
-            ["ROG Omni receiver", "07.00.08", "7.00.07", "newer", "Newer than published"]])
+            ["ROG Keris II Origin", "01.00.09", "01.00.10", "update", "Update available"],
+            ["ROG Omni receiver", "07.00.08", "07.00.07", "newer", "Newer than published"]])
     }
 
     @Test func status() throws {
@@ -135,15 +135,28 @@ import Testing
         #expect(try one("01.00.10", answer: Data("[]".utf8)) == "unknown: Nothing published")
     }
 
+    @Test func shown() {   // Gear Link writes 1.00.10, the devices 01.00.10: shown alike
+        #expect(["1.00.10", "01.00.10", "v7.0.7", nil, "", "beta"].map { Firmware.shown($0) }
+                == ["01.00.10", "01.00.10", "07.00.07", "–", "–", "beta"])
+        #expect(Firmware.shown(nil, missing: "?") == "?")
+    }
+
+    @Test func statusLineDate() {   // ISO date, not a German day.month
+        var state = Firmware.State()
+        let parts = DateComponents(year: 2026, month: 12, day: 5, hour: 21, minute: 39)
+        state.checked = Calendar.current.date(from: parts)!.timeIntervalSince1970
+        #expect(Firmware.statusLine(state) == "Firmware up to date (checked 2026-12-05 21:39)")
+    }
+
     @Test func texts() throws {
         let old = try checks(installed(["keris-ii-origin": ["01.00.09", "07.00.08"]]))
-        #expect(Firmware.notice(old[0]) == ("ROG Keris II Origin: firmware 1.00.10 available",
+        #expect(Firmware.notice(old[0]) == ("ROG Keris II Origin: firmware 01.00.10 available",
                                             "Installed: 01.00.09. " + Firmware.howToUpdate))
         let current = try checks(installed(["keris-ii-origin": ["01.00.10", "07.00.08"]]))
         var state = Firmware.State()
         #expect(Firmware.statusLine(state) == "Firmware: not checked yet")
         _ = Firmware.record(old, in: &state, now: 1000)
-        #expect(Firmware.statusLine(state) == "Firmware update: ROG Keris II Origin 1.00.10")
+        #expect(Firmware.statusLine(state) == "Firmware update: ROG Keris II Origin 01.00.10")
         _ = Firmware.record(current, in: &state, now: 2000)
         #expect(Firmware.statusLine(state).hasPrefix("Firmware up to date (checked "))
     }

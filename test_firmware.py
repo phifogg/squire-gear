@@ -7,6 +7,7 @@ import tempfile as _tempfile  # noqa: E402
 _os.environ["SQUIRE_STATE_DIR"] = _tempfile.mkdtemp(prefix="squire-test-state-")
 
 import json
+import time
 import tempfile
 import unittest
 from pathlib import Path
@@ -196,8 +197,8 @@ class PageRowTests(unittest.TestCase):
     def test_after_a_check(self):
         checks = firmware.check(core.DEVICES.devices, RECEIVERS, reader({MS: ["01.00.09", "07.00.08"]}), fetcher())
         rows = firmware.page_rows(core.DEVICES.devices, {"checks": [vars(c) for c in checks]}, {})
-        self.assertEqual(rows[1:], [("ROG Keris II Origin", "01.00.09", "1.00.10", "update", "Update available"),
-                                    ("ROG Omni receiver", "07.00.08", "7.00.07", "newer", "Newer than published")])
+        self.assertEqual(rows[1:], [("ROG Keris II Origin", "01.00.09", "01.00.10", "update", "Update available"),
+                                    ("ROG Omni receiver", "07.00.08", "07.00.07", "newer", "Newer than published")])
 
     def test_status(self):
         def one(installed, answer=ANSWER):
@@ -211,18 +212,27 @@ class PageRowTests(unittest.TestCase):
 
 
 class TextTests(unittest.TestCase):
+    def test_shown(self):   # Gear Link writes 1.00.10, the devices 01.00.10: shown alike
+        self.assertEqual([firmware.shown(v) for v in ("1.00.10", "01.00.10", "v7.0.7", None, "", "beta")],
+                         ["01.00.10", "01.00.10", "07.00.07", "–", "–", "beta"])
+        self.assertEqual(firmware.shown(None, "?"), "?")
+
+    def test_status_line_date(self):   # ISO date, not a German day.month
+        line = firmware.status_line({"checked": time.mktime((2026, 12, 5, 21, 39, 0, 0, 0, -1)), "checks": []})
+        self.assertEqual(line, "Firmware up to date (checked 2026-12-05 21:39)")
+
     def checks(self, installed):
         return firmware.check(core.DEVICES.devices, RECEIVERS, reader(installed), fetcher())
 
     def test_notice(self):
         mouse = self.checks({MS: ["01.00.09", "07.00.02"]})[0]
-        self.assertEqual(firmware.notice(mouse), ("ROG Keris II Origin: firmware 1.00.10 available",
+        self.assertEqual(firmware.notice(mouse), ("ROG Keris II Origin: firmware 01.00.10 available",
                                                   "Installed: 01.00.09. " + firmware.HOW_TO_UPDATE))
 
     def test_status_line(self):
         self.assertEqual(firmware.status_line({}), "Firmware: not checked yet")
         state = {"checked": 1000, "checks": [vars(c) for c in self.checks({MS: ["01.00.09", "07.00.08"]})]}
-        self.assertEqual(firmware.status_line(state), "Firmware update: ROG Keris II Origin 1.00.10")
+        self.assertEqual(firmware.status_line(state), "Firmware update: ROG Keris II Origin 01.00.10")
 
 
 if __name__ == "__main__":
