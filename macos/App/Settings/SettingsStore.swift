@@ -51,8 +51,19 @@ final class SettingsStore: ObservableObject {
     let order: [String]
 
     @Published private(set) var batteries: [String: Battery] = [:]
-    /// Model id of the page shown; nil before the first read and when no device was found.
+    /// Model id of the page shown; nil before the first read and when no device was found. `firmwarePage` = the
+    /// "Firmware updates" entry below the devices.
     @Published var device: String?
+    static let firmwarePage = "squire.firmware"
+
+    /// The firmware version the window read for a model (shown on the firmware page for models without a source).
+    func firmware(of model: String) -> String? {
+        switch pages[model] {
+        case .mouse(let p): return p.settings?.firmware
+        case .keyboard(let p): return p.settings?.firmware
+        case nil: return nil
+        }
+    }
     /// At least one read finished (before that the window says "Reading your devices…").
     @Published private(set) var hasRead = false
     @Published private(set) var loading = false
@@ -156,7 +167,7 @@ final class SettingsStore: ObservableObject {
             case .keyboard(let p): if let k = keyboards[id] { p.load(k, battery: self.batteries[id], demo: demo) }
             }
         }
-        device = SettingsSidebar.pick(listed, current: device)
+        if device != Self.firmwarePage { device = SettingsSidebar.pick(listed, current: device) }
     }
 
     private nonisolated static func demoData()

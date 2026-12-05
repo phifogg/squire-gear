@@ -5,6 +5,7 @@
     "kind (keyboard / mouse) is only for icons and wording; code that keeps state keys on id.",
     "commands: every request Squire may send to the device. Reads are exact bytes, writes are prefixes (the capability code checks the rest). Only status 'confirmed' is ever sent; anything else is --dry-run only.",
     "echo (optional): how many leading bytes of a command its reply echoes and is matched on. Default: the whole read (the sub-command too, e.g. 12 03 01), the first 2 bytes of a write.",
+    "firmware_updates (optional): where ASUS publishes the newest firmware. source 'gearlink' = gearlink.asus.com's update-tool manifest, asked for the route pid (cable pid, sent as a decimal number); receiver = the receiver whose firmware the same tool carries (dongleFWVersion). Only fetched on an explicit request; sends nothing but the pid.",
     "Sources: CLAUDE.md (Rules, Protocol), protocol.json captures, G-Helper (GPL-3.0, facts only), Armoury Crate captures."
   ],
   "schema": 1,
@@ -142,6 +143,7 @@
       "id": "keris-ii-origin",
       "name": "ROG Keris II Origin",
       "kind": "mouse",
+      "firmware_updates": {"source": "gearlink", "pid": "1c0c", "receiver": "rog-omni"},
       "routes": [
         {"connection": "omni", "receiver": "rog-omni", "report_id": "03"},
         {"connection": "wired", "pid": "1c0c", "interface": 0, "report_lengths": [65, 64]},

@@ -12,7 +12,10 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
     static let notifyKey = "notifyWhenLow"
     /// Off: the menu bar shows only the Squire shield, no percentages.
     static let showPercentagesKey = "showPercentages"
+    /// Daily firmware check against ASUS Gear Link: off until the user turns it on (a web request).
+    static let checkFirmwareKey = "checkFirmwareDaily"
     private static let stateKey = "notificationState"
+    private static let firmwareStateKey = "firmwareState"
 
     /// One reading per model found, in devices.json order (keyed by model id, so two mice do not collide).
     @Published private(set) var batteries: [Battery] = []
@@ -20,6 +23,14 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
     @Published private(set) var isRefreshing = false
     /// Notification permission as macOS reports it (shown in the hidden debug section).
     @Published private(set) var notificationStatus = "unknown"
+    /// The last firmware check (status line in the popover) and whether one is running.
+    @Published private(set) var firmwareState: Firmware.State = {
+        UserDefaults.standard.data(forKey: BatteryStore.firmwareStateKey)
+            .flatMap { try? JSONDecoder().decode(Firmware.State.self, from: $0) } ?? Firmware.State()
+    }()
+    @Published private(set) var isCheckingFirmware = false
+    /// Why the last check from the settings window failed (shown there); nil after a success.
+    @Published private(set) var firmwareError: String?
 
     private var timer: Timer?
     /// One central manager for the app's lifetime; only used on `pollQueue`.
@@ -32,13 +43,18 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
 
     func start() {
         guard timer == nil else { return }
-        UserDefaults.standard.register(defaults: [Self.notifyKey: true, Self.showPercentagesKey: true])
+        UserDefaults.standard.register(defaults: [Self.notifyKey: true, Self.showPercentagesKey: true,
+                                                  Self.checkFirmwareKey: false])
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
         refresh()
+        checkFirmwareIfDue()
         timer = Timer.scheduledTimer(withTimeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+            Task { @MainActor in
+                self?.refresh()
+                self?.checkFirmwareIfDue()
+            }
         }
     }
 
@@ -87,6 +103,81 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
         notificationState = state
         if let data = try? JSONEncoder().encode(state) {
             UserDefaults.standard.set(data, forKey: Self.stateKey)
+        }
+    }
+
+    // MARK: firmware
+
+    /// The daily check, only when the user turned it on.
+    func checkFirmwareIfDue() {
+        guard UserDefaults.standard.bool(forKey: Self.checkFirmwareKey),
+              Firmware.isDue(firmwareState, now: Date().timeIntervalSince1970) else { return }
+        checkFirmware(manual: false)
+    }
+
+    /// Reads the installed versions (the settings reads, read-only) on the poll queue, then asks Gear Link once.
+    /// `manual` (Check now in the settings window): a failure is shown there (`firmwareError`). New versions are
+    /// notified either way, once each.
+    func checkFirmware(manual: Bool) {
+        guard !isCheckingFirmware else { return }
+        isCheckingFirmware = true
+        let models = DeviceModels.bundled
+        pollQueue.async {
+            var installed: [String: Firmware.Installed] = [:]
+            let reader = HIDReader()
+            for model in models.devices where model.firmwareUpdates != nil {
+                switch model.batteryKind {
+                case .mouse:
+                    let s = reader.readMouseSettings(device: model.id).settings
+                    installed[model.id] = Firmware.Installed(firmware: s.firmware, receiverFirmware: s.receiverFirmware)
+                case .keyboard:
+                    let s = reader.readKeyboardSettings(device: model.id).settings
+                    installed[model.id] = Firmware.Installed(firmware: s.firmware, receiverFirmware: s.receiverFirmware)
+                case nil:
+                    break
+                }
+            }
+            Task { @MainActor in await self.finishFirmwareCheck(installed: installed, manual: manual) }
+        }
+    }
+
+    private func finishFirmwareCheck(installed: [String: Firmware.Installed], manual: Bool) async {
+        let models = DeviceModels.bundled
+        let now = Date().timeIntervalSince1970
+        var state = firmwareState
+        do {
+            var published: [UInt16: Firmware.Published] = [:]
+            let pids = Firmware.gearlinkPIDs(models)
+            if !pids.isEmpty {
+                var request = URLRequest(url: Firmware.gearlinkURL(pids: pids), timeoutInterval: 10)
+                request.setValue("Squire", forHTTPHeaderField: "User-Agent")   // the pid is all that is sent
+                request.setValue("application/json", forHTTPHeaderField: "Accept")
+                let (data, response) = try await URLSession.shared.data(for: request)
+                if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                    throw URLError(.badServerResponse)
+                }
+                published = try Firmware.parseGearlink(data)
+            }
+            let checks = Firmware.compare(models, installed: installed, published: published)
+            let fresh = Firmware.record(checks, in: &state, now: now)
+            for check in fresh {
+                let text = Firmware.notice(check)
+                post(title: text.title, body: text.body, identifier: "firmware-\(check.device)")
+            }
+            firmwareError = Firmware.succeeded(checks) || !manual ? nil
+                : "No device answered (asleep or not connected?). Move the mouse, then check again."
+        } catch {
+            state.attempted = now   // retry in an hour
+            firmwareError = manual ? "Check failed: \(error.localizedDescription)" : nil
+        }
+        saveFirmwareState(state)
+        isCheckingFirmware = false
+    }
+
+    private func saveFirmwareState(_ state: Firmware.State) {
+        firmwareState = state
+        if let data = try? JSONEncoder().encode(state) {
+            UserDefaults.standard.set(data, forKey: Self.firmwareStateKey)
         }
     }
 

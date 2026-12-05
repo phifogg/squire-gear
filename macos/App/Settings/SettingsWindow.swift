@@ -54,6 +54,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
 struct SettingsView: View {
     @ObservedObject var store: SettingsStore
+    /// The firmware check (top bar button and its progress on the firmware page).
+    @ObservedObject private var updates = BatteryStore.shared
 
     var body: some View {
         NavigationSplitView {
@@ -67,6 +69,16 @@ struct SettingsView: View {
                 if store.listed.isEmpty && store.hasRead {
                     Text(SettingsSidebar.noDevices.title).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity).padding(.vertical, 12)   // no tag: not selectable
+                }
+            }
+            // pinned to the bottom, below a divider: stays put while the devices are read in above it
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    Divider()
+                    FirmwareSidebarRow(selected: store.device == SettingsStore.firmwarePage) {
+                        store.device = SettingsStore.firmwarePage
+                    }
+                    .padding(10)
                 }
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 300)
@@ -98,14 +110,26 @@ struct SettingsView: View {
     private var header: some View {
         VStack(spacing: 0) {
             HStack {
-                Button {
-                    store.refresh()
-                } label: {
-                    Label("Read again", systemImage: "arrow.clockwise")
+                // one button, the page's action: read the devices again, or (firmware page) check for new firmware
+                if store.device == SettingsStore.firmwarePage {
+                    Button {
+                        updates.checkFirmware(manual: true)
+                    } label: {
+                        Label("Check for new firmware", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(updates.isCheckingFirmware)
+                    .help("Read the installed versions and ask ASUS Gear Link for the newest")
+                    if updates.isCheckingFirmware { ProgressView().controlSize(.small) }
+                } else {
+                    Button {
+                        store.refresh()
+                    } label: {
+                        Label("Read devices again", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(store.loading || store.applying)
+                    .help("Read the settings again")
+                    if store.loading && store.hasRead { ProgressView().controlSize(.small) }
                 }
-                .disabled(store.loading || store.applying)
-                .help("Read the settings again")
-                if store.loading && store.hasRead { ProgressView().controlSize(.small) }
                 Spacer()
                 if store.demo { Text("Demo: protocol.json captures, nothing is sent").font(.caption).foregroundStyle(.secondary) }
             }
@@ -124,6 +148,14 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var content: some View {
+        if store.device == SettingsStore.firmwarePage {
+            FirmwarePage(updates: updates, store: store)
+        } else {
+            deviceContent
+        }
+    }
+
+    @ViewBuilder private var deviceContent: some View {
         switch store.page {
         case nil:
             if !store.hasRead {   // before the first read
@@ -217,6 +249,32 @@ struct DeviceSidebarRow: View {
             Image(systemName: kind == .mouse ? "computermouse" : "keyboard")
         }
         .padding(.vertical, 3)
+    }
+}
+
+/// "Firmware updates" at the bottom of the sidebar, outside the device list; drawn like a selected list row.
+struct FirmwareSidebarRow: View {
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Firmware updates")
+                    Text("Newest firmware from ASUS").font(.caption)
+                        .foregroundStyle(selected ? Color.white.opacity(0.85) : Color.secondary)
+                }
+            } icon: {
+                Image(systemName: "arrow.down.circle")
+            }
+            .foregroundStyle(selected ? Color.white : Color.primary)
+            .padding(.vertical, 6).padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(selected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
