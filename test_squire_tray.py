@@ -205,6 +205,16 @@ class PackagingTests(unittest.TestCase):
         version = re.search(r'^__version__ = "(.+)"', (self.ROOT / "squire.py").read_text(), re.M).group(1)
         self.assertEqual(root.find("releases/release").get("version"), version)
 
+    def test_package_description_is_the_metainfo_text(self):
+        """App Center shows the .deb's description before install: the same text as the metainfo."""
+        import xml.etree.ElementTree as ET
+        root = ET.parse(self.ROOT / "linux/packaging/io.github.phifogg.Squire.metainfo.xml").getroot()
+        words = lambda text: " ".join(text.split())
+        summary, *rest = self.config["description"].strip().split("\n")
+        self.assertEqual(summary, root.findtext("summary"))
+        paragraphs = [words(p) for p in "\n".join(rest).split("\n\n")]
+        self.assertEqual(paragraphs, [words(p.text) for p in root.find("description").findall("p")])
+
     def test_deb_and_rpm_both_have_dependencies(self):
         for packager in ("deb", "rpm"):
             depends = " ".join(self.config["overrides"][packager]["depends"])
