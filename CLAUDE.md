@@ -308,6 +308,10 @@ history and PRs.
       firmware stays out (Windows tools only; a flasher of our own could brick a device)
 - [ ] Maybe "check for updates" against GitHub releases
 - [ ] Linux: KDE Plasma, Waybar/Polybar module using `--json`; rpm not tested on Fedora
+- [ ] Future: Launchpad PPA (apt updates for Ubuntu; needs a `debian/` source package next to nfpm.yaml, kept
+      in sync, GPG-signed uploads, built per Ubuntu release; Fedora's equivalent is COPR). Worth it once Ubuntu
+      users ask for updates. Snap: no (hidraw needs Store approval for a `hidraw` / `custom-device` slot).
+      Flatpak: possible (`--device=all`, udev rule by hand), not in Ubuntu's App Center
 - [ ] More devices: collect `--list` / `--debug` / `squire-probe` output from users
 - [ ] Bluetooth settings over FFF0 once captured
 - [ ] Gradient thickness not judged by eye yet
