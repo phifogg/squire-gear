@@ -14,8 +14,8 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
 
 ## Layout
 ```
-squire.py          the CLI (--json, --swiftbar, --notify, --list, --settings, --keyboard-settings, --debug, --dry-run,
-                   --set-*, --version) + __version__ (release.yml, install.sh, build-packages.sh read it with sed);
+squire.py          the CLI (--json, --swiftbar, --notify, --list, --settings, --keyboard-settings, --check-firmware,
+                   --debug, --dry-run, --set-*, --version) + __version__ (release.yml, install.sh, build-packages.sh read it with sed);
                    nothing else: window, tray and tests import from squirelib (the CLI works on core.MOUSE / KEYBOARD)
 devices.json       device models: ids, routes, commands + confirmation status, capability parameters + reply offsets
 protocol.json      real replies / writes captured from hardware = shared test vectors (Python and Swift tests)
@@ -26,7 +26,8 @@ squirelib/         registry.py (loads + checks devices.json, stdlib only; `pytho
                    read-back check), session.py (Sessions: packet() gate, query, read_*, write_verified),
                    core.py (DEVICES, CAPABILITIES, TARGETS, SESSIONS, read_all, read_*_settings, apply_change),
                    settings.py (Mouse/KeyboardSettings), bluetooth.py (BlueZ levels), writes.py (set_* for the CLI),
-                   lighting_memory.py (keyboard-lighting.json), presets.py (key presets), notify.py, swiftbar.py;
+                   lighting_memory.py (keyboard-lighting.json), presets.py (key presets), notify.py, swiftbar.py,
+                   firmware.py (update check against Gear Link; the only module that talks to a server);
                    state.py: state_dir(), SQUIRE_STATE_DIR overrides it (every test module sets it to a temp folder)
 test_*.py          unit tests, no hardware (fake HID device; test_devices.py: checker, installers copy every file)
 install.sh         macOS: venv + hidapi into ~/Library/Application Support/squire-gear, SwiftBar plugin
@@ -66,6 +67,7 @@ Squire.app/Contents/MacOS/Squire --demo --settings --plain   # plain stage (no d
 "$HOME/Library/Application Support/squire-gear/venv/bin/python" ".../squire.py" --list   # macOS: venv, not system python
 # Linux (system python3, no hidapi):
 python3 squire.py --list | --debug | --settings [--json] | --keyboard-settings [--json]   # read-only
+python3 squire.py --check-firmware [--json]    # reads + one request to gearlink.asus.com
 python3 linux/squire_tray.py --debug
 python3 linux/squire_settings.py [--demo] [--plain] [--screenshot PATH [ZONE]]   # close the installed one first (same app id)
 ./linux/install.sh [--no-udev] [--no-start]
@@ -218,6 +220,15 @@ Swift scope stays pragmatic: no split of SquireCore into separate SwiftPM target
 - IOKit: never reuse an IOHIDDevice for more than one query (report callbacks cannot be removed: use-after-free).
   Fresh device from the service per query, never open the manager, free buffers only after the device is released.
   Regression check: `swift run squire-probe --repeat 60` must not crash.
+- **Network**: the only request is the firmware check (squirelib/firmware.py, SquireCore Firmware.swift; same
+  vectors in protocol.json `firmware`). Only on `--check-firmware`, "Check now", or daily when the user turned
+  "Check daily" on (off by default; owner 2026-12-04). Both live on the settings window's "Firmware updates" page
+  (sidebar entry below the devices; not in the menu, owner's choice); the window's top bar button is "Read devices
+  again" on device pages and "Check for new firmware" there. The daily check runs in the tray / menu bar
+  app: a day after the last success, an hour after a failure or an asleep device. Linux keeps the switch in
+  state_dir()/firmware.json (window writes, tray reads every tick), the Mac in UserDefaults. Notifies once per
+  device and published version. It sends the cable pid and nothing else: no serial, no versions, no user data;
+  User-Agent "Squire". Never downloads or applies firmware.
 - `ff aa` is provisional (the receiver sometimes sends it before the real reply): "asleep" only if no valid reply
   arrives within the timeout. 0 % and not charging = asleep.
 - "Asleep" holds for one physical interface only. The Keris ships with its own Omni (same pid 1ace), so two receivers
@@ -269,6 +280,15 @@ red, blue-red, sunset, lime-cyan, yellow-magenta, pink-purple, spectrum) + custo
 AC's "lighting off" also sends `03 51 36 00 00 01` to the mouse (unknown; Squire does not send it). AC has no
 per-key mode. Sources: G-Helper `app/Peripherals/{Keyboard/AsusKeyboard.cs, Mouse/AsusMouse.cs}`,
 `Models/Falchion.cs`, `Models/KerisIIOrigin.cs`, `AuraKeyboardLayouts.cs`.
+Firmware updates (2026-12-04): ASUS Gear Link (gearlink.asus.com, browser tool) asks
+`/api/v1/firmware-update-tools/manifests?pids%5B%5D=<cable pid, decimal>&os=Windows` (literal `[]` = 400; `os` only
+`Windows` / `Mac OS`, the latter `[]`) -> deviceFWVersion, dongleFWVersion (the receiver the device ships with),
+toolVersion, filename (a Windows .exe in a zip), lastModified. Keris 7180 = 1c0c: device 1.00.10, dongle 7.00.07.
+`[]` for the Falchion (6916 = 1b04, not a Gear Link device) and the Omni alone (6862). Gear Link compares
+dot-separated parts as numbers. `/view/<pid>/manifest.json` = its device page bundle (not firmware). The Keris box
+holds its own Omni (same pid 1ace); a receiver's firmware is also its USB bcdDevice (0x0708 = 07.00.08). Armoury
+Crate's own update channel (covers the keyboard) is not known: capture its Update Center on Windows (Armoury Crate
+Gear for Mac does not check, see Related projects).
 Windows capture setup (owner's PC): USBPcap, Omni = \\.\USBPcap2 device 8, USBPcapCMD via Start-Process (hidden).
 
 ## Roadmap (open)
@@ -276,11 +296,16 @@ Done so far: 0.1–0.5.0 (batteries, wired, notifications, macOS app, Linux tray
 keyboard configuration incl. per-key colours and presets on both platforms, Bluetooth battery); details in git
 history and PRs.
 - [ ] Refactoring stage 5: a second model (see Architecture; cleanup steps 1–5 done)
+- [ ] Hide "Show bytes" in the apply bar for most users (Mac: only while Option is held, like the popover's debug
+      section; Linux: an equivalent, e.g. a hidden toggle); it is a developer aid
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget
 - [ ] Battery history log (CSV: time, percent, charging, mV per poll) to check whether % steps down while mV drifts
       (keyboard stayed at 78 % a day while mV went ~4088 -> ~4080); later "time remaining"
+- [ ] Firmware update notice: done for the Keris + its Omni (Gear Link; CLI, settings window page on both, daily
+      opt-in, notice once per version). Next: the keyboard via Armoury Crate's channel (capture its Update Center). Applying
+      firmware stays out (Windows tools only; a flasher of our own could brick a device)
 - [ ] Maybe "check for updates" against GitHub releases
 - [ ] Linux: KDE Plasma, Waybar/Polybar module using `--json`; rpm not tested on Fedora
 - [ ] More devices: collect `--list` / `--debug` / `squire-probe` output from users
@@ -302,6 +327,16 @@ history and PRs.
 - SwiftBar: https://github.com/swiftbar/SwiftBar
 - OpenRGB (GPL-2.0): https://gitlab.com/CalcProgrammer1/OpenRGB; ASUS packets in
   `Controllers/AsusAuraUSBController/`, SDK in `Documentation/OpenRGBSDK.md` (TCP 6742, lighting only)
+- Armoury Crate Gear for Mac (ASUS, com.asus.acgearmac; 1.4.11 looked at 2026-12-04, bundle only, never run against
+  the devices): a Go binary (local gin web server on 127.0.0.1) + an Electron helper "ASUS NodeJS Web Framework.app".
+  Device SDKs in `Contents/Helper/ASUS NodeJS Web Framework.app/Contents/ExternalFiles/dll/{mouse,keyboard}/
+  asus_*_sdk.dylib` (config.ini), per-device React pages in `ExternalFiles/view/<decimal pid>/` (6916 = 1b04 and
+  6920 = 1b08 Falchion; 6787..6978 others; no Keris 7180): same front end as Gear Link (`isWebApp` switch). Each page
+  has a caps object (lighting, power, performance, `firmwareUpdate.versions` = fields shown, e.g. fwVersion) and
+  language XMLs in `AC_Frontend_Common/src/_ref/language/`. Firmware: it shows the installed version only; the update
+  flag (`hasFWUpdate`) counts only as web app, `checkFWUpdate` posts to the Windows host, and on a Mac the update
+  button is hidden. No ASUS update server in the bundle. A possible source of protocol facts and UI ideas
+  (device caps, option lists, strings): facts only, no code.
 - OpenLogi (MIT/Apache-2.0, Rust + GPUI): https://github.com/AprilNEA/OpenLogi; same idea for Logitech, a source of
   UX ideas: quick settings in the menu bar, "Device support" issue template asking for diag output, fixture workflow
   for user captures (no serials), low-battery notice once per discharge, per-route write ordering

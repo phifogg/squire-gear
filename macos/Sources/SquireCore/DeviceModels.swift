@@ -153,6 +153,14 @@ public struct DeviceModels: Codable, Sendable {
 
     public func receiver(_ id: String) -> Receiver? { receivers.first { $0.id == id } }
 
+    /// devices.json `firmware_updates`: the source ("gearlink"), the cable pid it is asked for, and the receiver
+    /// whose firmware the same update tool carries.
+    public struct FirmwareUpdates: Codable, Sendable, Equatable {
+        public let source: String
+        public let pid: HexID
+        public let receiver: String?
+    }
+
     public struct Receiver: Codable, Sendable {
         public let id: String
         public let name: String
@@ -196,6 +204,12 @@ public struct DeviceModels: Codable, Sendable {
         public let routes: [Route]
         public let commands: [Command]
         public let capabilities: Capabilities
+        /// Where ASUS publishes this device's newest firmware (Firmware.swift); nil = no source known.
+        public let firmwareUpdates: FirmwareUpdates?
+
+        enum CodingKeys: String, CodingKey {
+            case id, name, kind, routes, commands, capabilities, firmwareUpdates = "firmware_updates"
+        }
 
         /// `kind` as the enum icons and wording use; nil for a kind Squire does not know.
         public var batteryKind: Battery.Kind? { Battery.Kind(rawValue: kind) }

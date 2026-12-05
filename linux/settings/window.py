@@ -7,8 +7,9 @@ save once with the last saved change and only if all of them matched, stop at th
 Imports GTK: only import it from squire_settings.run(), after unsnap_environment()."""
 import sys
 import threading
+import time
 
-from squirelib import core
+from squirelib import core, firmware, notify
 from squirelib.session import WriteResult
 
 from . import common
@@ -19,6 +20,7 @@ from .widgets import Adw, Gdk, Gio, GLib, Gtk
 
 APP_ID = "io.github.phifogg.Squire.Settings"
 PAGE_CLASSES = {"mouse": MousePage, "keyboard": KeyboardPage}   # page class per model kind
+FIRMWARE = "squire.firmware"   # the sidebar entry below the devices (not a model id)
 
 CSS = """
 .squire-stage { background: alpha(@view_fg_color, 0.03); }
@@ -49,11 +51,15 @@ class Window(Adw.ApplicationWindow):
         self.loading = False
         self.applying = False
         self.apply_label = None
+        self.checking_firmware = False
+        self.firmware_error = None
 
         self.content_view = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        self.refresh_button = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Read again")
-        self.refresh_button.connect("clicked", lambda _: self.refresh())
+        # one button, the page's action: read the devices again, or (firmware page) check for new firmware
+        self.refresh_button = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Read devices again")
+        self.refresh_button.connect("clicked", lambda _: self.check_firmware() if self.device == FIRMWARE
+                                    else self.refresh())
         header.pack_start(self.refresh_button)
         self.content_view.add_top_bar(header)
         self.banner = Adw.Banner(title="Nothing is sent until you click Apply.", revealed=False)   # per page
@@ -79,16 +85,34 @@ class Window(Adw.ApplicationWindow):
         self.device_list = Gtk.ListBox(css_classes=["navigation-sidebar"])
         self.device_list.connect("row-selected", self.on_device)
         self.device_rows = {}
+        # "Firmware updates" pinned to the bottom, below a separator: stays put while the devices are read in
+        self.firmware_list = Gtk.ListBox(css_classes=["navigation-sidebar"])
+        self.firmware_list.append(self.firmware_row())
+        self.firmware_list.connect("row-selected", self.on_device)
+        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        column.append(Gtk.ScrolledWindow(child=self.device_list, vexpand=True,
+                                         hscrollbar_policy=Gtk.PolicyType.NEVER))
+        column.append(Gtk.Separator())
+        column.append(self.firmware_list)
         toolbar = Adw.ToolbarView()
         toolbar.add_top_bar(Adw.HeaderBar(show_title=True))
-        toolbar.set_content(self.device_list)
+        toolbar.set_content(column)
         return Adw.NavigationPage(title="Devices", child=toolbar)
 
-    def on_device(self, _box, r):
+    def on_device(self, box, r):
         if r is None or self.rebuilding:
             return
+        self.rebuilding = True   # one selection across both lists
+        (self.device_list if box is self.firmware_list else self.firmware_list).unselect_all()
+        self.rebuilding = False
         self.device = r.device
         self.render()
+
+    def firmware_row(self):
+        r = Adw.ActionRow(title="Firmware updates", subtitle="Newest firmware from ASUS")
+        r.add_prefix(Gtk.Image(icon_name="software-update-available-symbolic"))
+        r.device = FIRMWARE
+        return r
 
     def listed(self) -> list:
         return [device for device, page in self.pages.items() if is_present(page.battery, page.data)]
@@ -96,7 +120,8 @@ class Window(Adw.ApplicationWindow):
     def update_sidebar(self):
         """One row per device found, in devices.json order; keeps the selection while that device is listed."""
         listed = self.listed()
-        self.device = pick(listed, self.device)
+        if self.device != FIRMWARE:
+            self.device = pick(listed, self.device)
         self.rebuilding = True
         self.device_list.remove_all()
         self.device_rows = {}
@@ -111,7 +136,9 @@ class Window(Adw.ApplicationWindow):
             self.device_list.append(Gtk.ListBoxRow(child=Gtk.Label(
                 label="No devices found", css_classes=["dim-label"], margin_top=12, margin_bottom=12),
                 activatable=False, selectable=False))
-        else:
+        if self.device == FIRMWARE:
+            self.firmware_list.select_row(self.firmware_list.get_row_at_index(0))
+        elif self.device in self.device_rows:
             self.device_list.select_row(self.device_rows[self.device])
         self.rebuilding = False
 
@@ -141,6 +168,13 @@ class Window(Adw.ApplicationWindow):
 
         threading.Thread(target=worker, name="squire-read", daemon=True).start()
 
+    def update_refresh_button(self):
+        """The top bar button follows the page: Check for new firmware there, Read devices again elsewhere."""
+        firmware_page = self.device == FIRMWARE
+        self.refresh_button.set_tooltip_text("Check for new firmware" if firmware_page else "Read devices again")
+        self.refresh_button.set_sensitive(not self.checking_firmware if firmware_page
+                                          else not (self.loading or self.applying))
+
     def loaded(self, batteries, data):
         self.loading = False
         self.refresh_button.set_sensitive(True)
@@ -157,6 +191,12 @@ class Window(Adw.ApplicationWindow):
         """--screenshot PATH [ZONE] [edit ...] [nobytes]: save the window as PNG and quit (development aid)."""
         path, zone = common.SCREENSHOT[0], (common.SCREENSHOT[1:] or [None])[0]
         flags = common.SCREENSHOT[2:]
+        if zone == "firmware":           # the firmware page (last check from the firmware state)
+            if self.device != FIRMWARE:
+                self.firmware_list.select_row(self.firmware_list.get_row_at_index(0))
+                GLib.timeout_add(400, self.capture)
+                return False
+            zone = None
         mouse, keyboard = self.page_of_kind("mouse"), self.page_of_kind("keyboard")
         if zone and zone not in KB_ZONE_TITLES and zone != "keyboard" and self.device != mouse.model.id:
             self.device_list.select_row(self.device_rows[mouse.model.id])     # a mouse zone
@@ -205,6 +245,11 @@ class Window(Adw.ApplicationWindow):
         self.content_view.set_content(page)
 
     def render(self):
+        self.update_refresh_button()
+        if self.device == FIRMWARE:
+            self.banner.set_revealed(False)
+            self.content_view.set_content(self.build_firmware_page())
+            return
         page = self.page()
         if page is None:
             if not self.loading:
@@ -246,6 +291,83 @@ class Window(Adw.ApplicationWindow):
         body.append(column)
         self.content_view.set_content(body)
         self.update_preview()
+
+    # firmware ----------------------------------------------------------------------------------------------
+    def build_firmware_page(self):
+        """The daily switch (off by default), the last result and the versions; the header bar button checks. The tray runs the daily
+        check and notifies; both read the switch from the firmware state."""
+        state = firmware.load_state()
+        prefs = Adw.PreferencesPage()
+        check = Adw.PreferencesGroup(
+            title="Firmware updates",
+            description="Squire asks ASUS Gear Link (gearlink.asus.com) for the newest firmware of each device. "
+                        "It sends the device's USB product id, nothing else.")
+        daily = Adw.SwitchRow(title="Check daily", subtitle="Notifies once per new version", active=firmware.daily(state))
+        daily.connect("notify::active", lambda row, _: firmware.set_daily(row.get_active()))
+        check.add(daily)
+        # the last result; "Check for new firmware" is the header bar button on this page
+        now = Adw.ActionRow(title="Checking…" if self.checking_firmware else firmware.status_line(state),
+                            subtitle=self.firmware_error or "")
+        if self.checking_firmware:
+            now.add_suffix(Adw.Spinner())
+        check.add(now)
+        prefs.add(check)
+
+        versions = Adw.PreferencesGroup(title="Versions",
+                                        description=firmware.HOW_TO_UPDATE + " Squire does not install firmware.")
+        installed = {d: getattr(p.data, "firmware", None) for d, p in self.pages.items() if p.data is not None}
+        versions.add(self.firmware_table(firmware.page_rows(core.DEVICES.devices, state, installed)))
+        prefs.add(versions)
+        return prefs
+
+    # icon and style per firmware.status kind: green check, yellow "updated elsewhere", accent "update available"
+    FIRMWARE_ICONS = {firmware.OK: ("emblem-ok-symbolic", "success"),
+                      firmware.NEWER: ("dialog-information-symbolic", "warning"),
+                      firmware.UPDATE: ("software-update-available-symbolic", "accent"),
+                      firmware.UNKNOWN: ("content-loading-symbolic", "dim-label")}
+
+    def firmware_table(self, rows):
+        """Device | Installed | Published | Status, the versions in their own columns."""
+        grid = Gtk.Grid(column_spacing=24, row_spacing=10, margin_top=12, margin_bottom=12, margin_start=14,
+                        margin_end=14)
+        for col, title in enumerate(("Device", "Installed", "Published", "Status")):
+            grid.attach(Gtk.Label(label=title, xalign=0, css_classes=["caption-heading", "dim-label"]), col, 0, 1, 1)
+        for i, (name, mine, published, kind, text) in enumerate(rows, start=1):
+            grid.attach(Gtk.Label(label=name, xalign=0, hexpand=True), 0, i, 1, 1)
+            grid.attach(Gtk.Label(label=mine, xalign=0, css_classes=["numeric"]), 1, i, 1, 1)
+            grid.attach(Gtk.Label(label=published, xalign=0, css_classes=["numeric"]), 2, i, 1, 1)
+            icon, style = self.FIRMWARE_ICONS[kind]
+            cell = Gtk.Box(spacing=6)
+            cell.append(Gtk.Image(icon_name=icon, css_classes=[style]))
+            cell.append(Gtk.Label(label=text, xalign=0, css_classes=[style] if kind != firmware.OK else []))
+            grid.attach(cell, 3, i, 1, 1)
+        return Gtk.Frame(child=grid, css_classes=["view"])
+
+    def check_firmware(self):
+        """Check for new firmware: the same check as the tray's daily one, in this process (device_lock serialises them)."""
+        if self.checking_firmware:
+            return
+        self.checking_firmware, self.firmware_error = True, None
+        self.render()
+        receivers = {rid: r["name"] for rid, r in core.DEVICES.receivers.items()}
+
+        def worker():
+            fresh, error = [], None
+            try:
+                _, fresh = firmware.run(core.DEVICES.devices, receivers, core.SESSIONS.read_settings, time.time())
+            except Exception as e:  # network, server or device: show it on the page
+                error = f"Check failed: {e}"
+            GLib.idle_add(self.firmware_done, fresh, error)
+
+        threading.Thread(target=worker, name="squire-firmware", daemon=True).start()
+
+    def firmware_done(self, fresh, error):
+        self.checking_firmware, self.firmware_error = False, error
+        for c in fresh:   # marked as notified: the tray will not notify these again
+            notify.send_notification(*firmware.notice(c))
+        if self.device == FIRMWARE:
+            self.render()
+        return False
 
     # apply bar ---------------------------------------------------------------------------------------------
     def build_apply_bar(self):

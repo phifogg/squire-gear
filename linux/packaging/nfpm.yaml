@@ -104,6 +104,9 @@ contents:
   - src: squirelib/core.py
     dst: /usr/share/squire-gear/squirelib/core.py
     file_info: {mode: 0644}
+  - src: squirelib/firmware.py
+    dst: /usr/share/squire-gear/squirelib/firmware.py
+    file_info: {mode: 0644}
   - src: squirelib/lighting_memory.py
     dst: /usr/share/squire-gear/squirelib/lighting_memory.py
     file_info: {mode: 0644}
