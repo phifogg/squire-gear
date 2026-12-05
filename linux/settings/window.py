@@ -191,6 +191,12 @@ class Window(Adw.ApplicationWindow):
         """--screenshot PATH [ZONE] [edit ...] [nobytes]: save the window as PNG and quit (development aid)."""
         path, zone = common.SCREENSHOT[0], (common.SCREENSHOT[1:] or [None])[0]
         flags = common.SCREENSHOT[2:]
+        if zone == "firmware":           # the firmware page (last check from the firmware state)
+            if self.device != FIRMWARE:
+                self.firmware_list.select_row(self.firmware_list.get_row_at_index(0))
+                GLib.timeout_add(400, self.capture)
+                return False
+            zone = None
         mouse, keyboard = self.page_of_kind("mouse"), self.page_of_kind("keyboard")
         if zone and zone not in KB_ZONE_TITLES and zone != "keyboard" and self.device != mouse.model.id:
             self.device_list.select_row(self.device_rows[mouse.model.id])     # a mouse zone
