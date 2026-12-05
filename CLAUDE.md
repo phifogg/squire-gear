@@ -69,7 +69,7 @@ Squire.app/Contents/MacOS/Squire --demo --settings --plain   # plain stage (no d
 python3 squire.py --list | --debug | --settings [--json] | --keyboard-settings [--json]   # read-only
 python3 squire.py --check-firmware [--json]    # reads + one request to gearlink.asus.com
 python3 linux/squire_tray.py --debug
-python3 linux/squire_settings.py [--demo] [--plain] [--screenshot PATH [ZONE]]   # close the installed one first (same app id)
+python3 linux/squire_settings.py [--demo] [--plain] [--screenshot PATH [ZONE|firmware]]   # close the installed one first (same app id)
 ./linux/install.sh [--no-udev] [--no-start]
 linux/build-packages.sh deb                    # local .deb -> linux/dist/
 ```
@@ -81,69 +81,42 @@ capability. Same layers in Python and Swift:
 1. **Transport**: moves bytes, lists devices, knows nothing about ASUS (hidraw, hidapi, IOKit, GATT, device_lock).
    The "vendor collections only" and timeout rules live here.
 2. **Route**: how one device is reached (transport, PID, interface, report ID). Priority cable, Omni, Bluetooth;
-   the Omni is a receiver several routes go through.
+   the Omni is a receiver several routes go through. Report IDs and packet lengths come only from the `Target`.
 3. **Protocol**: ASUS v2 framing once: echo search, provisional `ff aa`, exchange, write_verified, save only on a
-   match. Handles multi-chunk writes (each chunk echoed before the next), non-echo acks (`c0 81` -> `c0 82`), and
-   reads a write depends on made in the same session right before it (`12 06`, `12 04 03`).
-4. **Model = data**: devices.json (checked: stdlib checker in Python, strict Codable in Swift). Commands without
-   "confirmed" only run as --dry-run. The model id (`keris-ii-origin`) keys state and UI; `kind` is only for icons
-   and wording, so two mice can coexist.
+   match. Multi-chunk writes (each chunk echoed before the next), non-echo acks (`c0 81` -> `c0 82`), reads a write
+   depends on made in the same session right before it (`12 06`, `12 04 03`). Echo match length per command:
+   devices.json `"echo"` (default: the whole read incl. sub-command, 2 bytes of a write; lighting 4).
+4. **Model = data**: devices.json (stdlib checker in Python, strict Codable in Swift). Commands without "confirmed"
+   only run as --dry-run. The model id (`keris-ii-origin`) keys all state and UI (targets, batteries, sessions,
+   capability maps, Swift `Allowlist.Table`, readers, SettingsStore); `kind` is only for icons and wording.
 5. **Capabilities = code**: one module per capability (battery, profile, led_zones, dpi, polling, sensor, surface,
    power, kb_profile, kb_layout, kb_lighting, kb_sleep, kb_warning, per_key) with reads, parser, builders, byte
    check, read-back Change. A device's write allowlist = confirmed prefix + the owning capability's `allows()`
    (longest prefix wins: `51 31 04` polling, `51 31 06/0b` sensor, `51 31 00..03/09/0a` dpi).
-UI: a page per model, built from one editor per capability plus a drawing per model id; a model without a drawing
-gets the plain stage (one card per zone, same editors). The sidebar lists only devices found (incl. asleep, no
-access, Bluetooth only), "No devices found" + hint otherwise.
-
-Status: stages 1–3 (devices.json, transport/route/protocol split, capabilities, Swift runtime loading + capability
-split) merged in PRs #13–#15. Stage 4 (windows on editors) merged on 2026-11-28: Linux in PR #18 (.deb tested
-by the owner on Ubuntu 26.04), macOS in PR #20 (tested on the owner's Mac). Review after stage 4 (2026-11-28): runtime
-code still keyed on kind, so two models of a kind would collide. Before stage 5, five cleanup steps (no new bytes, checked
-with behaviour snapshots and --demo screenshots), each its own branch + PR:
-1. (done, PR #23) Model id as identity (Python): `Target.device`, `Battery.device`, `Sessions` and the capability maps keyed by model
-   id (`kind` a field next to it); report IDs and packet lengths only from the `Target`, no route assumed (no Omni
-   lookup per device). `--json` shows `device` = model id plus `kind`.
-2. (done, PR #24) Pages on capabilities: a page holds `caps = core.capabilities_of(model)` and maps each pending key to one
-   `Change` (`mouse_change` / `kb_change`); Show bytes lists `Change.commands(before)` (built on the read with the
-   earlier changes applied), Apply runs `core.apply_change(change, model.id)`; no `set_*` / `*_command` in the window.
-3. (done, PR #25; chunk repeat PR #26) Echo match length per command in devices.json: optional `"echo"` on a command; default = the whole read (incl.
-   the sub-command: `12 03 01` echoes the zone, captures in mouse_settings), 2 bytes of a write; lighting `"echo": 4`
-   (command + effect + chunk index). `Device.echo_length()` / `Model.echoLength()`; replaces `read_match()` and the
-   chunk rule (Python matched `12 03 xx` on 2 bytes, Swift on 3).
-4. (done, PRs #27 + 4b) squire.py down to CLI + `__version__`. 4a: the code moved into squirelib (core, settings,
-   bluetooth, writes, lighting_memory, presets, notify, swiftbar). 4b: the re-exports and the old capability constants
-   (LED_ZONES, DPI_MAX, KEYBOARD_EFFECTS, ...) are gone. Window helpers take the model's capabilities as their first
-   argument (`changes(caps, s, pending)`, `kb_edit_light(caps, k, ...)`, `can_edit_liftoff(caps, s)`; former
-   constants are functions: `editable_zones(caps)`, `dpi_keys(caps)`, `kb_effect_choices(caps)`); pages pass
-   `page.caps`. A drawing binds to its own model (`drawings/keyboard.py` MODEL). Tests use `MC` / `KC` (the mouse's /
-   keyboard's capabilities); protocol.json's builder names map through `BUILDERS` in test_squire.py. Tests that patch
-   a function patch it where it lives.
-5. (done, PRs #30 + #31) Swift the same. 5a: `Battery.device` / `Target.device` = model id (`Battery.Kind` next to it,
-   icons and wording only); `Allowlist.Table` per model id (reads, write prefixes, report IDs from all routes, byte
-   check via the model's capabilities); battery reply parsed from the devices.json layout; HIDReader / BluetoothReader
-   / `Bluetooth.merge` keyed by model id; `MouseCapabilities.of(id)` / `KeyboardCapabilities.of(id)`, `.bundled` only
-   where code picks the one mouse / keyboard. 5b: `MousePageState` / `KeyboardPageState` per model id with its caps;
-   SettingsStore keeps pages, batteries and the device shown by model id; editors take tables from `page.caps`;
-   `SettingChange` / `KeyboardChange` / SettingsEditing / KeyboardEditing take `caps:`. Still on the bundled keyboard:
-   `KeyboardLightMemory` (stored per profile, not per model) and the keyboard drawing.
-Then stage 5: a second model as proof, ideally another ASUS mouse on the same protocol (a Reddit user may test; owner
-asks then).
-Process (owner): merge each stage via PR, no release until the whole refactoring is done. Test each stage on the
-.deb: /usr/share/squire-gear has every new file, squire --version / --list / --debug / --settings /
---keyboard-settings, tray + Settings… with both devices; on the Mac swift test, squire-probe, the app.
-Checks used so far: behaviour snapshots (allowlist decisions, builders, parses) and --demo screenshots identical
-before/after a refactoring step.
+UI: a page per model holds `caps = core.capabilities_of(model)` (Swift: `MouseCapabilities.of(id)` /
+`KeyboardCapabilities.of(id)`); each pending edit maps to one `Change`: Show bytes lists `Change.commands(before)`,
+Apply runs `core.apply_change(change, model.id)`. Window helpers take `caps` first; no `set_*` in the windows. One
+editor per capability plus a drawing per model id; without a drawing the plain stage (one card per zone). The
+sidebar lists only devices found (incl. asleep, no access, Bluetooth only), "No devices found" + hint otherwise.
+Still bound to the bundled keyboard: `KeyboardLightMemory` (per profile, not per model) and the keyboard drawing.
+Tests: `MC` / `KC` = the mouse's / keyboard's capabilities, protocol.json builder names via `BUILDERS` in
+test_squire.py; patch a function where it lives.
+Next: stage 5, a second model as proof, ideally another ASUS mouse on the same protocol (a Reddit user may test;
+the owner asks then).
+Testing on the .deb: /usr/share/squire-gear has every new file, squire --version / --list / --debug / --settings /
+--keyboard-settings, tray + Settings… with both devices; on the Mac swift test, squire-probe, the app. A refactoring
+keeps behaviour snapshots (allowlist decisions, builders, parses) and --demo screenshots identical.
 Checklist for every new file / folder: linux/install.sh, linux/packaging/nfpm.yaml (one entry per file, a test
 checks it), the macOS install.sh (SwiftBar venv folder), `.github/workflows/release.yml` `paths:`. After editing
 devices.json: `cp devices.json macos/Sources/SquireCore/Resources/devices.json` (tests fail on a difference).
-Swift scope stays pragmatic: no split of SquireCore into separate SwiftPM targets while a Rust core is on the horizon.
+No split of SquireCore into separate SwiftPM targets while a Rust core is on the horizon.
 
 ## Direction
 - Configuration on Linux and macOS (since 0.3, Linux first). Helping falchion-light with PRs stays welcome.
 - Settings window, same layout and behaviour on both: devices on the left, the device drawn in the middle (own
-  neutral artwork) with clickable zones, settings for the zone on the right, apply bar with Show bytes / Revert /
-  Apply. Apply writes each changed zone, reads it back, saves once with the last and only if all matched. Keris LED
+  neutral artwork) with clickable zones, settings for the zone on the right, apply bar with Revert / Apply (and
+  "Show bytes", a developer aid shown once Option (Mac) / Alt (Linux) is pressed while the window is open, until
+  it closes). Apply writes each changed zone, reads it back, saves once with the last and only if all matched. Keris LED
   zones: logo, wheel, side (G-Helper's "Underglow"). The DPI button is on the underside: DPI is a chip, no hotspot.
 - macOS window: SwiftUI in an AppKit-managed NSWindow (never opens at launch); while open the app is a regular app
   (Dock, Cmd-Tab), on close back to accessory. Colour row = NSColorWell wrapper (LEDColorWell), not ColorPicker
@@ -220,15 +193,14 @@ Swift scope stays pragmatic: no split of SquireCore into separate SwiftPM target
 - IOKit: never reuse an IOHIDDevice for more than one query (report callbacks cannot be removed: use-after-free).
   Fresh device from the service per query, never open the manager, free buffers only after the device is released.
   Regression check: `swift run squire-probe --repeat 60` must not crash.
-- **Network**: the only request is the firmware check (squirelib/firmware.py, SquireCore Firmware.swift; same
-  vectors in protocol.json `firmware`). Only on `--check-firmware`, "Check now", or daily when the user turned
-  "Check daily" on (off by default; owner 2026-12-04). Both live on the settings window's "Firmware updates" page
-  (sidebar entry below the devices; not in the menu, owner's choice); the window's top bar button is "Read devices
-  again" on device pages and "Check for new firmware" there. The daily check runs in the tray / menu bar
-  app: a day after the last success, an hour after a failure or an asleep device. Linux keeps the switch in
-  state_dir()/firmware.json (window writes, tray reads every tick), the Mac in UserDefaults. Notifies once per
-  device and published version. It sends the cable pid and nothing else: no serial, no versions, no user data;
-  User-Agent "Squire". Never downloads or applies firmware.
+- **Network**: the only request is the firmware check (squirelib/firmware.py, SquireCore Firmware.swift; vectors
+  in protocol.json `firmware`): on `--check-firmware`, the top bar button of the settings window's "Firmware
+  updates" page (sidebar entry below the devices; not in the menu, owner's choice), or daily if "Check daily" is on
+  (off by default; owner 2026-12-04). The daily check runs in the tray / menu bar app: a day after a success, an
+  hour after a failure or an asleep device; the switch lives in state_dir()/firmware.json (Linux: window writes,
+  tray reads every tick) or UserDefaults (Mac). Notifies once per device and published version. Sends the cable
+  pid only (no serial, versions or user data), User-Agent "Squire". Never downloads or applies firmware. Versions
+  are shown with two-digit parts (Gear Link's 1.00.10 = 01.00.10).
 - `ff aa` is provisional (the receiver sometimes sends it before the real reply): "asleep" only if no valid reply
   arrives within the timeout. 0 % and not charging = asleep.
 - "Asleep" holds for one physical interface only. The Keris ships with its own Omni (same pid 1ace), so two receivers
@@ -292,22 +264,21 @@ Gear for Mac does not check, see Related projects).
 Windows capture setup (owner's PC): USBPcap, Omni = \\.\USBPcap2 device 8, USBPcapCMD via Start-Process (hidden).
 
 ## Roadmap (open)
-Done so far: 0.1–0.5.0 (batteries, wired, notifications, macOS app, Linux tray, About + icon-only mode, mouse and
-keyboard configuration incl. per-key colours and presets on both platforms, Bluetooth battery); details in git
-history and PRs.
-- [ ] Refactoring stage 5: a second model (see Architecture; cleanup steps 1–5 done)
-- [ ] Hide "Show bytes" in the apply bar for most users (Mac: only while Option is held, like the popover's debug
-      section; Linux: an equivalent, e.g. a hidden toggle); it is a developer aid
+Done so far: 0.1–0.6.0 (batteries, wired, notifications, macOS app, Linux tray, About + icon-only mode, mouse and
+keyboard configuration incl. per-key colours and presets on both platforms, Bluetooth battery, firmware update
+check for the Keris + its Omni); details in git history and PRs.
+- [ ] Stage 5: a second model (see Architecture)
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget
 - [ ] Battery history log (CSV: time, percent, charging, mV per poll) to check whether % steps down while mV drifts
       (keyboard stayed at 78 % a day while mV went ~4088 -> ~4080); later "time remaining"
-- [ ] Firmware update notice: done for the Keris + its Omni (Gear Link; CLI, settings window page on both, daily
-      opt-in, notice once per version). Next: the keyboard via Armoury Crate's channel (capture its Update Center). Applying
+- [ ] Firmware check for the keyboard: needs Armoury Crate's update channel (capture its Update Center). Applying
       firmware stays out (Windows tools only; a flasher of our own could brick a device)
 - [ ] Maybe "check for updates" against GitHub releases
-- [ ] Linux: KDE Plasma, Waybar/Polybar module using `--json`; rpm not tested on Fedora
+- [ ] Linux: KDE Plasma, Waybar/Polybar module using `--json`; rpm not tested on Fedora. App Center's "Manage"
+      lists snaps and .debs opened in it, not apt-installed packages; its own AppStream reader ignores
+      /usr/share/metainfo (checked 2026-12-05), so icon, licence and publisher need a repository (PPA)
 - [ ] Future: Launchpad PPA (apt updates for Ubuntu; needs a `debian/` source package next to nfpm.yaml, kept
       in sync, GPG-signed uploads, built per Ubuntu release; Fedora's equivalent is COPR). Worth it once Ubuntu
       users ask for updates. Snap: no (hidraw needs Store approval for a `hidraw` / `custom-device` slot).
@@ -331,16 +302,13 @@ history and PRs.
 - SwiftBar: https://github.com/swiftbar/SwiftBar
 - OpenRGB (GPL-2.0): https://gitlab.com/CalcProgrammer1/OpenRGB; ASUS packets in
   `Controllers/AsusAuraUSBController/`, SDK in `Documentation/OpenRGBSDK.md` (TCP 6742, lighting only)
-- Armoury Crate Gear for Mac (ASUS, com.asus.acgearmac; 1.4.11 looked at 2026-12-04, bundle only, never run against
-  the devices): a Go binary (local gin web server on 127.0.0.1) + an Electron helper "ASUS NodeJS Web Framework.app".
-  Device SDKs in `Contents/Helper/ASUS NodeJS Web Framework.app/Contents/ExternalFiles/dll/{mouse,keyboard}/
-  asus_*_sdk.dylib` (config.ini), per-device React pages in `ExternalFiles/view/<decimal pid>/` (6916 = 1b04 and
-  6920 = 1b08 Falchion; 6787..6978 others; no Keris 7180): same front end as Gear Link (`isWebApp` switch). Each page
-  has a caps object (lighting, power, performance, `firmwareUpdate.versions` = fields shown, e.g. fwVersion) and
-  language XMLs in `AC_Frontend_Common/src/_ref/language/`. Firmware: it shows the installed version only; the update
-  flag (`hasFWUpdate`) counts only as web app, `checkFWUpdate` posts to the Windows host, and on a Mac the update
-  button is hidden. No ASUS update server in the bundle. A possible source of protocol facts and UI ideas
-  (device caps, option lists, strings): facts only, no code.
+- Armoury Crate Gear for Mac (ASUS, com.asus.acgearmac 1.4.11, bundle looked at 2026-12-04, never run against the
+  devices): Go binary (local gin server on 127.0.0.1) + Electron helper "ASUS NodeJS Web Framework.app" with device
+  SDKs in `.../ExternalFiles/dll/{mouse,keyboard}/asus_*_sdk.dylib` and per-device React pages in
+  `ExternalFiles/view/<decimal pid>/` (Falchion 6916 / 6920, no Keris 7180), the same front end as Gear Link. Each
+  page has a caps object (lighting, power, performance, firmware fields) and language XMLs in
+  `AC_Frontend_Common/src/_ref/language/`. Firmware: installed version only, no update check on a Mac, no update
+  server in the bundle. A source of facts and UI ideas (caps, option lists, strings), no code.
 - OpenLogi (MIT/Apache-2.0, Rust + GPUI): https://github.com/AprilNEA/OpenLogi; same idea for Logitech, a source of
   UX ideas: quick settings in the menu bar, "Device support" issue template asking for diag output, fixture workflow
   for user captures (no serials), low-battery notice once per discharge, per-route write ordering
