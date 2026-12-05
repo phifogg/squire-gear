@@ -76,6 +76,17 @@ def is_newer(published: Optional[str], installed: Optional[str]) -> bool:
     return a + (0,) * (n - len(a)) > b + (0,) * (n - len(b))
 
 
+def shown(version: Optional[str], missing: str = "–") -> str:
+    """A version as the devices report it, two digits per part: Gear Link's '1.00.10' -> '01.00.10', so the
+    installed and published columns line up. Anything that is not a version is shown as it is."""
+    if not version:
+        return missing
+    try:
+        return ".".join(f"{p:02d}" for p in version_parts(version))
+    except ValueError:
+        return version
+
+
 def gearlink_url(pids: list) -> str:
     """The manifest URL for cable pids (hex strings from devices.json), sent as decimal numbers."""
     query = [("pids[]", str(int(pid, 16))) for pid in pids] + [("os", "Windows")]
@@ -192,8 +203,8 @@ def new_notices(checks: list[Check], state: dict) -> list[Check]:
 
 def notice(c: Check) -> tuple[str, str]:
     """Notification title and body for one available update."""
-    return (f"{c.name}: firmware {c.published} available",
-            f"Installed: {c.installed}. {HOW_TO_UPDATE}")
+    return (f"{c.name}: firmware {shown(c.published, '?')} available",
+            f"Installed: {shown(c.installed, '?')}. {HOW_TO_UPDATE}")
 
 
 def status_line(state: dict) -> str:
@@ -202,10 +213,10 @@ def status_line(state: dict) -> str:
     when = state.get("checked")
     if not when:
         return "Firmware: not checked yet"
-    stamp = time.strftime("%d.%m. %H:%M", time.localtime(when))
+    stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(when))
     updates = [c for c in checks if c.update]
     if updates:
-        return "Firmware update: " + ", ".join(f"{c.name} {c.published}" for c in updates)
+        return "Firmware update: " + ", ".join(f"{c.name} {shown(c.published, '?')}" for c in updates)
     return f"Firmware up to date (checked {stamp})"
 
 
@@ -272,11 +283,11 @@ def page_rows(devices, state: dict, installed: dict) -> list[tuple]:
     rows = []
     for d in devices:
         if not d.data.get("firmware_updates"):
-            rows.append((d.name, installed.get(d.id) or "–", "–", UNKNOWN, "No source known yet"))
+            rows.append((d.name, shown(installed.get(d.id)), "–", UNKNOWN, "No source known yet"))
             continue
         mine = [c for c in checks if c.device == d.id or c.receiver_of == d.id]
         for c in mine:
-            rows.append((c.name, c.installed or "–", c.published or "–", *status(c)))
+            rows.append((c.name, shown(c.installed), shown(c.published), *status(c)))
         if not mine:
-            rows.append((d.name, installed.get(d.id) or "–", "–", UNKNOWN, "Not checked yet"))
+            rows.append((d.name, shown(installed.get(d.id)), "–", UNKNOWN, "Not checked yet"))
     return rows

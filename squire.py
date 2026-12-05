@@ -104,7 +104,7 @@ def check_firmware(debug: bool = False, as_json: bool = False) -> int:
         covered = {c.device for c in checks}
         for c in checks:
             state = "update available" if c.update else c.note or "up to date"
-            print(f"{c.name:<22} installed {c.installed or '?':<9} published {c.published or '-':<9} {state}")
+            print(f"{c.name:<22} installed {firmware.shown(c.installed, '?'):<9} published {firmware.shown(c.published, '-'):<9} {state}")
         for d in DEVICES.devices:
             if d.id not in covered:
                 print(f"{d.name:<22} no published source known")

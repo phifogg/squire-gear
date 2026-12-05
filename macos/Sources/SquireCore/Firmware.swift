@@ -75,6 +75,14 @@ public enum Firmware {
         return parts.compactMap { Int($0) }
     }
 
+    /// A version as the devices report it, two digits per part: Gear Link's "1.00.10" -> "01.00.10", so the
+    /// installed and published columns line up. Anything that is not a version is shown as it is.
+    public static func shown(_ version: String?, missing: String = "–") -> String {
+        guard let version, !version.isEmpty else { return missing }
+        guard let parts = versionParts(version) else { return version }
+        return parts.map { String(format: "%02d", $0) }.joined(separator: ".")
+    }
+
     /// True only if both are versions and published is higher (part by part, as numbers, like Gear Link).
     public static func isNewer(_ published: String?, than installed: String?) -> Bool {
         guard let published, let installed, let a = versionParts(published), let b = versionParts(installed)
@@ -176,8 +184,8 @@ public enum Firmware {
 
     /// Notification title and body for one available update.
     public static func notice(_ check: Check) -> (title: String, body: String) {
-        ("\(check.name): firmware \(check.published ?? "?") available",
-         "Installed: \(check.installed ?? "?"). \(howToUpdate)")
+        ("\(check.name): firmware \(shown(check.published, missing: "?")) available",
+         "Installed: \(shown(check.installed, missing: "?")). \(howToUpdate)")
     }
 
     // MARK: settings window page
@@ -212,18 +220,18 @@ public enum Firmware {
         var rows: [Row] = []
         for model in models.devices {
             guard model.firmwareUpdates != nil else {
-                rows.append(Row(name: model.name, installed: installed[model.id] ?? "–", published: "–",
+                rows.append(Row(name: model.name, installed: shown(installed[model.id]), published: "–",
                                 status: .unknown, text: "No source known yet"))
                 continue
             }
             let mine = state.checks.filter { $0.device == model.id || $0.receiverOf == model.id }
             rows += mine.map { check in
                 let (status, text) = Self.status(check)
-                return Row(name: check.name, installed: check.installed ?? "–", published: check.published ?? "–",
+                return Row(name: check.name, installed: shown(check.installed), published: shown(check.published),
                            status: status, text: text)
             }
             if mine.isEmpty {
-                rows.append(Row(name: model.name, installed: installed[model.id] ?? "–", published: "–",
+                rows.append(Row(name: model.name, installed: shown(installed[model.id]), published: "–",
                                 status: .unknown, text: "Not checked yet"))
             }
         }
@@ -235,10 +243,11 @@ public enum Firmware {
         guard let checked = state.checked else { return "Firmware: not checked yet" }
         let updates = state.checks.filter(\.update)
         if !updates.isEmpty {
-            return "Firmware update: " + updates.map { "\($0.name) \($0.published ?? "?")" }.joined(separator: ", ")
+            return "Firmware update: " + updates.map { "\($0.name) \(shown($0.published, missing: "?"))" }.joined(separator: ", ")
         }
         let formatter = DateFormatter()
-        formatter.dateFormat = "dd.MM. HH:mm"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
         return "Firmware up to date (checked \(formatter.string(from: Date(timeIntervalSince1970: checked))))"
     }
 }
