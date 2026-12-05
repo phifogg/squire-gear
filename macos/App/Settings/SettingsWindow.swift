@@ -11,6 +11,7 @@ import SquireCore
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     static let shared = SettingsWindowController()
     private var window: NSWindow?
+    private var flagsMonitor: Any?
 
     func show() {
         if window == nil {
@@ -34,6 +35,15 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         // LSUIElement keeps Squire out of the Dock and ⌘-Tab; while the window is open it is a regular app, so the
         // window can be found there like any other (and like the Linux window in GNOME's dock / Alt+Tab).
         NSApp.setActivationPolicy(.regular)
+        if NSEvent.modifierFlags.contains(.option) { SettingsStore.shared.bytesUnlocked = true }
+        if flagsMonitor == nil {
+            flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+                if event.modifierFlags.contains(.option), let window = self?.window, event.window === window {
+                    Task { @MainActor in SettingsStore.shared.bytesUnlocked = true }
+                }
+                return event
+            }
+        }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
         SettingsStore.shared.refresh()
@@ -42,6 +52,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     /// Back to menu bar only once the window is closed.
     func windowWillClose(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        SettingsStore.shared.bytesUnlocked = false   // the developer aid hides again (the window object is kept)
+        SettingsStore.shared.showBytes = false
     }
 
     /// `--screenshot PATH`: save the window as PNG (development aid, like the Linux window's --screenshot).
@@ -308,7 +320,10 @@ struct ApplyBar: View {
             Text(store.applyStatus).font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Toggle("Show bytes", isOn: $store.showBytes).toggleStyle(.button)
+                if store.bytesUnlocked || store.showBytes {   // hidden until Option is held (developer aid)
+                    Toggle("Show bytes", isOn: $store.showBytes).toggleStyle(.button)
+                        .help("The packets Apply will send")
+                }
                 Spacer()
                 Button("Revert") { store.revert() }
                     .disabled(!store.isDirty || store.applying)

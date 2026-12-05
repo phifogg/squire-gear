@@ -53,6 +53,12 @@ class Window(Adw.ApplicationWindow):
         self.apply_label = None
         self.checking_firmware = False
         self.firmware_error = None
+        # "Show bytes" is a developer aid: hidden until Alt is pressed while the window is open (the Mac: Option),
+        # then shown until the window closes
+        self.bytes_unlocked = False
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self.on_key)
+        self.add_controller(keys)
 
         self.content_view = Adw.ToolbarView()
         header = Adw.HeaderBar()
@@ -107,6 +113,13 @@ class Window(Adw.ApplicationWindow):
         self.rebuilding = False
         self.device = r.device
         self.render()
+
+    def on_key(self, _controller, keyval, _code, _state):
+        if keyval in (Gdk.KEY_Alt_L, Gdk.KEY_Alt_R) and not self.bytes_unlocked:
+            self.bytes_unlocked = True
+            if getattr(self, "bytes_toggle", None) is not None:
+                self.bytes_toggle.set_visible(True)
+        return False   # Alt still reaches GTK (mnemonics)
 
     def firmware_row(self):
         r = Adw.ActionRow(title="Firmware updates", subtitle="Newest firmware from ASUS")
@@ -376,7 +389,10 @@ class Window(Adw.ApplicationWindow):
         self.apply_label = Gtk.Label(xalign=0, wrap=True, max_width_chars=40, css_classes=["dim-label", "caption"])
         bar.append(self.apply_label)
         buttons = Gtk.Box(spacing=8)
-        self.bytes_toggle = Gtk.ToggleButton(label="Show bytes")
+        self.bytes_toggle = Gtk.ToggleButton(label="Show bytes", visible=self.bytes_unlocked,
+                                             tooltip_text="The packets Apply will send")
+        # hidden unless unlocked (Alt); stays visible while on, so it can be turned off again
+        self.bytes_toggle.connect("notify::active", lambda b, _: b.get_active() and b.set_visible(True))
         buttons.append(self.bytes_toggle)
         buttons.append(Gtk.Box(hexpand=True))
         self.revert_button = Gtk.Button(label="Revert")
