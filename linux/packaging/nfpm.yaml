@@ -106,6 +106,9 @@ contents:
   - src: squirelib/capabilities/surface.py
     dst: /usr/share/squire-gear/squirelib/capabilities/surface.py
     file_info: {mode: 0644}
+  - src: squirelib/board.py
+    dst: /usr/share/squire-gear/squirelib/board.py
+    file_info: {mode: 0644}
   - src: squirelib/core.py
     dst: /usr/share/squire-gear/squirelib/core.py
     file_info: {mode: 0644}
@@ -204,6 +207,9 @@ contents:
     file_info: {mode: 0644}
   - src: linux/settings/pages/__init__.py
     dst: /usr/share/squire-gear/settings/pages/__init__.py
+    file_info: {mode: 0644}
+  - src: linux/settings/pages/board.py
+    dst: /usr/share/squire-gear/settings/pages/board.py
     file_info: {mode: 0644}
   - src: linux/settings/pages/keyboard.py
     dst: /usr/share/squire-gear/settings/pages/keyboard.py
