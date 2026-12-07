@@ -27,7 +27,9 @@ squirelib/         registry.py (loads + checks devices.json, stdlib only; `pytho
                    core.py (DEVICES, CAPABILITIES, TARGETS, SESSIONS, read_all, read_*_settings, apply_change),
                    settings.py (Mouse/KeyboardSettings), bluetooth.py (BlueZ levels), writes.py (set_* for the CLI),
                    lighting_memory.py (keyboard-lighting.json), presets.py (key presets), notify.py, swiftbar.py,
-                   firmware.py (update check against Gear Link; the only module that talks to a server);
+                   firmware.py (update check against Gear Link; the only module that talks to a server),
+                   board.py (ASUS motherboard name + BIOS from Linux DMI /sys/class/dmi/id: display only, in --list
+                   and the window; None off Linux or for another vendor);
                    state.py: state_dir(), SQUIRE_STATE_DIR overrides it (every test module sets it to a temp folder)
 test_*.py          unit tests, no hardware (fake HID device; test_devices.py: checker, installers copy every file)
 install.sh         macOS: venv + hidapi into ~/Library/Application Support/squire-gear, SwiftBar plugin
@@ -35,7 +37,7 @@ install.sh         macOS: venv + hidapi into ~/Library/Application Support/squir
 linux/             squire_tray.py (AppIndicator + GTK 3: one indicator = one menu, never split per device; label
                    "⌨︎ 78%  🖱︎ 80%" with U+FE0E), squire_settings.py (entry point of the GTK 4 + libadwaita window, own
                    process), settings/ (window.py = sidebar, status pages, apply bar, one Apply flow; pages/ = a page
-                   class per kind; editors/ = one per capability; drawings/ = SVG per model id; widgets.py; only
+                   class per kind, board.py = the read-only motherboard page; editors/ = one per capability; drawings/ = SVG per model id; widgets.py; only
                    widgets.py and window.py import GTK at import time, a test checks it), install.sh,
                    70-squire-gear.rules, build-packages.sh + packaging/nfpm.yaml (one config for .deb + .rpm, arch all)
 macos/             SwiftPM package + XcodeGen app project (project.yml)
@@ -69,7 +71,7 @@ Squire.app/Contents/MacOS/Squire --demo --settings --plain   # plain stage (no d
 python3 squire.py --list | --debug | --settings [--json] | --keyboard-settings [--json]   # read-only
 python3 squire.py --check-firmware [--json]    # reads + one request to gearlink.asus.com
 python3 linux/squire_tray.py --debug
-python3 linux/squire_settings.py [--demo] [--plain] [--screenshot PATH [ZONE|firmware]]   # close the installed one first (same app id)
+python3 linux/squire_settings.py [--demo] [--plain] [--screenshot PATH [ZONE|firmware|board]]   # close the installed one first (same app id)
 ./linux/install.sh [--no-udev] [--no-start]
 linux/build-packages.sh deb                    # local .deb -> linux/dist/
 ```
@@ -258,9 +260,16 @@ Firmware updates (2026-12-04): ASUS Gear Link (gearlink.asus.com, browser tool) 
 toolVersion, filename (a Windows .exe in a zip), lastModified. Keris 7180 = 1c0c: device 1.00.10, dongle 7.00.07.
 `[]` for the Falchion (6916 = 1b04, not a Gear Link device) and the Omni alone (6862). Gear Link compares
 dot-separated parts as numbers. `/view/<pid>/manifest.json` = its device page bundle (not firmware). The Keris box
-holds its own Omni (same pid 1ace); a receiver's firmware is also its USB bcdDevice (0x0708 = 07.00.08). Armoury
-Crate's own update channel (covers the keyboard) is not known: capture its Update Center on Windows (Armoury Crate
-Gear for Mac does not check, see Related projects).
+holds its own Omni (same pid 1ace); a receiver's firmware is also its USB bcdDevice (0x0708 = 07.00.08).
+Armoury Crate's update channel (investigated on Windows 2026-12-07; covers the keyboard): the ROG Live Service
+(`ROGLiveService.exe`, LocalSystem) asks `rog-live-service.asus.com` over HTTPS: `POST /developer/api-token-auth/`
+-> JWT (the request's `Token` is computed per request in `CheckPlugin.dll`, a captured one is refused with 400; not
+reversed and not to be), then `/developer/aura/v2/profiles/` (`{"flags":{detail,latest,gaming},"requests":
+[{"parameters":"<PID>"}]}`) -> package ids, `/developer/aura/v2/profiles/details/` (`{"softwares":[ids]}`) -> version,
+date, download URL, md5, sha256; firmware = `category` 34 (zip with an ASUS flasher exe). AC's logical PIDs: Falchion
+`0B051B06` via the Omni (1b04 wired, 1b08 a third profile), Keris 1c0e via the Omni (1c0f BLE, 1c0c wired). Packages
+seen: Falchion 21066 (5.00.13), Omni 40703 (7.00.08), Keris 41383 (1.00.10). Cache: `C:\ProgramData\ASUS\ROG Live
+Service\deviceinfo.ini` (Firmware_LocalVersion / Firmware_ServerVersion). Armoury Crate Gear for Mac does not check.
 Windows capture setup (owner's PC): USBPcap, Omni = \\.\USBPcap2 device 8, USBPcapCMD via Start-Process (hidden).
 
 ## Roadmap (open)
@@ -273,8 +282,10 @@ check for the Keris + its Omni); details in git history and PRs.
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget
 - [ ] Battery history log (CSV: time, percent, charging, mV per poll) to check whether % steps down while mV drifts
       (keyboard stayed at 78 % a day while mV went ~4088 -> ~4080); later "time remaining"
-- [ ] Firmware check for the keyboard: needs Armoury Crate's update channel (capture its Update Center). Applying
-      firmware stays out (Windows tools only; a flasher of our own could brick a device)
+- [ ] Firmware check for the keyboard: AC's channel needs a per-request token (see Protocol, Firmware updates), so
+      no source for now. Applying firmware stays out (Windows tools only; a flasher of our own could brick a device)
+- [ ] Motherboard: shown read-only on Linux (squirelib/board.py, 2026-12-07); its lighting / sensors need SMBus and a
+      kernel driver (OpenRGB's domain), not planned. No tray entry, not on macOS
 - [ ] Maybe "check for updates" against GitHub releases
 - [ ] Linux: KDE Plasma, Waybar/Polybar module using `--json`; rpm not tested on Fedora. App Center's "Manage"
       lists snaps and .debs opened in it, not apt-installed packages; its own AppStream reader ignores

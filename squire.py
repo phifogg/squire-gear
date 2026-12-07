@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # squirelib/ sits nex
 # writes: the set_* calls; bluetooth, presets, notify, swiftbar). The CLI talks to the one mouse and keyboard model
 # devices.json has (core.MOUSE / core.KEYBOARD).
 from squirelib.bluetooth import read_bluetooth  # noqa: E402
+from squirelib.board import read_board  # noqa: E402
 from squirelib.capabilities import kb_lighting  # noqa: E402
 from squirelib.core import (  # noqa: E402
     BLUETOOTH_PIDS, CAPABILITIES, DEVICES, KEYBOARD, MOUSE, SESSIONS, VID, read_all, read_keyboard_settings,
@@ -123,6 +124,9 @@ def list_devices(hid=None) -> None:
             pid = next(p for p, d in BLUETOOTH_PIDS.items() if d == b.device)
             level = f"{b.percent}%" if b.percent is not None else b.status
             print(f"pid={pid:04x} bluetooth battery={level} name={b.name!r} ({b.raw.split()[0]})")
+        board = read_board()   # Linux DMI: identity only, nothing is sent
+        if board:
+            print(f"board: {board.model}  BIOS {board.bios()}  vendor={board.vendor!r}  [display only, not configurable]")
 
 
 def main() -> int:

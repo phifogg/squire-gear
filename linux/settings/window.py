@@ -10,17 +10,20 @@ import threading
 import time
 
 from squirelib import core, firmware, notify
+from squirelib.board import read_board
 from squirelib.session import WriteResult
 
 from . import common
 from .pages import NO_DEVICES, is_present, pick, sidebar_text
+from .pages import board as board_page
 from .pages.keyboard import KB_ZONE_TITLES, KeyboardPage
 from .pages.mouse import MousePage, demo_data
-from .widgets import Adw, Gdk, Gio, GLib, Gtk
+from .widgets import Adw, Gdk, Gio, GLib, Gtk, row, texture
 
 APP_ID = "io.github.phifogg.Squire.Settings"
 PAGE_CLASSES = {"mouse": MousePage, "keyboard": KeyboardPage}   # page class per model kind
 FIRMWARE = "squire.firmware"   # the sidebar entry below the devices (not a model id)
+BOARD = "squire.board"         # the ASUS motherboard, listed after the devices (read-only, not a model id)
 
 CSS = """
 .squire-stage { background: alpha(@view_fg_color, 0.03); }
@@ -46,6 +49,7 @@ class Window(Adw.ApplicationWindow):
         # one page per model, in devices.json order; keyed by the model id
         self.pages = {m.id: PAGE_CLASSES[m.kind](self, m) for m in core.DEVICES.devices if m.kind in PAGE_CLASSES}
         self.batteries: dict = {}
+        self.board = None              # the ASUS motherboard from DMI (squirelib.board), display only
         self.device = None             # model id of the page shown; None = no device found (or not read yet)
         self.rebuilding = False
         self.loading = False
@@ -133,7 +137,7 @@ class Window(Adw.ApplicationWindow):
     def update_sidebar(self):
         """One row per device found, in devices.json order; keeps the selection while that device is listed."""
         listed = self.listed()
-        if self.device != FIRMWARE:
+        if self.device not in (FIRMWARE, BOARD) or (self.device == BOARD and self.board is None):
             self.device = pick(listed, self.device)
         self.rebuilding = True
         self.device_list.remove_all()
@@ -149,6 +153,12 @@ class Window(Adw.ApplicationWindow):
             self.device_list.append(Gtk.ListBoxRow(child=Gtk.Label(
                 label="No devices found", css_classes=["dim-label"], margin_top=12, margin_bottom=12),
                 activatable=False, selectable=False))
+        if self.board is not None:
+            r = Adw.ActionRow(title=self.board.model, subtitle=board_page.TITLE, use_markup=False)
+            r.add_prefix(Gtk.Image(icon_name="application-x-firmware-symbolic"))
+            r.device = BOARD
+            self.device_list.append(r)
+            self.device_rows[BOARD] = r
         if self.device == FIRMWARE:
             self.firmware_list.select_row(self.firmware_list.get_row_at_index(0))
         elif self.device in self.device_rows:
@@ -177,7 +187,12 @@ class Window(Adw.ApplicationWindow):
                 except Exception as error:
                     print(f"squire-settings: {page.noun} read failed: {error}", file=sys.stderr)
                     data[device] = page.error_data()
-            GLib.idle_add(self.loaded, batteries, data)
+            try:
+                board = board_page.demo_board() if common.DEMO else read_board()
+            except Exception as error:
+                print(f"squire-settings: board read failed: {error}", file=sys.stderr)
+                board = None
+            GLib.idle_add(self.loaded, batteries, data, board)
 
         threading.Thread(target=worker, name="squire-read", daemon=True).start()
 
@@ -188,10 +203,11 @@ class Window(Adw.ApplicationWindow):
         self.refresh_button.set_sensitive(not self.checking_firmware if firmware_page
                                           else not (self.loading or self.applying))
 
-    def loaded(self, batteries, data):
+    def loaded(self, batteries, data, board=None):
         self.loading = False
         self.refresh_button.set_sensitive(True)
         self.batteries = batteries
+        self.board = board
         for device, page in self.pages.items():
             page.load(data[device])
         self.update_sidebar()
@@ -207,6 +223,12 @@ class Window(Adw.ApplicationWindow):
         if zone == "firmware":           # the firmware page (last check from the firmware state)
             if self.device != FIRMWARE:
                 self.firmware_list.select_row(self.firmware_list.get_row_at_index(0))
+                GLib.timeout_add(400, self.capture)
+                return False
+            zone = None
+        if zone == "board":              # the motherboard page (--demo: the sample board)
+            if self.device != BOARD:
+                self.device_list.select_row(self.device_rows[BOARD])
                 GLib.timeout_add(400, self.capture)
                 return False
             zone = None
@@ -263,6 +285,11 @@ class Window(Adw.ApplicationWindow):
             self.banner.set_revealed(False)
             self.content_view.set_content(self.build_firmware_page())
             return
+        if self.device == BOARD and self.board is not None:
+            self.banner.set_revealed(True)
+            self.banner.set_title(board_page.BANNER)
+            self.content_view.set_content(self.build_board_page(self.board))
+            return
         page = self.page()
         if page is None:
             if not self.loading:
@@ -304,6 +331,21 @@ class Window(Adw.ApplicationWindow):
         body.append(column)
         self.content_view.set_content(body)
         self.update_preview()
+
+    # motherboard -------------------------------------------------------------------------------------------
+    def build_board_page(self, board):
+        """Name, drawing, BIOS version and vendor; a link to OpenRGB for the board's lighting and sensors."""
+        page = Adw.StatusPage(title=board.model, description=board_page.DESCRIPTION)
+        page.set_paintable(texture(board_page.board_svg()))
+        group = Adw.PreferencesGroup(margin_start=12, margin_end=12, margin_top=8)
+        group.add(row("Firmware (BIOS)", board.bios()))
+        group.add(row("Board vendor", board.vendor))
+        hint = Adw.ActionRow(title="Lighting and sensors", subtitle="OpenRGB supports many ASUS boards",
+                             use_markup=False)
+        hint.add_suffix(Gtk.LinkButton(uri=board_page.OPENRGB, label="openrgb.org", valign=Gtk.Align.CENTER))
+        group.add(hint)
+        page.set_child(Adw.Clamp(maximum_size=460, child=group))
+        return page
 
     # firmware ----------------------------------------------------------------------------------------------
     def build_firmware_page(self):
