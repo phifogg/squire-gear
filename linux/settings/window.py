@@ -334,11 +334,11 @@ class Window(Adw.ApplicationWindow):
 
     # motherboard -------------------------------------------------------------------------------------------
     def build_board_page(self, board):
-        """Name, drawing, BIOS version and vendor; a link to OpenRGB for the board's lighting and sensors."""
+        """Name, drawing and vendor (the BIOS version is on the firmware page); a link to OpenRGB for the board's
+        lighting and sensors."""
         page = Adw.StatusPage(title=board.model, description=board_page.DESCRIPTION)
         page.set_paintable(texture(board_page.board_svg()))
         group = Adw.PreferencesGroup(margin_start=12, margin_end=12, margin_top=8)
-        group.add(row("Firmware (BIOS)", board.bios()))
         group.add(row("Board vendor", board.vendor))
         hint = Adw.ActionRow(title="Lighting and sensors", subtitle="OpenRGB supports many ASUS boards",
                              use_markup=False)
@@ -371,7 +371,10 @@ class Window(Adw.ApplicationWindow):
         versions = Adw.PreferencesGroup(title="Versions",
                                         description=firmware.HOW_TO_UPDATE + " Squire does not install firmware.")
         installed = {d: getattr(p.data, "firmware", None) for d, p in self.pages.items() if p.data is not None}
-        versions.add(self.firmware_table(firmware.page_rows(core.DEVICES.devices, state, installed)))
+        rows = firmware.page_rows(core.DEVICES.devices, state, installed)
+        if self.board is not None:
+            rows.append(board_page.firmware_row(self.board))   # the motherboard's BIOS, display only
+        versions.add(self.firmware_table(rows))
         prefs.add(versions)
         return prefs
 
