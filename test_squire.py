@@ -21,6 +21,7 @@ import squirelib.bluetooth  # noqa: E402,F401  (bluetooth, presets, state, write
 import squirelib.presets  # noqa: E402,F401   these names for locals)
 import squirelib.state  # noqa: E402,F401
 import squirelib.writes  # noqa: E402,F401
+import squirelib.board as board_mod  # noqa: E402
 
 MC, KC = core.CAPABILITIES[core.MOUSE.id], core.CAPABILITIES[core.KEYBOARD.id]   # the mouse's / keyboard's capabilities
 # protocol.json names the builder of each write vector (the names Squire has always used; the Swift tests map them too)
@@ -2147,6 +2148,50 @@ class KeyboardWriteTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 core.write_verified(command, "battery", lambda s: {}, lambda a, b: True, hid=backend, device=KB)
         self.assertNotIn("51 37", [p[1:3].hex(" ") for p in sent])
+
+
+class BoardReadTests(unittest.TestCase):
+    """squirelib.board.read_board() reads the ASUS motherboard from a DMI directory (no hardware, no root)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dmi = Path(tmp.name)
+        patcher = unittest.mock.patch.object(squirelib.state, "IS_LINUX", True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def write_dmi(self, **files):
+        for name, value in files.items():
+            (self.dmi / name).write_text(value + "\n")
+
+    def test_reads_an_asus_board(self):
+        self.write_dmi(board_vendor="ASUSTeK COMPUTER INC.", board_name="ROG STRIX B550-I GAMING",
+                       bios_version="3607", bios_date="03/18/2024")
+        board = board_mod.read_board(self.dmi)
+        self.assertEqual((board.vendor, board.model), ("ASUSTeK COMPUTER INC.", "ROG STRIX B550-I GAMING"))
+        self.assertEqual(board.bios(), "3607 (03/18/2024)")
+
+    def test_non_asus_board_is_ignored(self):
+        self.write_dmi(board_vendor="Gigabyte Technology Co., Ltd.", board_name="B550 AORUS", bios_version="F15")
+        self.assertIsNone(board_mod.read_board(self.dmi))
+
+    def test_missing_model_gives_none(self):
+        self.write_dmi(board_vendor="ASUSTeK COMPUTER INC.")
+        self.assertIsNone(board_mod.read_board(self.dmi))
+
+    def test_missing_bios_fields_are_empty_not_an_error(self):
+        self.write_dmi(board_vendor="ASUSTeK COMPUTER INC.", board_name="ROG STRIX B550-I GAMING")
+        board = board_mod.read_board(self.dmi)
+        self.assertEqual((board.bios_version, board.bios_date, board.bios()), ("", "", "unknown"))
+
+    def test_none_off_linux(self):
+        self.write_dmi(board_vendor="ASUSTeK COMPUTER INC.", board_name="ROG STRIX B550-I GAMING")
+        with unittest.mock.patch.object(squirelib.state, "IS_LINUX", False):
+            self.assertIsNone(board_mod.read_board(self.dmi))
+
+    def test_absent_dmi_dir_gives_none(self):
+        self.assertIsNone(board_mod.read_board(self.dmi / "does-not-exist"))
 
 
 if __name__ == "__main__":
