@@ -71,6 +71,9 @@ final class SettingsStore: ObservableObject {
     @Published var toast: String?
     @Published var failure: String?
     @Published var showBytes = false
+    /// "Show bytes" is a developer aid: its toggle appears once Option is held while the window is open (or while
+    /// clicking Settings…), like the popover's debug section, and is hidden again when the window closes.
+    @Published var bytesUnlocked = false
 
     private var forwarding: [AnyCancellable] = []
 
