@@ -1,6 +1,7 @@
 """The motherboard page: read-only, shown below the devices when Linux DMI names an ASUS board (squirelib.board).
 Not a devices.json model: no battery, no capabilities, nothing to apply. The drawing and the texts live here; the
 window builds the GTK page from them (window.build_board_page)."""
+from squirelib import firmware
 from squirelib.board import Board
 
 from ..drawings.mouse import SHIELD
@@ -10,6 +11,12 @@ BANNER = "This motherboard is shown for information only. Squire cannot configur
 DESCRIPTION = ("Squire reads ASUS keyboards and mice over USB, not the motherboard: its lighting and sensors need "
                "SMBus and a kernel-level driver.")
 OPENRGB = "https://openrgb.org"
+
+
+def firmware_row(board: Board) -> tuple:
+    """The board's row in the firmware page's table (squirelib.firmware.page_rows format): the installed BIOS;
+    Squire knows no source for published BIOS versions."""
+    return (board.model, board.bios_version or "–", "–", firmware.UNKNOWN, "Not checked by Squire")
 
 
 def demo_board() -> Board:

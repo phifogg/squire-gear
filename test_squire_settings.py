@@ -808,6 +808,12 @@ class BoardPageTests(unittest.TestCase):
         b = board.demo_board()
         self.assertEqual((b.model, b.bios()), ("ROG STRIX B550-I GAMING", "3607 (03/18/2024)"))
 
+    def test_firmware_row_shows_the_bios(self):
+        from settings.pages import board
+        from squirelib import firmware
+        self.assertEqual(board.firmware_row(board.demo_board()),
+                         ("ROG STRIX B550-I GAMING", "3607", "–", firmware.UNKNOWN, "Not checked by Squire"))
+
     def test_board_svg_is_valid_xml(self):
         from settings.pages import board
         self.assertEqual(ET.fromstring(board.board_svg()).get("viewBox"), "0 0 320 320")
