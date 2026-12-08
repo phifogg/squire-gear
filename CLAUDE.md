@@ -60,7 +60,8 @@ tools/             bump-version.sh (sets the version in every place test_version
                    (writes tests/golden/*.json: the Python core's answers the Rust core must give; test_golden.py
                    keeps them equal, so a behaviour change = re-export + reviewed diff in the same PR)
 rust/              Cargo workspace (docs/rust-core.md), crates/squire-core so far; squire-ffi + uniffi-bindgen
-                   (spike A: Swift bindings; scripts/build-macos-lib.sh, run by Xcode, writes macos/Generated/);
+                   (spike A: Swift bindings; scripts/build-macos-lib.sh, run by Xcode, writes macos/Generated/),
+                   hid-spike (spike B: battery reads via own IOKit or the hidapi crate, `--backend --repeat N`);
                    rust-toolchain.toml = the pinned release and MSRV (test_version.py keeps rust-version equal),
                    deny.toml = allowed licences
 docs/              rust-core.md (plan for one Rust core, phases + open decisions), screenshots/
