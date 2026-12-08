@@ -1,0 +1,159 @@
+# Rust core: plan
+
+Status: planning (started 2026-12-08). Nothing here is built yet. The decision of 2026-11-13 ("not now") is
+reopened by this plan; each phase below still needs the owner's go.
+
+## Why
+The core exists twice: Python `squirelib/` (~3.9k lines, Linux tray + window, CLI, SwiftBar) and Swift
+`SquireCore` + `SquireHID` (~5k lines, Mac app). devices.json and protocol.json hold them together, but every
+capability, rule and fix is written, reviewed and tested twice. One Rust core with one CLI gives:
+- one implementation of the protocol rules (allowlist, echo search, `ff aa`, write_verified, chunk repeat);
+- one CLI on both platforms (replaces `squire.py` and `squire-probe`), later a Windows capture/compare CLI;
+- a base for the local API (MQTT, OpenRGB SDK server) without a third copy.
+
+Cost (known, accepted when the owner gives the go): every behaviour is re-confirmed on hardware, Linux packages
+become per architecture (amd64 + arm64), the Mac build gets a cargo step.
+
+## Goal state
+```
+rust/                      Cargo workspace (MIT, same repo)
+  crates/squire-core       pure logic, no I/O: registry (devices.json), protocol framing, allowlist,
+                           capabilities (reads, parsers, builders, allows, Change), settings structs, key ids,
+                           presets, low battery, firmware manifest parse + version compare, Sessions generic
+                           over a Transport trait (testable with a fake device)
+  crates/squire-hid        transports: Linux hidraw (own, like squirelib/transport/hidraw.py), macOS IOKit,
+                           device_lock (same flock file as today)
+  crates/squire-bluez      Linux BlueZ Battery1 (zbus or busctl, same rules); macOS CoreBluetooth stays in Swift
+  crates/squire-net        the firmware HTTP request, nothing else talks to a server
+  crates/squire-cli        binary `squire`: today's squire.py flags and --json output
+  crates/squire-ffi        uniffi bindings for the Swift app (XCFramework, universal)
+  crates/squire-py         PyO3 module for the Linux GTK windows (if option A in phase 7)
+devices.json, protocol.json  stay at the repo root, shared test vectors (include_str! / read in tests)
+```
+UIs stay native: SwiftUI on the Mac, GTK on Linux. Layers stay as in CLAUDE.md (Transport, Route, Protocol,
+Model = data, Capabilities = code).
+
+## Ground rules for the port
+- Every rule in CLAUDE.md "Rules" becomes a Rust test before the code it guards ships (timeout > 0, vendor
+  collections only, report ID per device, confirmed commands only, never `50 02`, saves only on echo, chunk repeat
+  only for multi-chunk writes, `ff aa` provisional, asleep per interface, IOKit fresh device per query).
+- Parity first, improvements later: the Rust output equals Python's byte for byte (golden snapshots, below).
+  A behaviour change is its own PR after the port.
+- No new command, read or write, enters through the port. The allowlist is ported, not extended.
+- Each phase = its own branch + PR, merged only with tests green on Linux and macOS. No release until phase 5
+  (the CLI) is complete; the apps switch in phases 6 and 7.
+- Comments: the code is read by people who do not know the protocol by heart.
+  - Document the Rust code only. Device protocol facts (bytes, offsets, codes of a model) live in devices.json and
+    protocol.json (with notes); sources and approvals in README.md / CLAUDE.md. No references to the Python or
+    Swift code being replaced.
+  - Each module starts with `//!` docs: what the capability does and the packet layout its code builds or checks,
+    in general terms (values come from devices.json).
+  - Every public item (type, function, trait method) has a `///` comment; `cargo doc` turns them into the
+    developer reference. squire-core sets `#![warn(missing_docs)]` and CI fails on warnings.
+  - Keep it short: no comment that repeats a name. Fields stay private unless other modules need them, and a
+    field gets a comment only when its name leaves something open (an offset: into which reply?).
+  - Inside functions, comments say why, not what: a byte layout, an offset that comes from elsewhere, a rule from
+    CLAUDE.md the line enforces.
+  - Each test has a one-line `///` saying what it guards; each refused case in a list says why it is refused.
+  - Example: rust/crates/squire-core/src/capabilities/power.rs.
+- Dependencies: few, permissive licences only (cargo-deny in CI); no GPL crates, no code from G-Helper / OpenRGB.
+
+## Golden snapshots (the parity harness)
+Before any Rust code: a Python script (`tools/export_golden.py`) writes `tests/golden/*.json` from the current
+Python core:
+- allowlist decisions for every devices.json command and a grid of near-miss commands, per device and route;
+- packet framing per route (report ID, length, padding);
+- builder outputs for a grid of inputs per capability (incl. refusals and their reason);
+- parses of every protocol.json reply;
+- Change.commands(before) and read-back verdicts for typical edits;
+- CLI `--json` output for the demo captures.
+Python, Swift (where it has the function) and Rust tests all read these files. They are the "behaviour
+snapshots" CLAUDE.md already uses for refactorings, made permanent.
+
+## Phases
+Each phase lists what it does and when it is done.
+
+### Phase 0: skeleton and spikes
+- `rust/` workspace, CI job (`cargo fmt --check`, `clippy -D warnings`, `cargo test`, cargo-deny) on Linux and
+  macOS next to the Python and Swift jobs. MSRV fixed in `rust-toolchain.toml`.
+- Golden exporter + first snapshots committed; Python tests check them too.
+- Spike A: uniffi library linked into the Xcode app (universal static lib / XCFramework, one call returning a
+  string). Spike B: IOKit from Rust (objc2 / io-kit-sys) vs the hidapi crate: which one keeps the "fresh device
+  per query" rule and survives `--repeat 60`. Spike C: nfpm .deb for amd64 + arm64 from CI (cross or native runner).
+- Done when: CI green with an empty core, the three spikes written up here with a decision.
+
+### Phase 1: model and protocol (pure)
+- Registry: serde structs for devices.json with `deny_unknown_fields` plus the semantic checks of
+  `squirelib/registry.py` (same error cases; port its tests).
+- Framing, echo search (`"echo"` lengths), `ff aa` handling, allowlist (confirmed prefix + capability `allows()`,
+  longest prefix wins), report ID per Target.
+- Done when: golden allowlist + framing snapshots match; registry tests ported.
+
+### Phase 2: capabilities
+- The 14 capabilities (battery, profile, led_zones, dpi, polling, sensor, surface, power, kb_profile, kb_layout,
+  kb_lighting, kb_sleep, kb_warning, per_key) as one module each with a shared trait; Change with read-back check.
+- Mouse/KeyboardSettings parse, key ids (ISO/ANSI), presets, lighting memory file format, low-battery rules,
+  firmware manifest parse + version compare (two-digit display).
+- Done when: every protocol.json vector passes; golden builders, parses and Changes match.
+
+### Phase 3: sessions on a fake transport
+- Transport trait (enumerate, open, write, read with timeout); Sessions: exchange, query, read_settings,
+  write_verified (save once, only on a match), multi-chunk writes with per-chunk echo, `c0 81` -> `c0 82` acks,
+  reads a write depends on (`12 06`, `12 04 03`) in the same session, the Omni chunk repeat (injectable clock),
+  candidate search with "asleep ends one receiver, not the search", Bluetooth merge (HID wins).
+- Done when: the session tests of test_squire.py are ported and pass against a fake device replaying protocol.json.
+
+### Phase 4: real transports + read-only CLI
+- hidraw (descriptor parse, only nodes whose every top-level collection is vendor-defined), IOKit (per spike B),
+  device_lock on the same file as Python and Swift (`squire-gear-device.lock`) so old and new processes serialise,
+  BlueZ Battery1.
+- `squire --version --list --debug --settings --keyboard-settings --json --swiftbar`; writes only as `--dry-run`.
+- Done when: on the owner's hardware (Mac + Linux; cable, Omni, two Omnis, Bluetooth) the Rust and Python outputs
+  are identical (diffed), and `--repeat 60` style polling runs without a crash on the Mac.
+
+### Phase 5: writes, firmware, state
+- Writes enabled per capability only after the owner has compared `--dry-run` bytes with `squire.py --dry-run`,
+  then each confirmed write tested once per route (cable, Omni) with read-back. Per-key, multi-chunk lighting and
+  surface (read-before-write) get their own check.
+- `--check-firmware` (squire-net: one request, User-Agent "Squire", cable pid only), `--notify`, state_dir and
+  SQUIRE_STATE_DIR, keyboard-lighting.json, firmware.json compatible with today's files.
+- Done when: the CLI covers all of squire.py; the owner has re-confirmed every write. From here the Rust CLI can
+  ship (e.g. inside the Mac zip and the packages) while the apps still run their own cores.
+
+### Phase 6: Mac app on the Rust core
+- squire-ffi (uniffi): sessions, settings, Changes, firmware; blocking HID calls run off the main thread.
+  CoreBluetooth stays in Swift and hands levels to the core's merge.
+- Replace SquireCore + SquireHID step by step (batteries first, then settings pages, then Apply); the SwiftUI views
+  stay. squire-probe retired in favour of the Rust CLI. build-release.sh and project.yml build the universal lib.
+- Done when: `--demo --screenshot` images identical before/after, the app tested on the owner's Mac (batteries,
+  every page, Apply), Swift tests reduced to UI-side logic.
+
+### Phase 7: Linux on the Rust core
+- Decision point (owner): **A** PyO3 module: squirelib becomes a thin shim over `squire_core`, the GTK 3 tray and
+  GTK 4 window stay Python (least UI work, recommended first). **B** gtk4-rs window + ksni tray: Python gone, more
+  UI work, one language.
+- Packaging per architecture (nfpm per arch, release.yml builds amd64 + arm64), udev rule unchanged, SwiftBar
+  plugin calls the Rust CLI instead of a Python venv.
+- Done when: the .deb tested as in CLAUDE.md (every file present, CLI, tray + Settings… with both devices).
+
+### Phase 8: retire the old cores
+- Remove the Python core (or keep only the PyO3 shim) and the Swift core; CLAUDE.md layout, checklist and README
+  updated; golden snapshots stay as Rust test vectors.
+- Later, outside this plan: Windows CLI (capture/compare), local API (MQTT, OpenRGB SDK), option B if A was taken.
+
+## Open decisions (owner)
+1. Go / no go, and when: before or after stage 5 (a second model). Suggestion: a data-only second model on the
+   current code if a tester shows up; otherwise do not wait for it, the Rust core takes it later.
+2. Mac transport: own IOKit bindings or the hidapi crate (answered by spike B).
+3. Linux UI: option A or B in phase 7.
+4. Shipping the CLI: where it lives in the Mac zip (`Squire.app/Contents/MacOS/squire`?) and on Linux
+   (`/usr/bin/squire` replaces the Python wrapper).
+5. Versioning: the Rust crates share `__version__` / `MARKETING_VERSION` (release.yml checks all three).
+
+## Risks
+- Re-confirming every write on hardware takes owner time; a mistake there is the only way to send a wrong byte.
+- IOKit lifetime bugs (the use-after-free seen in Swift) can come back through FFI; spike B and the repeat test.
+- uniffi and Xcode build integration (universal binary, code signing of the bundled CLI).
+- Per-arch Linux packages: arm64 cannot be tested on the owner's hardware.
+- Two cores and one Rust core in parallel until phase 8: keep the transition short, no new capability in the
+  old cores after phase 2 unless it also goes into Rust.

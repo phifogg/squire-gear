@@ -1,0 +1,4 @@
+# Squire Rust core (sketch, see docs/rust-core.md). Only the power capability exists so far, as an example.
+[workspace]
+members = ["crates/squire-core"]
+resolver = "2"
