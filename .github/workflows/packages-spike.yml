@@ -1,0 +1,140 @@
+# Spike C (docs/rust-core.md): Linux packages of the Rust CLI for amd64 and arm64, built several ways and
+# installed on old and new distributions. Nothing is released; the packages are only the run's artifacts.
+#   build:   the binary per variant (native runner per architecture, cross-compiled arm64, static musl)
+#   package: one .deb + .rpm per variant with nfpm (architecture-independent, so one amd64 job packs all)
+#   install: every package installed and run in containers on a runner of its architecture
+name: Packages spike
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/packages-spike.yml
+      - rust/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NFPM_VERSION: "2.48.0"
+  # sha256 of nfpm_<version>_amd64.deb from https://github.com/goreleaser/nfpm/releases (checksums.txt)
+  NFPM_SHA256: "787af76e172dd5fc7cedf4d7c5a090a2f62be9001557a4db1103e270f90ddefd"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { variant: gnu-amd64-native, arch: amd64, runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
+          - { variant: gnu-arm64-native, arch: arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { variant: gnu-arm64-cross, arch: arm64, runner: ubuntu-24.04, target: aarch64-unknown-linux-gnu, cross: true }
+          - { variant: musl-amd64-native, arch: amd64, runner: ubuntu-24.04, target: x86_64-unknown-linux-musl }
+          - { variant: musl-arm64-native, arch: arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install && rustup target add ${{ matrix.target }}
+      - name: Cross linker
+        if: matrix.cross
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q gcc-aarch64-linux-gnu
+          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
+      - name: Build (no cache, so the times compare)
+        run: |
+          start=$(date +%s)
+          cargo build --locked --release -p squire-cli --target ${{ matrix.target }}
+          echo "BUILD_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+      - name: Report
+        run: |
+          bin=target/${{ matrix.target }}/release/squire
+          glibc=$(objdump -T "$bin" 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1 || true)
+          {
+            echo "### ${{ matrix.variant }}"
+            echo "- runner: ${{ matrix.runner }}, target: ${{ matrix.target }}, build: ${BUILD_SECONDS} s"
+            echo "- size: $(stat -c %s "$bin") bytes"
+            echo "- file: $(file -b "$bin")"
+            echo "- newest glibc symbol: ${glibc:-none (static)}"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p ../out && cp "$bin" ../out/squire
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bin-${{ matrix.variant }}
+          path: out/squire
+          retention-days: 7
+
+  package:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install nfpm (pinned, checksum verified)
+        run: |
+          deb="nfpm_${NFPM_VERSION}_amd64.deb"
+          curl -fsSL -o "$RUNNER_TEMP/$deb" "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/$deb"
+          echo "$NFPM_SHA256  $RUNNER_TEMP/$deb" | sha256sum -c -
+          sudo apt-get install -y "$RUNNER_TEMP/$deb"
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: bin-*
+          path: bins
+      - name: Package every variant
+        run: |
+          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' rust/Cargo.toml | head -1)"
+          export VERSION
+          mkdir -p dist rust/target/package
+          for dir in bins/bin-*; do
+            variant="${dir#bins/bin-}"
+            case "$variant" in *amd64*) export ARCH=amd64 ;; *arm64*) export ARCH=arm64 ;; esac
+            install -m 0755 "$dir/squire" rust/target/package/squire
+            mkdir -p "dist/$variant"
+            nfpm package --config rust/packaging/nfpm-spike.yaml --packager deb --target "dist/$variant/"
+            nfpm package --config rust/packaging/nfpm-spike.yaml --packager rpm --target "dist/$variant/"
+          done
+          find dist -type f | sort
+          { echo "### Packages"; find dist -type f -printf '- %P (%s bytes)\n' | sort; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: dist
+          retention-days: 7
+
+  install:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        image: ["debian:12", "ubuntu:22.04", "ubuntu:24.04", "ubuntu:26.04", "fedora:latest"]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: packages
+          path: dist
+      - name: Install and run each ${{ matrix.arch }} package on ${{ matrix.image }}
+        run: |
+          case "${{ matrix.image }}" in fedora*) ext=rpm ;; *) ext=deb ;; esac
+          status=0
+          echo "### ${{ matrix.image }} (${{ matrix.arch }})" >> "$GITHUB_STEP_SUMMARY"
+          for pkg in dist/*${{ matrix.arch }}*/*.$ext; do
+            variant="$(basename "$(dirname "$pkg")")"
+            if [ "$ext" = deb ]; then
+              cmd="dpkg -i /pkg/$(basename "$pkg") && /usr/lib/squire-gear-rust-spike/squire --version && dpkg -r squire-gear-rust-spike"
+            else
+              # How users install a downloaded rpm. Plain `rpm -i` refuses unsigned packages on current Fedora
+              # (rpm 6: "does not verify: no signature"); the first run of this spike showed it.
+              cmd="dnf install -y -q /pkg/$(basename "$pkg") && /usr/lib/squire-gear-rust-spike/squire --version && dnf remove -y -q squire-gear-rust-spike"
+            fi
+            if out=$(docker run --rm -v "$PWD/$(dirname "$pkg"):/pkg:ro" "${{ matrix.image }}" sh -c "$cmd" 2>&1); then
+              echo "- $variant: ok ($(echo "$out" | grep '^squire '))" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              status=1
+              echo "- $variant: **failed**: $(echo "$out" | tail -2 | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"
+              echo "$out"
+            fi
+          done
+          exit $status
