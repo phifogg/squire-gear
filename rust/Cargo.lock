@@ -550,6 +550,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e8e2fb0f499abb4d162f2bedad68f5ef91a1682b5a03596ddb67efd37768d100"
 
 [[package]]
+name = "squire-cli"
+version = "0.7.0-alpha"
+
+[[package]]
 name = "squire-core"
 version = "0.7.0-alpha"
 dependencies = [

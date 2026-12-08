@@ -1,0 +1,12 @@
+[package]
+name = "squire-cli"
+description = "The squire command line tool"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "squire"
+path = "src/main.rs"
