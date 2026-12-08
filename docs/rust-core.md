@@ -211,10 +211,10 @@ Results (run 48122903482, all green):
 - Fedora: `rpm -i` refuses unsigned packages on current Fedora (rpm 6: "does not verify: no signature"); the first
   run failed there. `dnf install ./file.rpm` installs them, which is what the README already tells Fedora users.
   The release .rpm is unsigned too, so the same applies to it; signing is a separate decision (a key to keep).
-Decision proposed: **native runners per architecture** (`ubuntu-24.04` + `ubuntu-24.04-arm`), **glibc** targets,
-one nfpm job for both, the install matrix (Debian 12, Ubuntu 22.04 / 24.04 / 26.04, Fedora; both architectures)
-in release.yml when phase 5 ships the CLI. musl stays the fallback if the glibc floor ever becomes a problem.
-**Owner:** accept, or prefer cross-compiling / musl.
+Decision (owner, 2026-12-08): **native runners per architecture** (`ubuntu-24.04` + `ubuntu-24.04-arm`),
+**glibc** targets, one nfpm job for both, the install matrix (Debian 12, Ubuntu 22.04 / 24.04 / 26.04, Fedora;
+both architectures) in release.yml when phase 5 ships the CLI. musl stays the fallback if the glibc floor ever
+becomes a problem.
 
 ### Phase 1: model and protocol (pure)
 - Registry: serde structs for devices.json with `deny_unknown_fields` plus the semantic checks of
