@@ -1,0 +1,291 @@
+{
+  "_comment": "before: extract() of the settings the edit is built on; packets: commands(before) (or refused); read_back: matches(after, before) for answers the read-back might give.",
+  "changes": [
+    {
+      "name": "power 5 min, 30 %",
+      "device": "keris-ii-origin",
+      "reads": ["battery"],
+      "before": {"power_off_minutes": 3, "low_warning": 20},
+      "packets": ["51 37 00 00 03 00 1e"],
+      "read_back": {
+        "wanted": {"after": {"power_off_minutes": 5, "low_warning": 30}, "matches": true},
+        "only delay": {"after": {"power_off_minutes": 5, "low_warning": 20}, "matches": false},
+        "unchanged": {"after": {"power_off_minutes": 3, "low_warning": 20}, "matches": false}
+      }
+    },
+    {
+      "name": "power never, 10 %",
+      "device": "keris-ii-origin",
+      "reads": ["battery"],
+      "before": {"power_off_minutes": 3, "low_warning": 20},
+      "packets": ["51 37 00 00 ff 00 0a"],
+      "read_back": {
+        "wanted": {"after": {"power_off_minutes": null, "low_warning": 10}, "matches": true},
+        "unchanged": {"after": {"power_off_minutes": 3, "low_warning": 20}, "matches": false}
+      }
+    },
+    {
+      "name": "polling 500 Hz",
+      "device": "keris-ii-origin",
+      "reads": ["settings"],
+      "before": {"polling_hz": 1000},
+      "packets": ["51 31 04 00 02"],
+      "read_back": {
+        "wanted": {"after": {"polling_hz": 500}, "matches": true},
+        "unchanged": {"after": {"polling_hz": 1000}, "matches": false}
+      }
+    },
+    {
+      "name": "angle snapping on",
+      "device": "keris-ii-origin",
+      "reads": ["settings"],
+      "before": {"angle_snapping": false},
+      "packets": ["51 31 06 00 01"],
+      "read_back": {
+        "wanted": {"after": {"angle_snapping": true}, "matches": true},
+        "unchanged": {"after": {"angle_snapping": false}, "matches": false}
+      }
+    },
+    {
+      "name": "angle tuning -10",
+      "device": "keris-ii-origin",
+      "reads": ["settings"],
+      "before": {"angle_tuning": 0},
+      "packets": ["51 31 0b 00 f6 ff"],
+      "read_back": {
+        "wanted": {"after": {"angle_tuning": -10}, "matches": true},
+        "other value": {"after": {"angle_tuning": 10}, "matches": false},
+        "unchanged": {"after": {"angle_tuning": 0}, "matches": false}
+      }
+    },
+    {
+      "name": "logo static 80 % green",
+      "device": "keris-ii-origin",
+      "reads": ["led_logo"],
+      "before": {"mode": "color-cycle", "brightness": 50, "color": "#ff0000"},
+      "packets": ["51 28 00 00 00 50 00 ff 00 00 00 00"],
+      "read_back": {
+        "wanted": {"after": {"mode": "static", "brightness": 80, "color": "#00ff00"}, "matches": true},
+        "other colour": {"after": {"mode": "static", "brightness": 80, "color": "#ff0000"}, "matches": false},
+        "other brightness": {"after": {"mode": "static", "brightness": 79, "color": "#00ff00"}, "matches": false},
+        "unchanged": {"after": {"mode": "color-cycle", "brightness": 50, "color": "#ff0000"}, "matches": false}
+      }
+    },
+    {
+      "name": "side off",
+      "device": "keris-ii-origin",
+      "reads": ["led_side"],
+      "before": {"mode": "color-cycle", "brightness": 50, "color": "#0000ff"},
+      "packets": ["51 28 02 00 f0 00 00 00 00 00 00 00"],
+      "read_back": {
+        "off, any brightness": {"after": {"mode": "off", "brightness": 37, "color": "#123456"}, "matches": true},
+        "unchanged": {"after": {"mode": "color-cycle", "brightness": 50, "color": "#0000ff"}, "matches": false}
+      }
+    },
+    {
+      "name": "wheel colour cycle",
+      "device": "keris-ii-origin",
+      "reads": ["led_wheel"],
+      "before": {"mode": "color-cycle", "brightness": 50, "color": "#00ff00"},
+      "packets": ["51 28 01 00 02 3c ff 00 00 00 00 00"],
+      "read_back": {
+        "colour ignored": {"after": {"mode": "color-cycle", "brightness": 60, "color": "#000000"}, "matches": true},
+        "other brightness": {"after": {"mode": "color-cycle", "brightness": 61, "color": "#ff0000"}, "matches": false},
+        "unchanged": {"after": {"mode": "color-cycle", "brightness": 50, "color": "#00ff00"}, "matches": false}
+      }
+    },
+    {
+      "name": "dpi stage 2 = 1600, colour kept",
+      "device": "keris-ii-origin",
+      "reads": ["dpi_xy", "dpi_colors"],
+      "before": {"dpi_xy": [800, 800], "color": "#c100ff"},
+      "packets": ["51 31 01 00 1f 00 c1 00 ff"],
+      "read_back": {
+        "wanted": {"after": {"dpi_xy": [1600, 1600], "color": "#c100ff"}, "matches": true},
+        "colour changed": {"after": {"dpi_xy": [1600, 1600], "color": "#123456"}, "matches": false},
+        "only X": {"after": {"dpi_xy": [1600, 800], "color": "#c100ff"}, "matches": false},
+        "unchanged": {"after": {"dpi_xy": [800, 800], "color": "#c100ff"}, "matches": false}
+      }
+    },
+    {
+      "name": "dpi stage 1 = 3200, blue",
+      "device": "keris-ii-origin",
+      "reads": ["dpi_xy", "dpi_colors"],
+      "before": {"dpi_xy": [400, 400], "color": "#ff0000"},
+      "packets": ["51 31 00 00 3f 00 00 00 ff"],
+      "read_back": {
+        "wanted": {"after": {"dpi_xy": [3200, 3200], "color": "#0000ff"}, "matches": true},
+        "colour kept": {"after": {"dpi_xy": [3200, 3200], "color": "#ff0000"}, "matches": false},
+        "unchanged": {"after": {"dpi_xy": [400, 400], "color": "#ff0000"}, "matches": false}
+      }
+    },
+    {
+      "name": "dpi stage 1 with X != Y",
+      "device": "keris-ii-origin",
+      "reads": ["dpi_xy", "dpi_colors"],
+      "before": {"dpi_xy": [800, 1600], "color": "#ff0000"},
+      "refused": "stage 1 has X 800 / Y 1600: Squire would set both alike, so it is not written"
+    },
+    {
+      "name": "dpi not read",
+      "device": "keris-ii-origin",
+      "reads": ["dpi_xy", "dpi_colors"],
+      "before": {"dpi_xy": null, "color": null},
+      "refused": "DPI stage not read: nothing written"
+    },
+    {
+      "name": "active stage 2 of 4",
+      "device": "keris-ii-origin",
+      "reads": ["profile"],
+      "before": {"dpi_stage": 1, "dpi_stage_count": 4},
+      "packets": ["51 31 09 00 02"],
+      "read_back": {
+        "wanted": {"after": {"dpi_stage": 2, "dpi_stage_count": 4}, "matches": true},
+        "count changed too": {"after": {"dpi_stage": 2, "dpi_stage_count": 3}, "matches": false},
+        "unchanged": {"after": {"dpi_stage": 1, "dpi_stage_count": 4}, "matches": false}
+      }
+    },
+    {
+      "name": "active stage 3 of 2",
+      "device": "keris-ii-origin",
+      "reads": ["profile"],
+      "before": {"dpi_stage": 1, "dpi_stage_count": 2},
+      "refused": "stage 3 is not one of the 2 on the DPI button"
+    },
+    {
+      "name": "stage count 3, active 2",
+      "device": "keris-ii-origin",
+      "reads": ["profile"],
+      "before": {"dpi_stage": 2, "dpi_stage_count": 4},
+      "packets": ["51 31 0a 00 03"],
+      "read_back": {
+        "wanted": {"after": {"dpi_stage": 2, "dpi_stage_count": 3}, "matches": true},
+        "unchanged": {"after": {"dpi_stage": 2, "dpi_stage_count": 4}, "matches": false}
+      }
+    },
+    {
+      "name": "stage count 1, active 2",
+      "device": "keris-ii-origin",
+      "reads": ["profile"],
+      "before": {"dpi_stage": 2, "dpi_stage_count": 4},
+      "refused": "stage 2 is active: choose it or a lower one first"
+    },
+    {
+      "name": "lift-off high, no surface",
+      "device": "keris-ii-origin",
+      "reads": ["liftoff"],
+      "before": {"liftoff": "low", "surface_id": 255, "surface_params": null},
+      "packets": ["51 35 ff 00 ff 01"],
+      "read_back": {
+        "wanted": {"after": {"liftoff": "high", "surface_id": 255, "surface_params": null}, "matches": true},
+        "surface lost": {"after": {"liftoff": "high", "surface_id": 0, "surface_params": null}, "matches": false},
+        "unchanged": {"after": {"liftoff": "low", "surface_id": 255, "surface_params": null}, "matches": false}
+      }
+    },
+    {
+      "name": "lift-off high, preset surface",
+      "device": "keris-ii-origin",
+      "reads": ["liftoff"],
+      "before": {"liftoff": "low", "surface_id": 0, "surface_params": "1c 34 16"},
+      "packets": ["51 35 00 00 00 01 00 1c 34 16"],
+      "read_back": {
+        "wanted": {"after": {"liftoff": "high", "surface_id": 0, "surface_params": "1c 34 16"}, "matches": true},
+        "unchanged": {"after": {"liftoff": "low", "surface_id": 0, "surface_params": "1c 34 16"}, "matches": false}
+      }
+    },
+    {
+      "name": "lift-off high, unknown surface",
+      "device": "keris-ii-origin",
+      "reads": ["liftoff"],
+      "before": {"liftoff": "low", "surface_id": 2, "surface_params": "01 02 03"},
+      "refused": "surface unknown (0x02): lift-off not written, so the surface setting is kept"
+    },
+    {
+      "name": "surface preset, keeps lift-off high",
+      "device": "keris-ii-origin",
+      "reads": ["liftoff"],
+      "before": {"liftoff": "high", "surface_id": 255, "surface_params": null},
+      "packets": ["51 35 00 00 00 01 00 1c 34 16"],
+      "read_back": {
+        "wanted": {"after": {"liftoff": "high", "surface_id": 0, "surface_params": "1c 34 16"}, "matches": true},
+        "lift-off reset": {"after": {"liftoff": "low", "surface_id": 0, "surface_params": "1c 34 16"}, "matches": false},
+        "unchanged": {"after": {"liftoff": "high", "surface_id": 255, "surface_params": null}, "matches": false}
+      }
+    },
+    {
+      "name": "surface over an unknown one",
+      "device": "keris-ii-origin",
+      "reads": ["liftoff"],
+      "before": {"liftoff": "low", "surface_id": 2, "surface_params": "01 02 03"},
+      "refused": "the mouse has surface unknown (0x02): not replaced, it may be a calibration"
+    },
+    {
+      "name": "keyboard sleep 5 min",
+      "device": "falchion-rx-lp",
+      "reads": ["battery"],
+      "before": {"sleep_minutes": 3},
+      "packets": ["51 38 00 00 03"],
+      "read_back": {
+        "wanted": {"after": {"sleep_minutes": 5}, "matches": true},
+        "unchanged": {"after": {"sleep_minutes": 3}, "matches": false}
+      }
+    },
+    {
+      "name": "keyboard warning never",
+      "device": "falchion-rx-lp",
+      "reads": ["battery"],
+      "before": {"low_warning": 20},
+      "packets": ["51 3a 00 00 00"],
+      "read_back": {
+        "wanted": {"after": {"low_warning": 0}, "matches": true},
+        "unchanged": {"after": {"low_warning": 20}, "matches": false}
+      }
+    },
+    {
+      "name": "keyboard static red",
+      "device": "falchion-rx-lp",
+      "reads": ["profile"],
+      "before": {"light_mode": "reactive", "profile": 1},
+      "packets": ["51 2c 00 00 ff 64 00 ff ff ff 00 00"],
+      "read_back": {
+        "wanted": {"after": {"light_mode": "static", "profile": 1}, "matches": true},
+        "profile switched": {"after": {"light_mode": "static", "profile": 2}, "matches": false},
+        "unchanged": {"after": {"light_mode": "reactive", "profile": 1}, "matches": false}
+      }
+    },
+    {
+      "name": "keyboard rainbow",
+      "device": "falchion-rx-lp",
+      "reads": ["profile"],
+      "before": {"light_mode": "reactive", "profile": 1},
+      "packets": ["51 2c 04 02 3e 50 00 00 02 03 0e fe be 3f 39 fe 3f 7d", "51 2c 04 01 64 f9 1d 1d", "51 2c 04 00"],
+      "read_back": {
+        "wanted": {"after": {"light_mode": "rainbow", "profile": 1}, "matches": true},
+        "unchanged": {"after": {"light_mode": "reactive", "profile": 1}, "matches": false}
+      }
+    },
+    {
+      "name": "keyboard off",
+      "device": "falchion-rx-lp",
+      "reads": ["profile"],
+      "before": {"light_mode": "reactive", "profile": 1},
+      "packets": ["51 2c 00 00 ff 04 00 ff ff 00 00 00"],
+      "read_back": {
+        "reads static": {"after": {"light_mode": "static", "profile": 1}, "matches": true},
+        "unchanged": {"after": {"light_mode": "reactive", "profile": 1}, "matches": false}
+      }
+    },
+    {
+      "name": "per-key colours",
+      "device": "falchion-rx-lp",
+      "reads": ["profile"],
+      "before": {"light_mode": "reactive", "profile": 1},
+      "packets": ["c0 81 02 00 01 ff 00 00 09 00 ff 00"],
+      "read_back": {
+        "effect changed": {"after": {"light_mode": "static", "profile": 1}, "matches": true},
+        "profile switched": {"after": {"light_mode": "reactive", "profile": 3}, "matches": false},
+        "not read": {"after": null, "matches": false}
+      }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+# The one Rust version for CI and local builds; rustup installs it on the first cargo call here.
+# It is also the MSRV: [workspace.package] rust-version in Cargo.toml names the same release.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
