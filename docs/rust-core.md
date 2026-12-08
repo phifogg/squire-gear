@@ -21,7 +21,7 @@ rust/                      Cargo workspace (MIT, same repo)
                            capabilities (reads, parsers, builders, allows, Change), settings structs, key ids,
                            presets, low battery, firmware manifest parse + version compare, Sessions generic
                            over a Transport trait (testable with a fake device)
-  crates/squire-hid        transports: Linux hidraw (own, like squirelib/transport/hidraw.py), macOS IOKit,
+  crates/squire-hid        transports: Linux hidraw (own, like squirelib/transport/hidraw.py), macOS hidapi (spike B),
                            device_lock (same flock file as today)
   crates/squire-bluez      Linux BlueZ Battery1 (zbus or busctl, same rules); macOS CoreBluetooth stays in Swift
   crates/squire-net        the firmware HTTP request, nothing else talks to a server
@@ -127,6 +127,59 @@ Results:
 Decision (owner, 2026-12-08): uniffi + universal static lib, linked via build settings, built by an Xcode phase;
 MPL-2.0 accepted for the uniffi crates.
 
+#### Spike B: IOKit from Rust vs the hidapi crate (2026-12-08, branch spike-b-iokit)
+What was built: `crates/hid-spike` (macOS only; a no-op elsewhere) reads the battery of both bundled devices the
+way the app polls: one read cycle per worker thread, under the shared device lock, the two approved battery reads
+only, vendor-defined collections only, every wait bounded (1 s). Two backends behind one trait:
+- `iokit`: own calls through objc2-io-kit / objc2-core-foundation (MIT / Apache-2.0 / Zlib). Same structure as
+  the Swift transport: an IOHIDManager that only lists (matching vendor id + pages ff00..ff02, never opened), and
+  per query a fresh IOHIDDevice created from the listed entry's service, scheduled on the thread's run loop,
+  callback registered, written, pumped, unregistered, closed and released before the callback's context and
+  buffer are freed. In Rust that order is enforced by ownership: the device object is a local of the function
+  the context and buffer outlive. 196 lines, 11 `unsafe` uses.
+- `hidapi`: the hidapi crate 2.6 (MIT; bundles the C library, built with `cc`). One `HidApi` per process, one
+  `open_path` per query, dropped after it. 91 lines, no `unsafe`. Its macOS code (`mac/hid.c`) does what our rule
+  asks: every open calls `IOHIDDeviceCreate` and starts its own read thread; close unregisters the callback,
+  joins the thread, releases the device and only then frees the buffer.
+Results (owner's Mac, both devices on one Omni):
+- Both read keyboard 57 % / mouse 63 %, the same as `squire-probe`.
+- `--repeat 60`: 60/60 with both values, no crash, for each backend.
+- 2,000 reads back to back (no pause): 2,000/2,000 for each, no crash, no missing value. Memory flat: IOKit
+  8,976 KB after 60 reads -> 8,992 KB after 2,000; hidapi 9,216 -> 9,424 KB (allocator noise, not per read).
+- Time per read cycle (both devices): hidapi median 18 ms (p99 35, slowest 350: the receiver's slow radio slot);
+  IOKit median 80 ms (p99 93). The IOKit gap is our loop (10 ms settle before the write, 20 ms run-loop slices),
+  not IOKit itself; it could be tuned, hidapi already waits on a condition variable.
+- Two traps in hidapi, both handled in the spike and to be kept in the core:
+  - It opens **exclusively** (seize) by default; the `macos-shared-device` feature makes it shared, as the app
+    and squire.py open. Without it a running Squire app and the CLI would lock each other out.
+  - It lists one entry per top-level collection; entries of one interface share the path (`DevSrvsID:<id>`).
+    The receiver has an interface mixing keyboard / consumer collections with vendor pages ffc0..ffc2, so the
+    filter must be "every collection of the path vendor-defined" (the Linux rule), not "any". With "any" that
+    interface would be opened once the vendor interface answers asleep. The path is also the interface key for
+    "asleep ends one receiver" (two Omnis = two services = two paths); LocationID is not exposed.
+- Not tested here (devices were on the Omni): cable routes and two receivers; both go through the same
+  enumerate / open path code and come back in phase 4's hardware checks.
+Costs of hidapi (weighed, accepted):
+- C inside the Rust core: the bundled library is built with `cc`, so its memory safety is C's; a lifetime bug
+  there is fixed upstream or in a patched copy, not by us directly. Every build needs a C compiler (also the
+  arm64 Linux packages of spike C; Xcode provides it on the Mac).
+- Defaults against our rules: exclusive open unless `macos-shared-device`; upstream changed this default before,
+  so an update can change behaviour.
+- Less control and diagnostics: a read thread per open device (harmless at our rate), no LocationID (a receiver
+  is its path, which changes on replug), errors as text instead of IOReturn codes in `--debug`.
+- Linux undecided: own hidraw plus hidapi on the Mac means two transport styles; hidapi's hidraw backend (not the
+  libusb one ruled out for Python) could cover Linux, but whether it lists every collection of a node, as the
+  "every collection vendor-defined" rule needs, is not checked yet.
+- Licence fine print: the C library is GPL-3 / BSD / its own licence (we use BSD); cargo-deny sees only the
+  crate's MIT. A note for the project licence decision, no blocker.
+Guards that come with it: hidapi pinned (Cargo.lock, updates reviewed), a test that devices open shared
+(`is_open_exclusive`), a test that every read passes a timeout > 0, the per-path vendor filter tested with a
+mixed interface; the spike's own IOKit backend stays as the fallback until phase 4 is done.
+Decision (owner, 2026-12-08): **hidapi crate** for the Mac transport (shared mode, per-path filter, open per
+query). Less unsafe code of our own, the lifetime rule kept by hidapi's own open/close, faster as is, and the same
+crate covers Windows for the later capture/compare CLI. Linux: own hidraw or hidapi's hidraw backend, decided in
+phase 4. CoreBluetooth stays in Swift either way.
+
 ### Phase 1: model and protocol (pure)
 - Registry: serde structs for devices.json with `deny_unknown_fields` plus the semantic checks of
   `squirelib/registry.py` (same error cases; port its tests).
@@ -149,7 +202,8 @@ MPL-2.0 accepted for the uniffi crates.
 - Done when: the session tests of test_squire.py are ported and pass against a fake device replaying protocol.json.
 
 ### Phase 4: real transports + read-only CLI
-- hidraw (descriptor parse, only nodes whose every top-level collection is vendor-defined), IOKit (per spike B),
+- hidraw (descriptor parse, only nodes whose every top-level collection is vendor-defined), macOS via hidapi
+  (spike B: shared mode, every collection of a path vendor-defined),
   device_lock on the same file as Python and Swift (`squire-gear-device.lock`) so old and new processes serialise,
   BlueZ Battery1.
 - `squire --version --list --debug --settings --keyboard-settings --json --swiftbar`; writes only as `--dry-run`.
@@ -189,7 +243,7 @@ MPL-2.0 accepted for the uniffi crates.
 ## Open decisions (owner)
 1. Go / no go, and when: before or after stage 5 (a second model). Suggestion: a data-only second model on the
    current code if a tester shows up; otherwise do not wait for it, the Rust core takes it later.
-2. Mac transport: own IOKit bindings or the hidapi crate (answered by spike B).
+2. ~~Mac transport~~ (decided 2026-12-08, spike B): the hidapi crate, shared mode; own IOKit as fallback.
 3. Linux UI: option A or B in phase 7.
 4. Shipping the CLI: where it lives in the Mac zip (`Squire.app/Contents/MacOS/squire`?) and on Linux
    (`/usr/bin/squire` replaces the Python wrapper).
