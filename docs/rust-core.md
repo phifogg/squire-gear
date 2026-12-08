@@ -76,8 +76,9 @@ Each phase lists what it does and when it is done.
 ### Phase 0: skeleton and spikes
 - One product version for Python, Swift, Rust and the Linux metainfo (done: test_version.py,
   tools/bump-version.sh).
-- `rust/` workspace, CI job (`cargo fmt --check`, `clippy -D warnings`, `cargo test`, cargo-deny) on Linux and
-  macOS next to the Python and Swift jobs. MSRV fixed in `rust-toolchain.toml`.
+- `rust/` workspace, CI job (`cargo fmt --check`, `clippy -D warnings`, `cargo test`, `cargo doc`, cargo-deny) on
+  Linux and macOS next to the Python and Swift jobs. MSRV fixed in `rust-toolchain.toml` (1.100.1, the stable
+  release of 2026-11-27; written, first CI run pending).
 - Golden exporter + first snapshots committed; Python tests check them too.
 - Spike A: uniffi library linked into the Xcode app (universal static lib / XCFramework, one call returning a
   string). Spike B: IOKit from Rust (objc2 / io-kit-sys) vs the hidapi crate: which one keeps the "fresh device
