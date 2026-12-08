@@ -22,6 +22,17 @@ targets:
       - App
       - path: ../protocol.json       # real captures: the settings window's --demo mode shows them
         buildPhase: resources
+      - path: Generated/squire_ffi.swift   # Rust core bindings (uniffi), written by the pre-build script
+        optional: true
+    preBuildScripts:
+      # Rust core (spike A, docs/rust-core.md): universal static lib + Swift bindings into macos/Generated/.
+      # Cargo rebuilds only what changed, so an unchanged core costs a second or two.
+      - name: Build Rust core
+        script: '"$SRCROOT/../rust/scripts/build-macos-lib.sh" "$CONFIGURATION"'
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(SRCROOT)/Generated/squire_ffi.swift
+          - $(SRCROOT)/Generated/libsquire_ffi.a
     dependencies:
       - package: SquireKit
         product: SquireCore
@@ -45,3 +56,8 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Rust core: the static library and its C module, both written by the "Build Rust core" phase
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/Generated
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Generated/SquireFFIC
+        OTHER_LDFLAGS: -lsquire_ffi
+        DEAD_CODE_STRIPPING: YES

@@ -25,6 +25,9 @@ on:
       - linux/settings/**
       - rust/Cargo.toml
       - rust/Cargo.lock
+      - rust/rust-toolchain.toml
+      - rust/crates/**
+      - rust/scripts/**
       - test_version.py
       - tools/bump-version.sh
 
@@ -94,6 +97,8 @@ jobs:
       - run: swift test
         working-directory: macos
       - run: brew install xcodegen
+      - run: rustup toolchain install        # the Rust core inside the app (Xcode's "Build Rust core" phase)
+        working-directory: rust
       - run: ./scripts/build-release.sh
         working-directory: macos
         env:
