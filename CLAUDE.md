@@ -56,6 +56,8 @@ macos/             SwiftPM package + XcodeGen app project (project.yml)
                        Widgets.swift. Sidebar rules + page zones in SquireCore (SettingsSidebar, PageZones); LED zones
                        are still a fixed Swift enum (logo / wheel / side): another zone name needs a case
   scripts/             build-release.sh (universal, ad-hoc signed zip), make-icon.swift
+tools/             bump-version.sh (sets the version in every place test_version.py checks)
+rust/              Cargo workspace (docs/rust-core.md), crates/squire-core so far
 docs/              rust-core.md (plan for one Rust core, phases + open decisions), screenshots/
 ```
 
@@ -214,7 +216,10 @@ No split of SquireCore into separate SwiftPM targets: a Rust core is planned (do
 - Every new real capture goes into `protocol.json` with `expect` values and notes; tests read it.
   `.pcapng` captures stay out of the repo (may contain keystrokes).
 - English everywhere: README, code, commits, issues, menu text, installer output.
-- `__version__` in squire.py and `MARKETING_VERSION` in macos/project.yml stay equal (release.yml refuses a mismatch).
+- One product version: `__version__` in squire.py, `MARKETING_VERSION` in macos/project.yml, `[workspace.package]`
+  in rust/Cargo.toml (every crate inherits it; Cargo.lock follows) and the metainfo's newest `<release>`.
+  test_version.py checks them on every push, release.yml before it builds; change them with tools/bump-version.sh.
+  Pre-releases are semver (`0.7.0-alpha`): a `type="development"` metainfo release, replaced by the next bump.
 - Commit, push, tag and release only when the owner asks.
 
 ## Protocol
@@ -329,8 +334,8 @@ Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml` (tests + builds on m
 **draft** release with six files (Mac zip, .deb, .rpm, each + .sha256). The owner writes "What's new" and publishes;
 never publish the draft unless asked.
 ```sh
-# bump __version__ in squire.py and MARKETING_VERSION in macos/project.yml, add a <release version date> on top
-# of linux/packaging/io.github.phifogg.Squire.metainfo.xml (App Center data; a test checks it), merge, then:
+tools/bump-version.sh X.Y.Z [YYYY-MM-DD]   # squire.py, project.yml, rust/Cargo.toml + .lock, metainfo <release>
+# review, merge, then:
 git tag -a vX.Y.Z -m "Squire X.Y.Z" && git push origin vX.Y.Z
 ```
 - Release notes template: `.github/release-notes.md` (`{{VERSION}}` replaced). Re-running replaces the files.

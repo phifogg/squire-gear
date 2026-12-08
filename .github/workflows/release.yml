@@ -23,6 +23,10 @@ on:
       - devices.json
       - squirelib/**
       - linux/settings/**
+      - rust/Cargo.toml
+      - rust/Cargo.lock
+      - test_version.py
+      - tools/bump-version.sh
 
 permissions:
   contents: read
@@ -41,12 +45,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: check
-        name: squire.py, project.yml and the tag must agree
+        name: squire.py, project.yml, rust/Cargo.toml, the metainfo and the tag must agree
         run: |
+          python3 -m unittest -v test_version || { echo "::error::Versions differ (see test_version.py)"; exit 1; }
           py="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' squire.py)"
-          mac="$(sed -n 's/^    MARKETING_VERSION: "\(.*\)"/\1/p' macos/project.yml)"
-          echo "squire.py: $py, project.yml: $mac, ref: $GITHUB_REF_NAME"
-          [ -n "$py" ] && [ "$py" = "$mac" ] || { echo "::error::Versions differ: squire.py $py, project.yml $mac"; exit 1; }
+          echo "version: $py, ref: $GITHUB_REF_NAME"
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$py" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match version $py"; exit 1
           fi
