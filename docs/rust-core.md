@@ -56,7 +56,8 @@ Model = data, Capabilities = code).
     CLAUDE.md the line enforces.
   - Each test has a one-line `///` saying what it guards; each refused case in a list says why it is refused.
   - Example: rust/crates/squire-core/src/capabilities/power.rs.
-- Dependencies: few, permissive licences only (cargo-deny in CI); no GPL crates, no code from G-Helper / OpenRGB.
+- Dependencies: few, permissive licences only (cargo-deny in CI), plus MPL-2.0 for the uniffi crates (by name, owner
+  2026-12-08); no GPL crates, no code from G-Helper / OpenRGB.
 
 ## Golden snapshots (the parity harness)
 Done in phase 0: `tools/export_golden.py` writes `tests/golden/*.json` from the current Python core (well under a
@@ -96,6 +97,35 @@ Each phase lists what it does and when it is done.
   string). Spike B: IOKit from Rust (objc2 / io-kit-sys) vs the hidapi crate: which one keeps the "fresh device
   per query" rule and survives `--repeat 60`. Spike C: nfpm .deb for amd64 + arm64 from CI (cross or native runner).
 - Done when: CI green with an empty core, the three spikes written up here with a decision.
+
+#### Spike A: uniffi in the Xcode app (2026-12-08, branch spike-a-uniffi)
+What was built: `crates/squire-ffi` (uniffi 0.33, proc macros, no UDL) exports `core_version() -> String`;
+`crates/uniffi-bindgen` is the generator as a workspace binary, so it always matches the library's uniffi version.
+`rust/scripts/build-macos-lib.sh [debug|release]` builds both Apple targets, merges them with `lipo` and generates
+the Swift side from the static library itself (library mode; no cdylib needed) into `macos/Generated/`
+(git-ignored): `libsquire_ffi.a`, `SquireFFIC/` (header + module map) and `squire_ffi.swift`. project.yml runs it
+as the Squire target's first build phase ("Build Rust core") and links the library through build settings
+(`LIBRARY_SEARCH_PATHS`, `SWIFT_INCLUDE_PATHS`, `OTHER_LDFLAGS -lsquire_ffi`); the generated Swift file is a source
+of the app target. `Squire --rust-core` prints the string and quits (development aid, sends nothing).
+Results:
+- Works from a clean checkout: `build-release.sh` (and plain `xcodebuild`) with no `Generated/` folder gives a
+  universal, ad-hoc signed app; `--rust-core` answers on arm64 and on x86_64 (Rosetta). Debug builds too.
+- A Rust change alone relinks the app on the next Xcode build (checked). An unchanged core costs ~2 s per build.
+- No XCFramework: Xcode resolves an XCFramework before any build phase runs, so one written by the build itself
+  fails a clean build ("no XCFramework found"). For a macOS-only app it adds nothing; a plain universal `.a` does.
+- Size: with `DEAD_CODE_STRIPPING: YES` (now set; Xcode's default for this project was off) the universal binary
+  is 8.2 MB against 7.3 MB for main with the same setting, i.e. ~0.9 MB for the Rust runtime + uniffi (~280 KB of
+  code per architecture). LTO / one codegen unit made no difference after dead stripping, so not set.
+- Swift packages untouched: `swift test` and SquireCore / SquireHID do not see Rust. Release CI needs
+  `rustup toolchain install` before `build-release.sh` (added to release.yml, plus `rust/crates/**`,
+  `rust/scripts/**`, `rust/rust-toolchain.toml` in its PR paths).
+- Licence: uniffi is **MPL-2.0** (file-level copyleft; our code stays MIT, unmodified MPL files only oblige us to
+  point to their source). That is not "permissive only" as the ground rules say. deny.toml allows it for the nine
+  uniffi crates by name only (plus `target-lexicon`, Apache-2.0 WITH LLVM-exception, generator only).
+  Alternatives if MPL is unwanted: swift-bridge (MIT / Apache-2.0, smaller community) or a hand-written C ABI
+  (`extern "C"` + a header; more code per function, no generator in the build).
+Decision (owner, 2026-12-08): uniffi + universal static lib, linked via build settings, built by an Xcode phase;
+MPL-2.0 accepted for the uniffi crates.
 
 ### Phase 1: model and protocol (pure)
 - Registry: serde structs for devices.json with `deny_unknown_fields` plus the semantic checks of

@@ -1,0 +1,4 @@
+# Names of the generated Swift side. The C module wraps the header; the Swift file is compiled into the app target.
+[bindings.swift]
+ffi_module_name = "SquireFFIC"
+ffi_module_filename = "SquireFFIC"

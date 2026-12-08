@@ -3,3 +3,5 @@
 *.xcodeproj
 xcuserdata/
 dist/
+# Rust core for the app, written by rust/scripts/build-macos-lib.sh (Xcode pre-build step)
+Generated/
