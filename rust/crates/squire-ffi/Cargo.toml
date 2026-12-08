@@ -1,0 +1,16 @@
+[package]
+name = "squire-ffi"
+description = "Swift bindings (uniffi) for the Mac app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+# staticlib: linked into Squire.app (universal, inside an XCFramework; uniffi-bindgen reads the Swift side's
+# metadata from it too); lib: for cargo test.
+crate-type = ["lib", "staticlib"]
+
+[dependencies]
+uniffi = { version = "0.33", default-features = false, features = ["macro-scaffolding"] }   # no cargo-metadata: only the generator needs it

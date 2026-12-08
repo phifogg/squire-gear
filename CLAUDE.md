@@ -59,8 +59,10 @@ macos/             SwiftPM package + XcodeGen app project (project.yml)
 tools/             bump-version.sh (sets the version in every place test_version.py checks), export_golden.py
                    (writes tests/golden/*.json: the Python core's answers the Rust core must give; test_golden.py
                    keeps them equal, so a behaviour change = re-export + reviewed diff in the same PR)
-rust/              Cargo workspace (docs/rust-core.md), crates/squire-core so far; rust-toolchain.toml = the pinned
-                   release and MSRV (test_version.py keeps rust-version equal), deny.toml = allowed licences
+rust/              Cargo workspace (docs/rust-core.md), crates/squire-core so far; squire-ffi + uniffi-bindgen
+                   (spike A: Swift bindings; scripts/build-macos-lib.sh, run by Xcode, writes macos/Generated/);
+                   rust-toolchain.toml = the pinned release and MSRV (test_version.py keeps rust-version equal),
+                   deny.toml = allowed licences
 docs/              rust-core.md (plan for one Rust core, phases + open decisions), screenshots/
 ```
 
@@ -301,6 +303,8 @@ check for the Keris + its Omni); details in git history and PRs.
 - [ ] Motherboard: shown read-only on Linux (squirelib/board.py, 2026-12-07); its lighting / sensors need SMBus and a
       kernel driver (OpenRGB's domain), not planned. No tray entry, not on macOS
 - [ ] Maybe "check for updates" against GitHub releases
+- [ ] Project licence: decide whether MIT stays or GPL / Apache-2.0 fits better (owner, open since 2026-12-08).
+      Dependencies today: MIT / Apache-2.0 / Unicode-3.0, MPL-2.0 for uniffi only (rust/deny.toml)
 - [ ] Linux: KDE Plasma, Waybar/Polybar module using `--json`; rpm not tested on Fedora. App Center's "Manage"
       lists snaps and .debs opened in it, not apt-installed packages; its own AppStream reader ignores
       /usr/share/metainfo (checked 2026-12-05), so icon, licence and publisher need a repository (PPA)
