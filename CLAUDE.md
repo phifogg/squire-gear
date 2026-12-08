@@ -57,7 +57,8 @@ macos/             SwiftPM package + XcodeGen app project (project.yml)
                        are still a fixed Swift enum (logo / wheel / side): another zone name needs a case
   scripts/             build-release.sh (universal, ad-hoc signed zip), make-icon.swift
 tools/             bump-version.sh (sets the version in every place test_version.py checks)
-rust/              Cargo workspace (docs/rust-core.md), crates/squire-core so far
+rust/              Cargo workspace (docs/rust-core.md), crates/squire-core so far; rust-toolchain.toml = the pinned
+                   release and MSRV (test_version.py keeps rust-version equal), deny.toml = allowed licences
 docs/              rust-core.md (plan for one Rust core, phases + open decisions), screenshots/
 ```
 
@@ -65,6 +66,8 @@ docs/              rust-core.md (plan for one Rust core, phases + open decisions
 ```sh
 python3 -m unittest -v                         # Python tests, no hardware
 cd macos && swift test                         # Swift core tests (macOS only)
+cd rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test   # Rust core (CI: also
+                                               # cargo doc with -D warnings, cargo-deny)
 cd macos && swift run squire-probe [--settings|--keyboard-settings|--bluetooth|--repeat 60]
 Squire.app/Contents/MacOS/Squire --demo --settings          # window with protocol.json captures, sends nothing
 Squire.app/Contents/MacOS/Squire --demo --screenshot PATH [ZONE] [edit] [linked]  # PNG and quit (no sidebar in it)
@@ -339,7 +342,8 @@ tools/bump-version.sh X.Y.Z [YYYY-MM-DD]   # squire.py, project.yml, rust/Cargo.
 git tag -a vX.Y.Z -m "Squire X.Y.Z" && git push origin vX.Y.Z
 ```
 - Release notes template: `.github/release-notes.md` (`{{VERSION}}` replaced). Re-running replaces the files.
-- `ci.yml`: Python tests (Linux + macOS) and `swift test` on every push and PR. PRs touching build files also build
+- `ci.yml`: Python tests (Linux + macOS), `swift test`, the Rust job (fmt, clippy, test, doc; Linux + macOS) and
+  cargo-deny on every push and PR. A Rust update = new channel in rust/rust-toolchain.toml + rust-version. PRs touching build files also build
   (Artifacts, 7 days, names with `+pr<N>.<YYYYMMDD>.<sha7>`).
 - GitHub deletes a PR's head branch on merge; locally `git branch -d` and `git fetch --prune`.
 - nfpm is pinned in release.yml (version + sha256 of the .deb); update both together.

@@ -52,6 +52,14 @@ class VersionTests(unittest.TestCase):
             self.assertIn("version.workspace = true", text, member)
             self.assertNotRegex(text, r'(?m)^version = ', member)
 
+    def test_toolchain_is_the_msrv(self):
+        """CI builds with rust-toolchain.toml; rust-version must name that same release, and every crate uses it."""
+        channel = _one(r'^channel = "(\d+\.\d+)\.\d+"$', "rust/rust-toolchain.toml")
+        self.assertEqual(_one(r'^rust-version = "(.+)"$', "rust/Cargo.toml"), channel)
+        members = re.search(r"^members = \[(.*)\]$", (ROOT / "rust/Cargo.toml").read_text(), re.M).group(1)
+        for member in re.findall(r'"([^"]+)"', members):
+            self.assertIn("rust-version.workspace = true", (ROOT / "rust" / member / "Cargo.toml").read_text(), member)
+
 
 if __name__ == "__main__":
     unittest.main()
