@@ -59,16 +59,27 @@ Model = data, Capabilities = code).
 - Dependencies: few, permissive licences only (cargo-deny in CI); no GPL crates, no code from G-Helper / OpenRGB.
 
 ## Golden snapshots (the parity harness)
-Before any Rust code: a Python script (`tools/export_golden.py`) writes `tests/golden/*.json` from the current
-Python core:
-- allowlist decisions for every devices.json command and a grid of near-miss commands, per device and route;
-- packet framing per route (report ID, length, padding);
-- builder outputs for a grid of inputs per capability (incl. refusals and their reason);
-- parses of every protocol.json reply;
-- Change.commands(before) and read-back verdicts for typical edits;
-- CLI `--json` output for the demo captures.
-Python, Swift (where it has the function) and Rust tests all read these files. They are the "behaviour
-snapshots" CLAUDE.md already uses for refactorings, made permanent.
+Done in phase 0: `tools/export_golden.py` writes `tests/golden/*.json` from the current Python core (well under a
+second, nothing sent to a device); `test_golden.py` fails when a file no longer equals what the core answers.
+Inputs come from each model's devices.json parameters plus values just outside them.
+- `allowlist.json`: ~1,500 commands (every read, prefix, built and captured write, near misses: one byte changed,
+  short, long; `50 02`, debounce, `51 36`, `51 29`): models accepting it as read / write, owning capability,
+  echo length, acknowledgement of a non-echoed write; confirmed prefixes and save command per model.
+- `framing.json`: every Target (pid, interface, report ID, lengths), `packet()` per read and route length, refused
+  packets with their message (other model's command or report ID, read as write and back, `50 02`), echo search
+  and `ff aa` detection on every protocol.json reply.
+- `builders.json`: per model and capability, a grid of inputs -> packets or the refusal message (lighting:
+  `value()` + `packets()`, per-key: key specs, packets, key ids per layout).
+- `parses.json`: every protocol.json reply parsed (battery, each mouse / keyboard read alone, the full Omni read),
+  BlueZ objects, Gear Link answer, firmware version comparison and display.
+- `changes.json`: 27 typical edits: packets built on the read before (or the refusal), reads, and the read-back
+  verdict for several answers (wanted, unchanged, partly changed, not read).
+- `cli.json`: `squire.py` (`--json`, `--settings`, `--keyboard-settings`, text, `--swiftbar`) against a fake
+  Omni receiver answering with protocol.json's captures.
+Refusal messages are Squire's own (a test checks that none comes from Python's parsing), so Rust can repeat them.
+Not covered yet: sessions (exchange order, chunk repeat, candidate search; phase 3 ports those tests), the GATT
+battery value (Swift only). Rust tests read these files; Swift tests may where it has the same function. A
+deliberate behaviour change = re-export + reviewed diff in the same PR.
 
 ## Phases
 Each phase lists what it does and when it is done.
@@ -79,7 +90,8 @@ Each phase lists what it does and when it is done.
 - `rust/` workspace, CI job (`cargo fmt --check`, `clippy -D warnings`, `cargo test`, `cargo doc`, cargo-deny) on
   Linux and macOS next to the Python and Swift jobs. MSRV fixed in `rust-toolchain.toml` (1.100.1, the stable
   release of 2026-11-27; written, first CI run pending).
-- Golden exporter + first snapshots committed; Python tests check them too.
+- Golden exporter + first snapshots committed; Python tests check them too (done: tools/export_golden.py,
+  tests/golden/, test_golden.py).
 - Spike A: uniffi library linked into the Xcode app (universal static lib / XCFramework, one call returning a
   string). Spike B: IOKit from Rust (objc2 / io-kit-sys) vs the hidapi crate: which one keeps the "fresh device
   per query" rule and survives `--repeat 60`. Spike C: nfpm .deb for amd64 + arm64 from CI (cross or native runner).
