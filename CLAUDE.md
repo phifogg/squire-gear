@@ -56,7 +56,9 @@ macos/             SwiftPM package + XcodeGen app project (project.yml)
                        Widgets.swift. Sidebar rules + page zones in SquireCore (SettingsSidebar, PageZones); LED zones
                        are still a fixed Swift enum (logo / wheel / side): another zone name needs a case
   scripts/             build-release.sh (universal, ad-hoc signed zip), make-icon.swift
-tools/             bump-version.sh (sets the version in every place test_version.py checks)
+tools/             bump-version.sh (sets the version in every place test_version.py checks), export_golden.py
+                   (writes tests/golden/*.json: the Python core's answers the Rust core must give; test_golden.py
+                   keeps them equal, so a behaviour change = re-export + reviewed diff in the same PR)
 rust/              Cargo workspace (docs/rust-core.md), crates/squire-core so far; rust-toolchain.toml = the pinned
                    release and MSRV (test_version.py keeps rust-version equal), deny.toml = allowed licences
 docs/              rust-core.md (plan for one Rust core, phases + open decisions), screenshots/
@@ -65,6 +67,7 @@ docs/              rust-core.md (plan for one Rust core, phases + open decisions
 ## Commands
 ```sh
 python3 -m unittest -v                         # Python tests, no hardware
+python3 tools/export_golden.py                 # after a deliberate behaviour change: rewrite tests/golden/
 cd macos && swift test                         # Swift core tests (macOS only)
 cd rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test   # Rust core (CI: also
                                                # cargo doc with -D warnings, cargo-deny)
@@ -112,7 +115,7 @@ Tests: `MC` / `KC` = the mouse's / keyboard's capabilities, protocol.json builde
 test_squire.py; patch a function where it lives.
 Testing on the .deb: /usr/share/squire-gear has every new file, squire --version / --list / --debug / --settings /
 --keyboard-settings, tray + Settings… with both devices; on the Mac swift test, squire-probe, the app. A refactoring
-keeps behaviour snapshots (allowlist decisions, builders, parses) and --demo screenshots identical.
+keeps behaviour snapshots (tests/golden/, checked by test_golden.py) and --demo screenshots identical.
 Checklist for every new file / folder: linux/install.sh, linux/packaging/nfpm.yaml (one entry per file, a test
 checks it), the macOS install.sh (SwiftBar venv folder), `.github/workflows/release.yml` `paths:`. After editing
 devices.json: `cp devices.json macos/Sources/SquireCore/Resources/devices.json` (tests fail on a difference).

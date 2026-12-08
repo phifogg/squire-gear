@@ -1,0 +1,3945 @@
+{
+  "falchion-rx-lp": {
+    "kb_lighting": {
+      "value+packets": [
+        {
+          "kwargs": {"effect": "static", "brightness": 50, "color": "#00ff00", "speed": null},
+          "value": {
+            "effect": "static",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "none",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 00 00 ff 32 00 ff ff 00 ff 00"]
+        },
+        {
+          "kwargs": {"effect": "static", "brightness": 50, "color": "#00ff00", "speed": "none"},
+          "value": {
+            "effect": "static",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "none",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 00 00 ff 32 00 ff ff 00 ff 00"]
+        },
+        {
+          "kwargs": {"effect": "breathing", "brightness": 50, "color": "#00ff00", "speed": null},
+          "value": {
+            "effect": "breathing",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 01 00 1e 32 00 ff ff 00 ff 00"]
+        },
+        {
+          "kwargs": {"effect": "breathing", "brightness": 50, "color": "#00ff00", "speed": "fast"},
+          "value": {
+            "effect": "breathing",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "fast",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 01 00 0f 32 00 ff ff 00 ff 00"]
+        },
+        {
+          "kwargs": {"effect": "breathing", "brightness": 50, "color": "#00ff00", "speed": "normal"},
+          "value": {
+            "effect": "breathing",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 01 00 1e 32 00 ff ff 00 ff 00"]
+        },
+        {
+          "kwargs": {"effect": "breathing", "brightness": 50, "color": "#00ff00", "speed": "slow"},
+          "value": {
+            "effect": "breathing",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "slow",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 01 00 2a 32 00 ff ff 00 ff 00"]
+        },
+        {
+          "kwargs": {"effect": "color-cycle", "brightness": 50, "color": "#00ff00", "speed": null},
+          "value": {
+            "effect": "color-cycle",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 02 00 1f 32 00 ff ff 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "color-cycle", "brightness": 50, "color": "#00ff00", "speed": "fast"},
+          "value": {
+            "effect": "color-cycle",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "fast",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 02 00 12 32 00 ff ff 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "color-cycle", "brightness": 50, "color": "#00ff00", "speed": "normal"},
+          "value": {
+            "effect": "color-cycle",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 02 00 1f 32 00 ff ff 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "color-cycle", "brightness": 50, "color": "#00ff00", "speed": "slow"},
+          "value": {
+            "effect": "color-cycle",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "slow",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 02 00 3e 32 00 ff ff 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "reactive", "brightness": 50, "color": "#00ff00", "speed": null},
+          "value": {
+            "effect": "reactive",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 03 00 0f 32 00 ff ff 00 ff 00"]
+        },
+        {
+          "kwargs": {"effect": "reactive", "brightness": 50, "color": "#00ff00", "speed": "fast"},
+          "value": {
+            "effect": "reactive",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "fast",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 03 00 08 32 00 ff ff 00 ff 00"]
+        },
+        {
+          "kwargs": {"effect": "reactive", "brightness": 50, "color": "#00ff00", "speed": "normal"},
+          "value": {
+            "effect": "reactive",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 03 00 0f 32 00 ff ff 00 ff 00"]
+        },
+        {
+          "kwargs": {"effect": "reactive", "brightness": 50, "color": "#00ff00", "speed": "slow"},
+          "value": {
+            "effect": "reactive",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "slow",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 03 00 16 32 00 ff ff 00 ff 00"]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "color": "#00ff00", "speed": null},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 00 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "color": "#00ff00", "speed": "fast"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "fast",
+            "gradient": "spectrum",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 23 32 00 00 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "color": "#00ff00", "speed": "normal"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 00 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "color": "#00ff00", "speed": "slow"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "slow",
+            "gradient": "spectrum",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 55 32 00 00 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "color": "#00ff00", "speed": null},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "none",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 05 02 64 32 00 ff 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 05 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 05 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "color": "#00ff00", "speed": "fast"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "fast",
+            "gradient": "spectrum",
+            "direction": "none",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 05 02 50 32 00 ff 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 05 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 05 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "color": "#00ff00", "speed": "normal"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "none",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 05 02 64 32 00 ff 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 05 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 05 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "color": "#00ff00", "speed": "slow"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "slow",
+            "gradient": "spectrum",
+            "direction": "none",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 05 02 78 32 00 ff 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 05 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 05 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "starry-night", "brightness": 50, "color": "#00ff00", "speed": null},
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 06 00 0f 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "starry-night", "brightness": 50, "color": "#00ff00", "speed": "fast"},
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "fast",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 06 00 0a 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "starry-night", "brightness": 50, "color": "#00ff00", "speed": "normal"},
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 06 00 0f 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "starry-night", "brightness": 50, "color": "#00ff00", "speed": "slow"},
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "slow",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 06 00 19 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "quicksand", "brightness": 50, "color": "#00ff00", "speed": null},
+          "value": {
+            "effect": "quicksand",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": null,
+            "direction": "down",
+            "thickness": null,
+            "mode": "scale",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 07 01 0f 32 00 02 ff ff f6 00 01 ff 00 00 fa ff", "51 2c 07 00 00 06 ff f5 00 ff ff 00 0d"]
+        },
+        {
+          "kwargs": {"effect": "quicksand", "brightness": 50, "color": "#00ff00", "speed": "fast"},
+          "value": {
+            "effect": "quicksand",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "fast",
+            "gradient": null,
+            "direction": "down",
+            "thickness": null,
+            "mode": "scale",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 07 01 0c 32 00 02 ff ff f6 00 01 ff 00 00 fa ff", "51 2c 07 00 00 06 ff f5 00 ff ff 00 0d"]
+        },
+        {
+          "kwargs": {"effect": "quicksand", "brightness": 50, "color": "#00ff00", "speed": "normal"},
+          "value": {
+            "effect": "quicksand",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": null,
+            "direction": "down",
+            "thickness": null,
+            "mode": "scale",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 07 01 0f 32 00 02 ff ff f6 00 01 ff 00 00 fa ff", "51 2c 07 00 00 06 ff f5 00 ff ff 00 0d"]
+        },
+        {
+          "kwargs": {"effect": "quicksand", "brightness": 50, "color": "#00ff00", "speed": "slow"},
+          "value": {
+            "effect": "quicksand",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "slow",
+            "gradient": null,
+            "direction": "down",
+            "thickness": null,
+            "mode": "scale",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 07 01 14 32 00 02 ff ff f6 00 01 ff 00 00 fa ff", "51 2c 07 00 00 06 ff f5 00 ff ff 00 0d"]
+        },
+        {
+          "kwargs": {"effect": "current", "brightness": 50, "color": "#00ff00", "speed": null},
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 08 00 0a 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "current", "brightness": 50, "color": "#00ff00", "speed": "fast"},
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "fast",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 08 00 07 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "current", "brightness": 50, "color": "#00ff00", "speed": "normal"},
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 08 00 0a 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "current", "brightness": 50, "color": "#00ff00", "speed": "slow"},
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "slow",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 08 00 0c 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "raindrop", "brightness": 50, "color": "#00ff00", "speed": null},
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 09 00 14 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "raindrop", "brightness": 50, "color": "#00ff00", "speed": "fast"},
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "fast",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 09 00 0e 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "raindrop", "brightness": 50, "color": "#00ff00", "speed": "normal"},
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 09 00 14 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "raindrop", "brightness": 50, "color": "#00ff00", "speed": "slow"},
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "slow",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 09 00 1b 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "off", "brightness": 50, "color": "#00ff00", "speed": null},
+          "value": {
+            "effect": "off",
+            "brightness": 4,
+            "color": "#000000",
+            "speed": "none",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 00 00 ff 04 00 ff ff 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "off", "brightness": 50, "color": "#00ff00", "speed": "none"},
+          "value": {
+            "effect": "off",
+            "brightness": 4,
+            "color": "#000000",
+            "speed": "none",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 00 00 ff 04 00 ff ff 00 00 00"]
+        },
+        {
+          "kwargs": {"effect": "bogus", "brightness": 50},
+          "refused": "keyboard effect 'bogus' is not one Squire writes (static, breathing, color-cycle, reactive, rainbow, ripple, starry-night, quicksand, current, raindrop, off)"
+        },
+        {
+          "kwargs": {"effect": "breathing", "brightness": 50, "speed": "medium"},
+          "refused": "speed 'medium' for breathing: only fast, normal, slow"
+        },
+        {
+          "kwargs": {"effect": "off", "brightness": 90, "color": "#ff0000"},
+          "value": {
+            "effect": "off",
+            "brightness": 4,
+            "color": "#000000",
+            "speed": "none",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 00 00 ff 04 00 ff ff 00 00 00"]
+        },
+        {"kwargs": {"effect": "static", "brightness": -1}, "refused": "brightness must be 0-100 %"},
+        {
+          "kwargs": {"effect": "static", "brightness": 0},
+          "value": {
+            "effect": "static",
+            "brightness": 0,
+            "color": "#ffffff",
+            "speed": "none",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 00 00 ff 00 00 ff ff ff ff ff"]
+        },
+        {
+          "kwargs": {"effect": "static", "brightness": 100},
+          "value": {
+            "effect": "static",
+            "brightness": 100,
+            "color": "#ffffff",
+            "speed": "none",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 00 00 ff 64 00 ff ff ff ff ff"]
+        },
+        {"kwargs": {"effect": "static", "brightness": 101}, "refused": "brightness must be 0-100 %"},
+        {
+          "kwargs": {"effect": "static", "brightness": 50, "color": null},
+          "value": {
+            "effect": "static",
+            "brightness": 50,
+            "color": "#ffffff",
+            "speed": "none",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 00 00 ff 32 00 ff ff ff ff ff"]
+        },
+        {
+          "kwargs": {"effect": "static", "brightness": 50, "color": "#ABCDEF"},
+          "value": {
+            "effect": "static",
+            "brightness": 50,
+            "color": "#abcdef",
+            "speed": "none",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 00 00 ff 32 00 ff ff ab cd ef"]
+        },
+        {
+          "kwargs": {"effect": "static", "brightness": 50, "color": "abcdef"},
+          "value": {
+            "effect": "static",
+            "brightness": 50,
+            "color": "#abcdef",
+            "speed": "none",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 00 00 ff 32 00 ff ff ab cd ef"]
+        },
+        {"kwargs": {"effect": "static", "brightness": 50, "color": "#1234"}, "refused": "colour '#1234' is not #rrggbb"},
+        {"kwargs": {"effect": "static", "brightness": 50, "color": "red"}, "refused": "colour 'red' is not #rrggbb"},
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "gradient": "red"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "red",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 04 02 3e 32 00 00 02 02 0e ff 00 29 64 ff 00 29", "51 2c 04 01", "51 2c 04 00"]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "gradient": "blue-red"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "blue-red",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 04 02 3e 32 00 00 02 02 0e 00 18 f0 64 ff 00 31", "51 2c 04 01", "51 2c 04 00"]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "gradient": "sunset"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "sunset",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 04 02 3e 32 00 00 02 03 0e fe be 3f 39 fe 3f 7d", "51 2c 04 01 64 f9 1d 1d", "51 2c 04 00"]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "gradient": "lime-cyan"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "lime-cyan",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 00 02 04 0e d1 fe 3f 2d 00 dc ff",
+            "51 2c 04 01 48 00 dc ff 64 d1 fe 3f",
+            "51 2c 04 00"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "gradient": "yellow-magenta"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "yellow-magenta",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 00 02 05 0e f1 ff 00 24 ff 00 ed",
+            "51 2c 04 01 39 f1 ff 00 4f ff 00 ed 64 f1 ff 00",
+            "51 2c 04 00"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "gradient": "pink-purple"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "pink-purple",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 00 02 06 0e ff 00 91 20 8c 00 ff",
+            "51 2c 04 01 31 4b 00 d9 42 4b 00 d9 53 8c 00 ff 64 ff 00 91",
+            "51 2c 04 00"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "gradient": "spectrum"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 00 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "gradient": "1:ff0000,50:00ff00,100:0000ff"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "1:ff0000,50:00ff00,100:0000ff",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 04 02 3e 32 00 00 02 03 01 ff 00 00 32 00 ff 00", "51 2c 04 01 64 00 00 ff", "51 2c 04 00"]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "gradient": "1:FF0000, 100:0000FF"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "1:ff0000,100:0000ff",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 04 02 3e 32 00 00 02 02 01 ff 00 00 64 00 00 ff", "51 2c 04 01", "51 2c 04 00"]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "gradient": "1:ff0000"},
+          "refused": "gradient '1:ff0000': 2 to 7 stops"
+        },
+        {
+          "kwargs": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "gradient": "1:ff0000,10:ff0000,20:ff0000,30:ff0000,40:ff0000,50:ff0000,60:ff0000,70:ff0000"
+          },
+          "refused": "gradient '1:ff0000,10:ff0000,20:ff0000,30:ff0000,40:ff0000,50:ff0000,60:ff0000,70:ff0000': 2 to 7 stops"
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "gradient": "50:ff0000,10:00ff00"},
+          "refused": "gradient '50:ff0000,10:00ff00': positions 1..100 %, ascending"
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "gradient": "0:ff0000,100:00ff00"},
+          "refused": "gradient '0:ff0000,100:00ff00': positions 1..100 %, ascending"
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "gradient": "1:ff0000,101:00ff00"},
+          "refused": "gradient '1:ff0000,101:00ff00': positions 1..100 %, ascending"
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "gradient": "1:ff0000,100:zz0000"},
+          "refused": "gradient '1:ff0000,100:zz0000': gradient colour 'zz0000' is not #rrggbb"
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "gradient": "nope"},
+          "refused": "gradient 'nope': one of red, blue-red, sunset, lime-cyan, yellow-magenta, pink-purple, spectrum or POS:RRGGBB,... "
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "direction": "right"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 00 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "direction": "down-right"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "down-right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 01 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "direction": "down"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "down",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 02 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "direction": "down-left"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "down-left",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 03 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "direction": "left"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "left",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 04 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "direction": "up-left"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "up-left",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 05 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "direction": "up"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "up",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 06 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "direction": "up-right"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "up-right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 07 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "direction": "outwards"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "outwards",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 08 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "direction": "left-to-right"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 00 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "direction": "north"},
+          "refused": "direction 'north' for rainbow: only right, down-right, down, down-left, left, up-left, up, up-right, outwards"
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "thickness": "strong"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "right",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 00 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "thickness": "normal"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "right",
+            "thickness": "normal",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 00 01 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "thickness": "low"},
+          "value": {
+            "effect": "rainbow",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "right",
+            "thickness": "low",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 04 02 3e 32 00 00 00 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 04 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 04 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "rainbow", "brightness": 50, "thickness": "huge"},
+          "refused": "thickness 'huge': only strong, normal, low"
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "gradient": "red"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "red",
+            "direction": "none",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 05 02 64 32 00 ff 02 02 0e ff 00 29 64 ff 00 29", "51 2c 05 01", "51 2c 05 00"]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "gradient": "blue-red"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "blue-red",
+            "direction": "none",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 05 02 64 32 00 ff 02 02 0e 00 18 f0 64 ff 00 31", "51 2c 05 01", "51 2c 05 00"]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "gradient": "sunset"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "sunset",
+            "direction": "none",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 05 02 64 32 00 ff 02 03 0e fe be 3f 39 fe 3f 7d", "51 2c 05 01 64 f9 1d 1d", "51 2c 05 00"]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "gradient": "lime-cyan"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "lime-cyan",
+            "direction": "none",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 05 02 64 32 00 ff 02 04 0e d1 fe 3f 2d 00 dc ff",
+            "51 2c 05 01 48 00 dc ff 64 d1 fe 3f",
+            "51 2c 05 00"
+          ]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "gradient": "yellow-magenta"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "yellow-magenta",
+            "direction": "none",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 05 02 64 32 00 ff 02 05 0e f1 ff 00 24 ff 00 ed",
+            "51 2c 05 01 39 f1 ff 00 4f ff 00 ed 64 f1 ff 00",
+            "51 2c 05 00"
+          ]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "gradient": "pink-purple"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "pink-purple",
+            "direction": "none",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 05 02 64 32 00 ff 02 06 0e ff 00 91 20 8c 00 ff",
+            "51 2c 05 01 31 4b 00 d9 42 4b 00 d9 53 8c 00 ff 64 ff 00 91",
+            "51 2c 05 00"
+          ]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "gradient": "spectrum"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "none",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 05 02 64 32 00 ff 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 05 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 05 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "gradient": "1:ff0000,50:00ff00,100:0000ff"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "1:ff0000,50:00ff00,100:0000ff",
+            "direction": "none",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 05 02 64 32 00 ff 02 03 01 ff 00 00 32 00 ff 00", "51 2c 05 01 64 00 00 ff", "51 2c 05 00"]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "gradient": "1:FF0000, 100:0000FF"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "1:ff0000,100:0000ff",
+            "direction": "none",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 05 02 64 32 00 ff 02 02 01 ff 00 00 64 00 00 ff", "51 2c 05 01", "51 2c 05 00"]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "gradient": "1:ff0000"},
+          "refused": "gradient '1:ff0000': 2 to 7 stops"
+        },
+        {
+          "kwargs": {
+            "effect": "ripple",
+            "brightness": 50,
+            "gradient": "1:ff0000,10:ff0000,20:ff0000,30:ff0000,40:ff0000,50:ff0000,60:ff0000,70:ff0000"
+          },
+          "refused": "gradient '1:ff0000,10:ff0000,20:ff0000,30:ff0000,40:ff0000,50:ff0000,60:ff0000,70:ff0000': 2 to 7 stops"
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "gradient": "50:ff0000,10:00ff00"},
+          "refused": "gradient '50:ff0000,10:00ff00': positions 1..100 %, ascending"
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "gradient": "0:ff0000,100:00ff00"},
+          "refused": "gradient '0:ff0000,100:00ff00': positions 1..100 %, ascending"
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "gradient": "1:ff0000,101:00ff00"},
+          "refused": "gradient '1:ff0000,101:00ff00': positions 1..100 %, ascending"
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "gradient": "1:ff0000,100:zz0000"},
+          "refused": "gradient '1:ff0000,100:zz0000': gradient colour 'zz0000' is not #rrggbb"
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "gradient": "nope"},
+          "refused": "gradient 'nope': one of red, blue-red, sunset, lime-cyan, yellow-magenta, pink-purple, spectrum or POS:RRGGBB,... "
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "direction": "none"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "none",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 05 02 64 32 00 ff 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 05 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 05 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "direction": "left-to-right"},
+          "refused": "direction 'right' for ripple: only none"
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "direction": "north"},
+          "refused": "direction 'north' for ripple: only none"
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "thickness": "strong"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "none",
+            "thickness": "strong",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 05 02 64 32 00 ff 02 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 05 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 05 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "thickness": "normal"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "none",
+            "thickness": "normal",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 05 02 64 32 00 ff 01 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 05 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 05 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "thickness": "low"},
+          "value": {
+            "effect": "ripple",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": "spectrum",
+            "direction": "none",
+            "thickness": "low",
+            "mode": null,
+            "color2": null,
+            "background": null
+          },
+          "packets": [
+            "51 2c 05 02 64 32 00 ff 00 07 0e f5 00 ff 1d 00 06 ff",
+            "51 2c 05 01 2b 00 fa ff 39 01 ff 00 48 ff f6 00 56 ff 78 07",
+            "51 2c 05 00 64 ff 00 0d"
+          ]
+        },
+        {
+          "kwargs": {"effect": "ripple", "brightness": 50, "thickness": "huge"},
+          "refused": "thickness 'huge': only strong, normal, low"
+        },
+        {
+          "kwargs": {"effect": "quicksand", "brightness": 50, "direction": "down"},
+          "value": {
+            "effect": "quicksand",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": null,
+            "direction": "down",
+            "thickness": null,
+            "mode": "scale",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 07 01 0f 32 00 02 ff ff f6 00 01 ff 00 00 fa ff", "51 2c 07 00 00 06 ff f5 00 ff ff 00 0d"]
+        },
+        {
+          "kwargs": {"effect": "quicksand", "brightness": 50, "direction": "up"},
+          "value": {
+            "effect": "quicksand",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": null,
+            "direction": "up",
+            "thickness": null,
+            "mode": "scale",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 07 01 0f 32 00 06 ff ff f6 00 01 ff 00 00 fa ff", "51 2c 07 00 00 06 ff f5 00 ff ff 00 0d"]
+        },
+        {
+          "kwargs": {"effect": "quicksand", "brightness": 50, "direction": "left"},
+          "refused": "direction 'left' for quicksand: only down, up"
+        },
+        {
+          "kwargs": {"effect": "quicksand", "brightness": 50, "mode": "scale"},
+          "value": {
+            "effect": "quicksand",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": null,
+            "direction": "down",
+            "thickness": null,
+            "mode": "scale",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 07 01 0f 32 00 02 ff ff f6 00 01 ff 00 00 fa ff", "51 2c 07 00 00 06 ff f5 00 ff ff 00 0d"]
+        },
+        {
+          "kwargs": {"effect": "quicksand", "brightness": 50, "mode": "random"},
+          "value": {
+            "effect": "quicksand",
+            "brightness": 50,
+            "color": "#000000",
+            "speed": "normal",
+            "gradient": null,
+            "direction": "down",
+            "thickness": null,
+            "mode": "random",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 07 01 0f 32 01 02 ff ff f6 00 01 ff 00 00 fa ff", "51 2c 07 00 00 06 ff f5 00 ff ff 00 0d"]
+        },
+        {
+          "kwargs": {"effect": "quicksand", "brightness": 50, "mode": "double"},
+          "refused": "colour mode 'double': only scale, random"
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 06 00 0f 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": null,
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 06 00 0f 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": null,
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": "#334455"
+          },
+          "packets": ["51 2c 06 00 0f 32 00 ff ff 00 ff 00 00 00 00 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": "#112233",
+            "background": null
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 06 00 0f 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": "#112233",
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 06 00 0f 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": "#334455"
+          },
+          "packets": ["51 2c 06 00 0f 32 00 ff ff 00 ff 00 00 00 00 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": null,
+            "background": null
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#ff00ff",
+            "background": null
+          },
+          "packets": ["51 2c 06 00 0f 32 10 ff ff 00 ff 00 ff 00 ff 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": null,
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#ff00ff",
+            "background": null
+          },
+          "packets": ["51 2c 06 00 0f 32 10 ff ff 00 ff 00 ff 00 ff 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": null,
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#ff00ff",
+            "background": "#334455"
+          },
+          "packets": ["51 2c 06 00 0f 32 10 ff ff 00 ff 00 ff 00 ff 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": "#112233",
+            "background": null
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#112233",
+            "background": null
+          },
+          "packets": ["51 2c 06 00 0f 32 10 ff ff 00 ff 00 11 22 33 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": "#112233",
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#112233",
+            "background": null
+          },
+          "packets": ["51 2c 06 00 0f 32 10 ff ff 00 ff 00 11 22 33 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "packets": ["51 2c 06 00 0f 32 10 ff ff 00 ff 00 11 22 33 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": null,
+            "background": null
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#ff00ff",
+            "background": null
+          },
+          "packets": ["51 2c 06 00 0f 32 01 ff ff 00 ff 00 ff 00 ff 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": null,
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#ff00ff",
+            "background": null
+          },
+          "packets": ["51 2c 06 00 0f 32 01 ff ff 00 ff 00 ff 00 ff 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": null,
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#ff00ff",
+            "background": "#334455"
+          },
+          "packets": ["51 2c 06 00 0f 32 01 ff ff 00 ff 00 ff 00 ff 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": "#112233",
+            "background": null
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#112233",
+            "background": null
+          },
+          "packets": ["51 2c 06 00 0f 32 01 ff ff 00 ff 00 11 22 33 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": "#112233",
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#112233",
+            "background": null
+          },
+          "packets": ["51 2c 06 00 0f 32 01 ff ff 00 ff 00 11 22 33 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "packets": ["51 2c 06 00 0f 32 01 ff ff 00 ff 00 11 22 33 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": null,
+            "background": null
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": null,
+            "background": "#000000"
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": null,
+            "background": "#334455"
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": "#112233",
+            "background": null
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": "#112233",
+            "background": "#000000"
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "starry-night",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 08 00 0a 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": null,
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 08 00 0a 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": null,
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": "#334455"
+          },
+          "packets": ["51 2c 08 00 0a 32 00 ff ff 00 ff 00 00 00 00 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": "#112233",
+            "background": null
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 08 00 0a 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": "#112233",
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 08 00 0a 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": "#334455"
+          },
+          "packets": ["51 2c 08 00 0a 32 00 ff ff 00 ff 00 00 00 00 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": null,
+            "background": null
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#ff00ff",
+            "background": null
+          },
+          "packets": ["51 2c 08 00 0a 32 10 ff ff 00 ff 00 ff 00 ff 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": null,
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#ff00ff",
+            "background": null
+          },
+          "packets": ["51 2c 08 00 0a 32 10 ff ff 00 ff 00 ff 00 ff 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": null,
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#ff00ff",
+            "background": "#334455"
+          },
+          "packets": ["51 2c 08 00 0a 32 10 ff ff 00 ff 00 ff 00 ff 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": "#112233",
+            "background": null
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#112233",
+            "background": null
+          },
+          "packets": ["51 2c 08 00 0a 32 10 ff ff 00 ff 00 11 22 33 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": "#112233",
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#112233",
+            "background": null
+          },
+          "packets": ["51 2c 08 00 0a 32 10 ff ff 00 ff 00 11 22 33 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "packets": ["51 2c 08 00 0a 32 10 ff ff 00 ff 00 11 22 33 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": null,
+            "background": null
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#ff00ff",
+            "background": null
+          },
+          "packets": ["51 2c 08 00 0a 32 01 ff ff 00 ff 00 ff 00 ff 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": null,
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#ff00ff",
+            "background": null
+          },
+          "packets": ["51 2c 08 00 0a 32 01 ff ff 00 ff 00 ff 00 ff 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": null,
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#ff00ff",
+            "background": "#334455"
+          },
+          "packets": ["51 2c 08 00 0a 32 01 ff ff 00 ff 00 ff 00 ff 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": "#112233",
+            "background": null
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#112233",
+            "background": null
+          },
+          "packets": ["51 2c 08 00 0a 32 01 ff ff 00 ff 00 11 22 33 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": "#112233",
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#112233",
+            "background": null
+          },
+          "packets": ["51 2c 08 00 0a 32 01 ff ff 00 ff 00 11 22 33 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "packets": ["51 2c 08 00 0a 32 01 ff ff 00 ff 00 11 22 33 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": null,
+            "background": null
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": null,
+            "background": "#000000"
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": null,
+            "background": "#334455"
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": "#112233",
+            "background": null
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": "#112233",
+            "background": "#000000"
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "current",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 09 00 14 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": null,
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 09 00 14 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": null,
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": "#334455"
+          },
+          "packets": ["51 2c 09 00 14 32 00 ff ff 00 ff 00 00 00 00 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": "#112233",
+            "background": null
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 09 00 14 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": "#112233",
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": null
+          },
+          "packets": ["51 2c 09 00 14 32 00 ff ff 00 ff 00 00 00 00 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "single",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "single",
+            "color2": null,
+            "background": "#334455"
+          },
+          "packets": ["51 2c 09 00 14 32 00 ff ff 00 ff 00 00 00 00 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": null,
+            "background": null
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#ff00ff",
+            "background": null
+          },
+          "packets": ["51 2c 09 00 14 32 10 ff ff 00 ff 00 ff 00 ff 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": null,
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#ff00ff",
+            "background": null
+          },
+          "packets": ["51 2c 09 00 14 32 10 ff ff 00 ff 00 ff 00 ff 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": null,
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#ff00ff",
+            "background": "#334455"
+          },
+          "packets": ["51 2c 09 00 14 32 10 ff ff 00 ff 00 ff 00 ff 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": "#112233",
+            "background": null
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#112233",
+            "background": null
+          },
+          "packets": ["51 2c 09 00 14 32 10 ff ff 00 ff 00 11 22 33 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": "#112233",
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#112233",
+            "background": null
+          },
+          "packets": ["51 2c 09 00 14 32 10 ff ff 00 ff 00 11 22 33 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "double",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "double",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "packets": ["51 2c 09 00 14 32 10 ff ff 00 ff 00 11 22 33 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": null,
+            "background": null
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#ff00ff",
+            "background": null
+          },
+          "packets": ["51 2c 09 00 14 32 01 ff ff 00 ff 00 ff 00 ff 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": null,
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#ff00ff",
+            "background": null
+          },
+          "packets": ["51 2c 09 00 14 32 01 ff ff 00 ff 00 ff 00 ff 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": null,
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#ff00ff",
+            "background": "#334455"
+          },
+          "packets": ["51 2c 09 00 14 32 01 ff ff 00 ff 00 ff 00 ff 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": "#112233",
+            "background": null
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#112233",
+            "background": null
+          },
+          "packets": ["51 2c 09 00 14 32 01 ff ff 00 ff 00 11 22 33 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": "#112233",
+            "background": "#000000"
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#112233",
+            "background": null
+          },
+          "packets": ["51 2c 09 00 14 32 01 ff ff 00 ff 00 11 22 33 00 00 00"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "random",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "value": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "speed": "normal",
+            "gradient": null,
+            "direction": null,
+            "thickness": null,
+            "mode": "random",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "packets": ["51 2c 09 00 14 32 01 ff ff 00 ff 00 11 22 33 33 44 55"]
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": null,
+            "background": null
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": null,
+            "background": "#000000"
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": null,
+            "background": "#334455"
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": "#112233",
+            "background": null
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": "#112233",
+            "background": "#000000"
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        },
+        {
+          "kwargs": {
+            "effect": "raindrop",
+            "brightness": 50,
+            "color": "#00ff00",
+            "mode": "twin",
+            "color2": "#112233",
+            "background": "#334455"
+          },
+          "refused": "colour mode 'twin': only single, double, random"
+        }
+      ]
+    },
+    "kb_sleep": {
+      "command": [
+        {"args": [1], "packets": ["51 38 00 00 00"]},
+        {"args": [2], "packets": ["51 38 00 00 01"]},
+        {"args": [3], "packets": ["51 38 00 00 02"]},
+        {"args": [5], "packets": ["51 38 00 00 03"]},
+        {"args": [10], "packets": ["51 38 00 00 04"]},
+        {"args": [null], "packets": ["51 38 00 00 ff"]},
+        {"args": [0], "refused": "sleep 0 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [4], "refused": "sleep 4 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [15], "refused": "sleep 15 min is not one of 1, 2, 3, 5, 10 or never"}
+      ]
+    },
+    "kb_warning": {
+      "command": [
+        {"args": [0], "packets": ["51 3a 00 00 00"]},
+        {"args": [10], "packets": ["51 3a 00 00 0a"]},
+        {"args": [20], "packets": ["51 3a 00 00 14"]},
+        {"args": [30], "packets": ["51 3a 00 00 1e"]},
+        {"args": [40], "packets": ["51 3a 00 00 28"]},
+        {"args": [50], "packets": ["51 3a 00 00 32"]},
+        {"args": [5], "refused": "low-battery warning 5 % is not one of (10, 20, 30, 40, 50) or never"},
+        {"args": [15], "refused": "low-battery warning 15 % is not one of (10, 20, 30, 40, 50) or never"},
+        {"args": [60], "refused": "low-battery warning 60 % is not one of (10, 20, 30, 40, 50) or never"},
+        {"args": [101], "refused": "low-battery warning 101 % is not one of (10, 20, 30, 40, 50) or never"}
+      ]
+    },
+    "per_key": {
+      "keys_value": [
+        {
+          "spec": "all=ff0000",
+          "keys": {
+            "01": "ff0000",
+            "02": "ff0000",
+            "03": "ff0000",
+            "04": "ff0000",
+            "05": "ff0000",
+            "09": "ff0000",
+            "0a": "ff0000",
+            "0b": "ff0000",
+            "0c": "ff0000",
+            "0d": "ff0000",
+            "11": "ff0000",
+            "12": "ff0000",
+            "13": "ff0000",
+            "14": "ff0000",
+            "15": "ff0000",
+            "19": "ff0000",
+            "1a": "ff0000",
+            "1b": "ff0000",
+            "1c": "ff0000",
+            "1d": "ff0000",
+            "21": "ff0000",
+            "22": "ff0000",
+            "23": "ff0000",
+            "24": "ff0000",
+            "25": "ff0000",
+            "29": "ff0000",
+            "2a": "ff0000",
+            "2b": "ff0000",
+            "2c": "ff0000",
+            "2d": "ff0000",
+            "31": "ff0000",
+            "32": "ff0000",
+            "33": "ff0000",
+            "34": "ff0000",
+            "35": "ff0000",
+            "39": "ff0000",
+            "3a": "ff0000",
+            "3b": "ff0000",
+            "3c": "ff0000",
+            "3d": "ff0000",
+            "41": "ff0000",
+            "42": "ff0000",
+            "43": "ff0000",
+            "44": "ff0000",
+            "45": "ff0000",
+            "49": "ff0000",
+            "4a": "ff0000",
+            "4b": "ff0000",
+            "4c": "ff0000",
+            "4d": "ff0000",
+            "51": "ff0000",
+            "52": "ff0000",
+            "53": "ff0000",
+            "54": "ff0000",
+            "55": "ff0000",
+            "59": "ff0000",
+            "5a": "ff0000",
+            "5b": "ff0000",
+            "5c": "ff0000",
+            "5d": "ff0000",
+            "61": "ff0000",
+            "62": "ff0000",
+            "63": "ff0000",
+            "64": "ff0000",
+            "65": "ff0000",
+            "69": "ff0000",
+            "6a": "ff0000",
+            "6b": "ff0000",
+            "6c": "ff0000",
+            "6d": "ff0000",
+            "71": "ff0000",
+            "72": "ff0000",
+            "73": "ff0000",
+            "74": "ff0000",
+            "75": "ff0000"
+          }
+        },
+        {"spec": "01=ff0000,0c=00ff00", "keys": {"01": "ff0000", "0c": "00ff00"}},
+        {"spec": "01=FF0000, 75=0000ff", "keys": {"01": "ff0000", "75": "0000ff"}},
+        {"spec": "00=ff0000", "refused": "key id 00 is outside the 15 x 5 matrix (01..75)"},
+        {"spec": "76=ff0000", "refused": "key id 76 is outside the 15 x 5 matrix (01..75)"},
+        {"spec": "01=1234", "refused": "colour '1234' is not #rrggbb"},
+        {"spec": "01", "refused": "expected KEY=RRGGBB, got '01'"},
+        {"spec": "", "refused": "no keys given"}
+      ],
+      "packets": [
+        {"keys": "one key", "packets": ["c0 81 01 00 01 12 34 56"]},
+        {
+          "keys": "14 keys",
+          "packets": [
+            "c0 81 0e 00 01 12 34 56 02 12 34 56 03 12 34 56 04 12 34 56 05 12 34 56 09 12 34 56 0a 12 34 56 0b 12 34 56 0c 12 34 56 0d 12 34 56 11 12 34 56 12 12 34 56 13 12 34 56 14 12 34 56"
+          ]
+        },
+        {
+          "keys": "15 keys",
+          "packets": [
+            "c0 81 0e 00 01 12 34 56 02 12 34 56 03 12 34 56 04 12 34 56 05 12 34 56 09 12 34 56 0a 12 34 56 0b 12 34 56 0c 12 34 56 0d 12 34 56 11 12 34 56 12 12 34 56 13 12 34 56 14 12 34 56",
+            "c0 81 01 00 15 12 34 56"
+          ]
+        },
+        {
+          "keys": "all keys",
+          "packets": [
+            "c0 81 0e 00 01 12 34 56 02 12 34 56 03 12 34 56 04 12 34 56 05 12 34 56 09 12 34 56 0a 12 34 56 0b 12 34 56 0c 12 34 56 0d 12 34 56 11 12 34 56 12 12 34 56 13 12 34 56 14 12 34 56",
+            "c0 81 0e 00 15 12 34 56 19 12 34 56 1a 12 34 56 1b 12 34 56 1c 12 34 56 1d 12 34 56 21 12 34 56 22 12 34 56 23 12 34 56 24 12 34 56 25 12 34 56 29 12 34 56 2a 12 34 56 2b 12 34 56",
+            "c0 81 0e 00 2c 12 34 56 2d 12 34 56 31 12 34 56 32 12 34 56 33 12 34 56 34 12 34 56 35 12 34 56 39 12 34 56 3a 12 34 56 3b 12 34 56 3c 12 34 56 3d 12 34 56 41 12 34 56 42 12 34 56",
+            "c0 81 0e 00 43 12 34 56 44 12 34 56 45 12 34 56 49 12 34 56 4a 12 34 56 4b 12 34 56 4c 12 34 56 4d 12 34 56 51 12 34 56 52 12 34 56 53 12 34 56 54 12 34 56 55 12 34 56 59 12 34 56",
+            "c0 81 0e 00 5a 12 34 56 5b 12 34 56 5c 12 34 56 5d 12 34 56 61 12 34 56 62 12 34 56 63 12 34 56 64 12 34 56 65 12 34 56 69 12 34 56 6a 12 34 56 6b 12 34 56 6c 12 34 56 6d 12 34 56",
+            "c0 81 05 00 71 12 34 56 72 12 34 56 73 12 34 56 74 12 34 56 75 12 34 56"
+          ]
+        }
+      ],
+      "key_ids (iso true / false / null)": {
+        "true": [
+          "01",
+          "09",
+          "11",
+          "19",
+          "21",
+          "29",
+          "31",
+          "39",
+          "41",
+          "49",
+          "51",
+          "59",
+          "61",
+          "69",
+          "71",
+          "02",
+          "0a",
+          "12",
+          "1a",
+          "22",
+          "2a",
+          "32",
+          "3a",
+          "42",
+          "4a",
+          "52",
+          "5a",
+          "62",
+          "6b",
+          "72",
+          "03",
+          "0b",
+          "13",
+          "1b",
+          "23",
+          "2b",
+          "33",
+          "3b",
+          "43",
+          "4b",
+          "53",
+          "5b",
+          "63",
+          "73",
+          "04",
+          "0c",
+          "14",
+          "1c",
+          "24",
+          "2c",
+          "34",
+          "3c",
+          "44",
+          "4c",
+          "54",
+          "5c",
+          "64",
+          "6c",
+          "74",
+          "05",
+          "0d",
+          "15",
+          "35",
+          "4d",
+          "55",
+          "5d",
+          "65",
+          "6d",
+          "75"
+        ],
+        "false": [
+          "01",
+          "09",
+          "11",
+          "19",
+          "21",
+          "29",
+          "31",
+          "39",
+          "41",
+          "49",
+          "51",
+          "59",
+          "61",
+          "69",
+          "71",
+          "02",
+          "0a",
+          "12",
+          "1a",
+          "22",
+          "2a",
+          "32",
+          "3a",
+          "42",
+          "4a",
+          "52",
+          "5a",
+          "62",
+          "6a",
+          "72",
+          "03",
+          "0b",
+          "13",
+          "1b",
+          "23",
+          "2b",
+          "33",
+          "3b",
+          "43",
+          "4b",
+          "53",
+          "5b",
+          "6b",
+          "73",
+          "04",
+          "14",
+          "1c",
+          "24",
+          "2c",
+          "34",
+          "3c",
+          "44",
+          "4c",
+          "54",
+          "5c",
+          "64",
+          "6c",
+          "74",
+          "05",
+          "0d",
+          "15",
+          "35",
+          "4d",
+          "55",
+          "5d",
+          "65",
+          "6d",
+          "75"
+        ],
+        "none": [
+          "01",
+          "09",
+          "11",
+          "19",
+          "21",
+          "29",
+          "31",
+          "39",
+          "41",
+          "49",
+          "51",
+          "59",
+          "61",
+          "69",
+          "71",
+          "02",
+          "0a",
+          "12",
+          "1a",
+          "22",
+          "2a",
+          "32",
+          "3a",
+          "42",
+          "4a",
+          "52",
+          "5a",
+          "62",
+          "6b",
+          "72",
+          "03",
+          "0b",
+          "13",
+          "1b",
+          "23",
+          "2b",
+          "33",
+          "3b",
+          "43",
+          "4b",
+          "53",
+          "5b",
+          "63",
+          "73",
+          "04",
+          "0c",
+          "14",
+          "1c",
+          "24",
+          "2c",
+          "34",
+          "3c",
+          "44",
+          "4c",
+          "54",
+          "5c",
+          "64",
+          "6c",
+          "74",
+          "05",
+          "0d",
+          "15",
+          "35",
+          "4d",
+          "55",
+          "5d",
+          "65",
+          "6d",
+          "75"
+        ]
+      }
+    }
+  },
+  "keris-ii-origin": {
+    "led_zones": {
+      "command": [
+        {"args": ["logo", "static", 50, "#ff8800"], "packets": ["51 28 00 00 00 32 ff 88 00 00 00 00"]},
+        {"args": ["logo", "breathing", 50, "#ff8800"], "packets": ["51 28 00 00 01 32 ff 88 00 00 00 00"]},
+        {"args": ["logo", "color-cycle", 50, "#ff8800"], "packets": ["51 28 00 00 02 32 ff 88 00 00 00 00"]},
+        {"args": ["logo", "rainbow", 50, "#ff8800"], "refused": "LED effect 'rainbow' is not supported"},
+        {"args": ["logo", "react", 50, "#ff8800"], "packets": ["51 28 00 00 04 32 ff 88 00 00 00 00"]},
+        {"args": ["logo", "comet", 50, "#ff8800"], "refused": "LED effect 'comet' is not supported"},
+        {"args": ["logo", "battery", 50, "#ff8800"], "packets": ["51 28 00 00 06 32 ff 88 00 00 00 00"]},
+        {"args": ["logo", "off", 50, "#ff8800"], "packets": ["51 28 00 00 f0 32 ff 88 00 00 00 00"]},
+        {"args": ["logo", "bogus", 50, "#ff8800"], "refused": "LED effect 'bogus' is not supported"},
+        {"args": ["wheel", "static", 50, "#ff8800"], "packets": ["51 28 01 00 00 32 ff 88 00 00 00 00"]},
+        {"args": ["wheel", "breathing", 50, "#ff8800"], "packets": ["51 28 01 00 01 32 ff 88 00 00 00 00"]},
+        {"args": ["wheel", "color-cycle", 50, "#ff8800"], "packets": ["51 28 01 00 02 32 ff 88 00 00 00 00"]},
+        {"args": ["wheel", "rainbow", 50, "#ff8800"], "refused": "LED effect 'rainbow' is not supported"},
+        {"args": ["wheel", "react", 50, "#ff8800"], "packets": ["51 28 01 00 04 32 ff 88 00 00 00 00"]},
+        {"args": ["wheel", "comet", 50, "#ff8800"], "refused": "LED effect 'comet' is not supported"},
+        {"args": ["wheel", "battery", 50, "#ff8800"], "packets": ["51 28 01 00 06 32 ff 88 00 00 00 00"]},
+        {"args": ["wheel", "off", 50, "#ff8800"], "packets": ["51 28 01 00 f0 32 ff 88 00 00 00 00"]},
+        {"args": ["wheel", "bogus", 50, "#ff8800"], "refused": "LED effect 'bogus' is not supported"},
+        {"args": ["side", "static", 50, "#ff8800"], "packets": ["51 28 02 00 00 32 ff 88 00 00 00 00"]},
+        {"args": ["side", "breathing", 50, "#ff8800"], "packets": ["51 28 02 00 01 32 ff 88 00 00 00 00"]},
+        {"args": ["side", "color-cycle", 50, "#ff8800"], "packets": ["51 28 02 00 02 32 ff 88 00 00 00 00"]},
+        {"args": ["side", "rainbow", 50, "#ff8800"], "refused": "LED effect 'rainbow' is not supported"},
+        {"args": ["side", "react", 50, "#ff8800"], "packets": ["51 28 02 00 04 32 ff 88 00 00 00 00"]},
+        {"args": ["side", "comet", 50, "#ff8800"], "refused": "LED effect 'comet' is not supported"},
+        {"args": ["side", "battery", 50, "#ff8800"], "packets": ["51 28 02 00 06 32 ff 88 00 00 00 00"]},
+        {"args": ["side", "off", 50, "#ff8800"], "packets": ["51 28 02 00 f0 32 ff 88 00 00 00 00"]},
+        {"args": ["side", "bogus", 50, "#ff8800"], "refused": "LED effect 'bogus' is not supported"},
+        {"args": ["front", "static", 50, "#ff8800"], "refused": "unknown LED zone 'front'"},
+        {"args": ["front", "breathing", 50, "#ff8800"], "refused": "unknown LED zone 'front'"},
+        {"args": ["front", "color-cycle", 50, "#ff8800"], "refused": "unknown LED zone 'front'"},
+        {"args": ["front", "rainbow", 50, "#ff8800"], "refused": "unknown LED zone 'front'"},
+        {"args": ["front", "react", 50, "#ff8800"], "refused": "unknown LED zone 'front'"},
+        {"args": ["front", "comet", 50, "#ff8800"], "refused": "unknown LED zone 'front'"},
+        {"args": ["front", "battery", 50, "#ff8800"], "refused": "unknown LED zone 'front'"},
+        {"args": ["front", "off", 50, "#ff8800"], "refused": "unknown LED zone 'front'"},
+        {"args": ["front", "bogus", 50, "#ff8800"], "refused": "unknown LED zone 'front'"},
+        {"args": ["logo", "static", -1, "#FF8800"], "refused": "brightness must be 0-100 %"},
+        {"args": ["logo", "static", 0, "#FF8800"], "packets": ["51 28 00 00 00 00 ff 88 00 00 00 00"]},
+        {"args": ["logo", "static", 1, "#FF8800"], "packets": ["51 28 00 00 00 01 ff 88 00 00 00 00"]},
+        {"args": ["logo", "static", 100, "#FF8800"], "packets": ["51 28 00 00 00 64 ff 88 00 00 00 00"]},
+        {"args": ["logo", "static", 101, "#FF8800"], "refused": "brightness must be 0-100 %"},
+        {"args": ["logo", "static", 50, "#000000"], "packets": ["51 28 00 00 00 32 00 00 00 00 00 00"]},
+        {"args": ["logo", "static", 50, "ff8800"], "packets": ["51 28 00 00 00 32 ff 88 00 00 00 00"]},
+        {"args": ["logo", "static", 50, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": ["logo", "static", 50, "#12345678"], "refused": "colour '#12345678' is not #rrggbb"}
+      ]
+    },
+    "dpi": {
+      "command": [
+        {"args": [0, 50, "#ff0000"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 50, "ABCDEF"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 50, "#1234"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 100, "#ff0000"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 100, "ABCDEF"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 100, "#1234"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 125, "#ff0000"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 125, "ABCDEF"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 125, "#1234"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 150, "#ff0000"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 150, "ABCDEF"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 150, "#1234"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 800, "#ff0000"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 800, "ABCDEF"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 800, "#1234"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 1600, "#ff0000"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 1600, "ABCDEF"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 1600, "#1234"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 42000, "#ff0000"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 42000, "ABCDEF"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 42000, "#1234"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 42050, "#ff0000"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 42050, "ABCDEF"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [0, 42050, "#1234"], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [1, 50, "#ff0000"], "refused": "50 DPI is not 100-42000 in steps of 50"},
+        {"args": [1, 50, "ABCDEF"], "refused": "50 DPI is not 100-42000 in steps of 50"},
+        {"args": [1, 50, "#1234"], "refused": "50 DPI is not 100-42000 in steps of 50"},
+        {"args": [1, 100, "#ff0000"], "packets": ["51 31 00 00 01 00 ff 00 00"]},
+        {"args": [1, 100, "ABCDEF"], "packets": ["51 31 00 00 01 00 ab cd ef"]},
+        {"args": [1, 100, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [1, 125, "#ff0000"], "refused": "125 DPI is not 100-42000 in steps of 50"},
+        {"args": [1, 125, "ABCDEF"], "refused": "125 DPI is not 100-42000 in steps of 50"},
+        {"args": [1, 125, "#1234"], "refused": "125 DPI is not 100-42000 in steps of 50"},
+        {"args": [1, 150, "#ff0000"], "packets": ["51 31 00 00 02 00 ff 00 00"]},
+        {"args": [1, 150, "ABCDEF"], "packets": ["51 31 00 00 02 00 ab cd ef"]},
+        {"args": [1, 150, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [1, 800, "#ff0000"], "packets": ["51 31 00 00 0f 00 ff 00 00"]},
+        {"args": [1, 800, "ABCDEF"], "packets": ["51 31 00 00 0f 00 ab cd ef"]},
+        {"args": [1, 800, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [1, 1600, "#ff0000"], "packets": ["51 31 00 00 1f 00 ff 00 00"]},
+        {"args": [1, 1600, "ABCDEF"], "packets": ["51 31 00 00 1f 00 ab cd ef"]},
+        {"args": [1, 1600, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [1, 42000, "#ff0000"], "packets": ["51 31 00 00 47 03 ff 00 00"]},
+        {"args": [1, 42000, "ABCDEF"], "packets": ["51 31 00 00 47 03 ab cd ef"]},
+        {"args": [1, 42000, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [1, 42050, "#ff0000"], "refused": "42050 DPI is not 100-42000 in steps of 50"},
+        {"args": [1, 42050, "ABCDEF"], "refused": "42050 DPI is not 100-42000 in steps of 50"},
+        {"args": [1, 42050, "#1234"], "refused": "42050 DPI is not 100-42000 in steps of 50"},
+        {"args": [2, 50, "#ff0000"], "refused": "50 DPI is not 100-42000 in steps of 50"},
+        {"args": [2, 50, "ABCDEF"], "refused": "50 DPI is not 100-42000 in steps of 50"},
+        {"args": [2, 50, "#1234"], "refused": "50 DPI is not 100-42000 in steps of 50"},
+        {"args": [2, 100, "#ff0000"], "packets": ["51 31 01 00 01 00 ff 00 00"]},
+        {"args": [2, 100, "ABCDEF"], "packets": ["51 31 01 00 01 00 ab cd ef"]},
+        {"args": [2, 100, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [2, 125, "#ff0000"], "refused": "125 DPI is not 100-42000 in steps of 50"},
+        {"args": [2, 125, "ABCDEF"], "refused": "125 DPI is not 100-42000 in steps of 50"},
+        {"args": [2, 125, "#1234"], "refused": "125 DPI is not 100-42000 in steps of 50"},
+        {"args": [2, 150, "#ff0000"], "packets": ["51 31 01 00 02 00 ff 00 00"]},
+        {"args": [2, 150, "ABCDEF"], "packets": ["51 31 01 00 02 00 ab cd ef"]},
+        {"args": [2, 150, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [2, 800, "#ff0000"], "packets": ["51 31 01 00 0f 00 ff 00 00"]},
+        {"args": [2, 800, "ABCDEF"], "packets": ["51 31 01 00 0f 00 ab cd ef"]},
+        {"args": [2, 800, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [2, 1600, "#ff0000"], "packets": ["51 31 01 00 1f 00 ff 00 00"]},
+        {"args": [2, 1600, "ABCDEF"], "packets": ["51 31 01 00 1f 00 ab cd ef"]},
+        {"args": [2, 1600, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [2, 42000, "#ff0000"], "packets": ["51 31 01 00 47 03 ff 00 00"]},
+        {"args": [2, 42000, "ABCDEF"], "packets": ["51 31 01 00 47 03 ab cd ef"]},
+        {"args": [2, 42000, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [2, 42050, "#ff0000"], "refused": "42050 DPI is not 100-42000 in steps of 50"},
+        {"args": [2, 42050, "ABCDEF"], "refused": "42050 DPI is not 100-42000 in steps of 50"},
+        {"args": [2, 42050, "#1234"], "refused": "42050 DPI is not 100-42000 in steps of 50"},
+        {"args": [3, 50, "#ff0000"], "refused": "50 DPI is not 100-42000 in steps of 50"},
+        {"args": [3, 50, "ABCDEF"], "refused": "50 DPI is not 100-42000 in steps of 50"},
+        {"args": [3, 50, "#1234"], "refused": "50 DPI is not 100-42000 in steps of 50"},
+        {"args": [3, 100, "#ff0000"], "packets": ["51 31 02 00 01 00 ff 00 00"]},
+        {"args": [3, 100, "ABCDEF"], "packets": ["51 31 02 00 01 00 ab cd ef"]},
+        {"args": [3, 100, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [3, 125, "#ff0000"], "refused": "125 DPI is not 100-42000 in steps of 50"},
+        {"args": [3, 125, "ABCDEF"], "refused": "125 DPI is not 100-42000 in steps of 50"},
+        {"args": [3, 125, "#1234"], "refused": "125 DPI is not 100-42000 in steps of 50"},
+        {"args": [3, 150, "#ff0000"], "packets": ["51 31 02 00 02 00 ff 00 00"]},
+        {"args": [3, 150, "ABCDEF"], "packets": ["51 31 02 00 02 00 ab cd ef"]},
+        {"args": [3, 150, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [3, 800, "#ff0000"], "packets": ["51 31 02 00 0f 00 ff 00 00"]},
+        {"args": [3, 800, "ABCDEF"], "packets": ["51 31 02 00 0f 00 ab cd ef"]},
+        {"args": [3, 800, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [3, 1600, "#ff0000"], "packets": ["51 31 02 00 1f 00 ff 00 00"]},
+        {"args": [3, 1600, "ABCDEF"], "packets": ["51 31 02 00 1f 00 ab cd ef"]},
+        {"args": [3, 1600, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [3, 42000, "#ff0000"], "packets": ["51 31 02 00 47 03 ff 00 00"]},
+        {"args": [3, 42000, "ABCDEF"], "packets": ["51 31 02 00 47 03 ab cd ef"]},
+        {"args": [3, 42000, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [3, 42050, "#ff0000"], "refused": "42050 DPI is not 100-42000 in steps of 50"},
+        {"args": [3, 42050, "ABCDEF"], "refused": "42050 DPI is not 100-42000 in steps of 50"},
+        {"args": [3, 42050, "#1234"], "refused": "42050 DPI is not 100-42000 in steps of 50"},
+        {"args": [4, 50, "#ff0000"], "refused": "50 DPI is not 100-42000 in steps of 50"},
+        {"args": [4, 50, "ABCDEF"], "refused": "50 DPI is not 100-42000 in steps of 50"},
+        {"args": [4, 50, "#1234"], "refused": "50 DPI is not 100-42000 in steps of 50"},
+        {"args": [4, 100, "#ff0000"], "packets": ["51 31 03 00 01 00 ff 00 00"]},
+        {"args": [4, 100, "ABCDEF"], "packets": ["51 31 03 00 01 00 ab cd ef"]},
+        {"args": [4, 100, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [4, 125, "#ff0000"], "refused": "125 DPI is not 100-42000 in steps of 50"},
+        {"args": [4, 125, "ABCDEF"], "refused": "125 DPI is not 100-42000 in steps of 50"},
+        {"args": [4, 125, "#1234"], "refused": "125 DPI is not 100-42000 in steps of 50"},
+        {"args": [4, 150, "#ff0000"], "packets": ["51 31 03 00 02 00 ff 00 00"]},
+        {"args": [4, 150, "ABCDEF"], "packets": ["51 31 03 00 02 00 ab cd ef"]},
+        {"args": [4, 150, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [4, 800, "#ff0000"], "packets": ["51 31 03 00 0f 00 ff 00 00"]},
+        {"args": [4, 800, "ABCDEF"], "packets": ["51 31 03 00 0f 00 ab cd ef"]},
+        {"args": [4, 800, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [4, 1600, "#ff0000"], "packets": ["51 31 03 00 1f 00 ff 00 00"]},
+        {"args": [4, 1600, "ABCDEF"], "packets": ["51 31 03 00 1f 00 ab cd ef"]},
+        {"args": [4, 1600, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [4, 42000, "#ff0000"], "packets": ["51 31 03 00 47 03 ff 00 00"]},
+        {"args": [4, 42000, "ABCDEF"], "packets": ["51 31 03 00 47 03 ab cd ef"]},
+        {"args": [4, 42000, "#1234"], "refused": "colour '#1234' is not #rrggbb"},
+        {"args": [4, 42050, "#ff0000"], "refused": "42050 DPI is not 100-42000 in steps of 50"},
+        {"args": [4, 42050, "ABCDEF"], "refused": "42050 DPI is not 100-42000 in steps of 50"},
+        {"args": [4, 42050, "#1234"], "refused": "42050 DPI is not 100-42000 in steps of 50"},
+        {"args": [5, 50, "#ff0000"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 50, "ABCDEF"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 50, "#1234"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 100, "#ff0000"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 100, "ABCDEF"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 100, "#1234"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 125, "#ff0000"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 125, "ABCDEF"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 125, "#1234"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 150, "#ff0000"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 150, "ABCDEF"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 150, "#1234"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 800, "#ff0000"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 800, "ABCDEF"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 800, "#1234"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 1600, "#ff0000"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 1600, "ABCDEF"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 1600, "#1234"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 42000, "#ff0000"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 42000, "ABCDEF"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 42000, "#1234"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 42050, "#ff0000"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 42050, "ABCDEF"], "refused": "DPI stage 5 is not 1-4"},
+        {"args": [5, 42050, "#1234"], "refused": "DPI stage 5 is not 1-4"}
+      ],
+      "active_stage_command": [
+        {"args": [0], "refused": "DPI stage 0 is not 1-4"},
+        {"args": [1], "packets": ["51 31 09 00 01"]},
+        {"args": [2], "packets": ["51 31 09 00 02"]},
+        {"args": [3], "packets": ["51 31 09 00 03"]},
+        {"args": [4], "packets": ["51 31 09 00 04"]},
+        {"args": [5], "refused": "DPI stage 5 is not 1-4"}
+      ],
+      "stage_count_command": [
+        {"args": [0], "refused": "DPI stage count 0 is not 1-4"},
+        {"args": [1], "packets": ["51 31 0a 00 01"]},
+        {"args": [2], "packets": ["51 31 0a 00 02"]},
+        {"args": [3], "packets": ["51 31 0a 00 03"]},
+        {"args": [4], "packets": ["51 31 0a 00 04"]},
+        {"args": [5], "refused": "DPI stage count 5 is not 1-4"}
+      ]
+    },
+    "polling": {
+      "command": [
+        {"args": [125], "packets": ["51 31 04 00 00"]},
+        {"args": [250], "packets": ["51 31 04 00 01"]},
+        {"args": [500], "packets": ["51 31 04 00 02"]},
+        {"args": [1000], "packets": ["51 31 04 00 03"]},
+        {"args": [0], "refused": "polling rate 0 Hz is not one of [125, 250, 500, 1000]"},
+        {"args": [333], "refused": "polling rate 333 Hz is not one of [125, 250, 500, 1000]"},
+        {"args": [2000], "refused": "polling rate 2000 Hz is not one of [125, 250, 500, 1000]"},
+        {"args": [8000], "refused": "polling rate 8000 Hz is not one of [125, 250, 500, 1000]"}
+      ]
+    },
+    "sensor": {
+      "snapping_command": [{"args": [true], "packets": ["51 31 06 00 01"]}, {"args": [false], "packets": ["51 31 06 00 00"]}],
+      "tuning_command": [
+        {"args": [-30], "refused": "angle tuning -30° is not one of -20..20 in steps of 5"},
+        {"args": [-29], "refused": "angle tuning -29° is not one of -20..20 in steps of 5"},
+        {"args": [-28], "refused": "angle tuning -28° is not one of -20..20 in steps of 5"},
+        {"args": [-27], "refused": "angle tuning -27° is not one of -20..20 in steps of 5"},
+        {"args": [-26], "refused": "angle tuning -26° is not one of -20..20 in steps of 5"},
+        {"args": [-25], "refused": "angle tuning -25° is not one of -20..20 in steps of 5"},
+        {"args": [-24], "refused": "angle tuning -24° is not one of -20..20 in steps of 5"},
+        {"args": [-23], "refused": "angle tuning -23° is not one of -20..20 in steps of 5"},
+        {"args": [-22], "refused": "angle tuning -22° is not one of -20..20 in steps of 5"},
+        {"args": [-21], "refused": "angle tuning -21° is not one of -20..20 in steps of 5"},
+        {"args": [-20], "packets": ["51 31 0b 00 ec ff"]},
+        {"args": [-19], "refused": "angle tuning -19° is not one of -20..20 in steps of 5"},
+        {"args": [-18], "refused": "angle tuning -18° is not one of -20..20 in steps of 5"},
+        {"args": [-17], "refused": "angle tuning -17° is not one of -20..20 in steps of 5"},
+        {"args": [-16], "refused": "angle tuning -16° is not one of -20..20 in steps of 5"},
+        {"args": [-15], "packets": ["51 31 0b 00 f1 ff"]},
+        {"args": [-14], "refused": "angle tuning -14° is not one of -20..20 in steps of 5"},
+        {"args": [-13], "refused": "angle tuning -13° is not one of -20..20 in steps of 5"},
+        {"args": [-12], "refused": "angle tuning -12° is not one of -20..20 in steps of 5"},
+        {"args": [-11], "refused": "angle tuning -11° is not one of -20..20 in steps of 5"},
+        {"args": [-10], "packets": ["51 31 0b 00 f6 ff"]},
+        {"args": [-9], "refused": "angle tuning -9° is not one of -20..20 in steps of 5"},
+        {"args": [-8], "refused": "angle tuning -8° is not one of -20..20 in steps of 5"},
+        {"args": [-7], "refused": "angle tuning -7° is not one of -20..20 in steps of 5"},
+        {"args": [-6], "refused": "angle tuning -6° is not one of -20..20 in steps of 5"},
+        {"args": [-5], "packets": ["51 31 0b 00 fb ff"]},
+        {"args": [-4], "refused": "angle tuning -4° is not one of -20..20 in steps of 5"},
+        {"args": [-3], "refused": "angle tuning -3° is not one of -20..20 in steps of 5"},
+        {"args": [-2], "refused": "angle tuning -2° is not one of -20..20 in steps of 5"},
+        {"args": [-1], "refused": "angle tuning -1° is not one of -20..20 in steps of 5"},
+        {"args": [0], "packets": ["51 31 0b 00 00 00"]},
+        {"args": [1], "refused": "angle tuning 1° is not one of -20..20 in steps of 5"},
+        {"args": [2], "refused": "angle tuning 2° is not one of -20..20 in steps of 5"},
+        {"args": [3], "refused": "angle tuning 3° is not one of -20..20 in steps of 5"},
+        {"args": [4], "refused": "angle tuning 4° is not one of -20..20 in steps of 5"},
+        {"args": [5], "packets": ["51 31 0b 00 05 00"]},
+        {"args": [6], "refused": "angle tuning 6° is not one of -20..20 in steps of 5"},
+        {"args": [7], "refused": "angle tuning 7° is not one of -20..20 in steps of 5"},
+        {"args": [8], "refused": "angle tuning 8° is not one of -20..20 in steps of 5"},
+        {"args": [9], "refused": "angle tuning 9° is not one of -20..20 in steps of 5"},
+        {"args": [10], "packets": ["51 31 0b 00 0a 00"]},
+        {"args": [11], "refused": "angle tuning 11° is not one of -20..20 in steps of 5"},
+        {"args": [12], "refused": "angle tuning 12° is not one of -20..20 in steps of 5"},
+        {"args": [13], "refused": "angle tuning 13° is not one of -20..20 in steps of 5"},
+        {"args": [14], "refused": "angle tuning 14° is not one of -20..20 in steps of 5"},
+        {"args": [15], "packets": ["51 31 0b 00 0f 00"]},
+        {"args": [16], "refused": "angle tuning 16° is not one of -20..20 in steps of 5"},
+        {"args": [17], "refused": "angle tuning 17° is not one of -20..20 in steps of 5"},
+        {"args": [18], "refused": "angle tuning 18° is not one of -20..20 in steps of 5"},
+        {"args": [19], "refused": "angle tuning 19° is not one of -20..20 in steps of 5"},
+        {"args": [20], "packets": ["51 31 0b 00 14 00"]},
+        {"args": [21], "refused": "angle tuning 21° is not one of -20..20 in steps of 5"},
+        {"args": [22], "refused": "angle tuning 22° is not one of -20..20 in steps of 5"},
+        {"args": [23], "refused": "angle tuning 23° is not one of -20..20 in steps of 5"},
+        {"args": [24], "refused": "angle tuning 24° is not one of -20..20 in steps of 5"},
+        {"args": [25], "refused": "angle tuning 25° is not one of -20..20 in steps of 5"},
+        {"args": [26], "refused": "angle tuning 26° is not one of -20..20 in steps of 5"},
+        {"args": [27], "refused": "angle tuning 27° is not one of -20..20 in steps of 5"},
+        {"args": [28], "refused": "angle tuning 28° is not one of -20..20 in steps of 5"},
+        {"args": [29], "refused": "angle tuning 29° is not one of -20..20 in steps of 5"},
+        {"args": [30], "refused": "angle tuning 30° is not one of -20..20 in steps of 5"}
+      ]
+    },
+    "surface": {
+      "liftoff_command": [
+        {
+          "args": ["low", null, "1c 34 16"],
+          "refused": "surface not read: lift-off not written, so the surface setting is kept"
+        },
+        {
+          "args": ["low", null, null],
+          "refused": "surface not read: lift-off not written, so the surface setting is kept"
+        },
+        {
+          "args": ["low", null, "1c 34"],
+          "refused": "surface not read: lift-off not written, so the surface setting is kept"
+        },
+        {"args": ["low", 255, "1c 34 16"], "packets": ["51 35 ff 00 ff 00"]},
+        {"args": ["low", 255, null], "packets": ["51 35 ff 00 ff 00"]},
+        {"args": ["low", 255, "1c 34"], "packets": ["51 35 ff 00 ff 00"]},
+        {"args": ["low", 0, "1c 34 16"], "packets": ["51 35 00 00 00 00 00 1c 34 16"]},
+        {
+          "args": ["low", 0, null],
+          "refused": "surface ROG Whetstone: lift-off not written, so the surface setting is kept"
+        },
+        {
+          "args": ["low", 0, "1c 34"],
+          "refused": "surface ROG Whetstone: lift-off not written, so the surface setting is kept"
+        },
+        {"args": ["low", 1, "1c 34 16"], "packets": ["51 35 00 00 01 00 00 1c 34 16"]},
+        {
+          "args": ["low", 1, null],
+          "refused": "surface ROG Sheath: lift-off not written, so the surface setting is kept"
+        },
+        {
+          "args": ["low", 1, "1c 34"],
+          "refused": "surface ROG Sheath: lift-off not written, so the surface setting is kept"
+        },
+        {
+          "args": ["low", 2, "1c 34 16"],
+          "refused": "surface unknown (0x02): lift-off not written, so the surface setting is kept"
+        },
+        {
+          "args": ["low", 2, null],
+          "refused": "surface unknown (0x02): lift-off not written, so the surface setting is kept"
+        },
+        {
+          "args": ["low", 2, "1c 34"],
+          "refused": "surface unknown (0x02): lift-off not written, so the surface setting is kept"
+        },
+        {
+          "args": ["high", null, "1c 34 16"],
+          "refused": "surface not read: lift-off not written, so the surface setting is kept"
+        },
+        {
+          "args": ["high", null, null],
+          "refused": "surface not read: lift-off not written, so the surface setting is kept"
+        },
+        {
+          "args": ["high", null, "1c 34"],
+          "refused": "surface not read: lift-off not written, so the surface setting is kept"
+        },
+        {"args": ["high", 255, "1c 34 16"], "packets": ["51 35 ff 00 ff 01"]},
+        {"args": ["high", 255, null], "packets": ["51 35 ff 00 ff 01"]},
+        {"args": ["high", 255, "1c 34"], "packets": ["51 35 ff 00 ff 01"]},
+        {"args": ["high", 0, "1c 34 16"], "packets": ["51 35 00 00 00 01 00 1c 34 16"]},
+        {
+          "args": ["high", 0, null],
+          "refused": "surface ROG Whetstone: lift-off not written, so the surface setting is kept"
+        },
+        {
+          "args": ["high", 0, "1c 34"],
+          "refused": "surface ROG Whetstone: lift-off not written, so the surface setting is kept"
+        },
+        {"args": ["high", 1, "1c 34 16"], "packets": ["51 35 00 00 01 01 00 1c 34 16"]},
+        {
+          "args": ["high", 1, null],
+          "refused": "surface ROG Sheath: lift-off not written, so the surface setting is kept"
+        },
+        {
+          "args": ["high", 1, "1c 34"],
+          "refused": "surface ROG Sheath: lift-off not written, so the surface setting is kept"
+        },
+        {
+          "args": ["high", 2, "1c 34 16"],
+          "refused": "surface unknown (0x02): lift-off not written, so the surface setting is kept"
+        },
+        {
+          "args": ["high", 2, null],
+          "refused": "surface unknown (0x02): lift-off not written, so the surface setting is kept"
+        },
+        {
+          "args": ["high", 2, "1c 34"],
+          "refused": "surface unknown (0x02): lift-off not written, so the surface setting is kept"
+        },
+        {"args": ["mid", null, "1c 34 16"], "refused": "lift-off 'mid' is not low or high"},
+        {"args": ["mid", null, null], "refused": "lift-off 'mid' is not low or high"},
+        {"args": ["mid", null, "1c 34"], "refused": "lift-off 'mid' is not low or high"},
+        {"args": ["mid", 255, "1c 34 16"], "refused": "lift-off 'mid' is not low or high"},
+        {"args": ["mid", 255, null], "refused": "lift-off 'mid' is not low or high"},
+        {"args": ["mid", 255, "1c 34"], "refused": "lift-off 'mid' is not low or high"},
+        {"args": ["mid", 0, "1c 34 16"], "refused": "lift-off 'mid' is not low or high"},
+        {"args": ["mid", 0, null], "refused": "lift-off 'mid' is not low or high"},
+        {"args": ["mid", 0, "1c 34"], "refused": "lift-off 'mid' is not low or high"},
+        {"args": ["mid", 1, "1c 34 16"], "refused": "lift-off 'mid' is not low or high"},
+        {"args": ["mid", 1, null], "refused": "lift-off 'mid' is not low or high"},
+        {"args": ["mid", 1, "1c 34"], "refused": "lift-off 'mid' is not low or high"},
+        {"args": ["mid", 2, "1c 34 16"], "refused": "lift-off 'mid' is not low or high"},
+        {"args": ["mid", 2, null], "refused": "lift-off 'mid' is not low or high"},
+        {"args": ["mid", 2, "1c 34"], "refused": "lift-off 'mid' is not low or high"}
+      ],
+      "surface_command": [
+        {"args": [0, "low"], "packets": ["51 35 00 00 00 00 00 1c 34 16"]},
+        {"args": [0, "high"], "packets": ["51 35 00 00 00 01 00 1c 34 16"]},
+        {"args": [1, "low"], "packets": ["51 35 00 00 01 00 00 1c 34 16"]},
+        {"args": [1, "high"], "packets": ["51 35 00 00 01 01 00 1c 34 16"]},
+        {"args": [7, "low"], "packets": ["51 35 00 00 07 00 00 1c 34 16"]},
+        {"args": [7, "high"], "packets": ["51 35 00 00 07 01 00 1c 34 16"]},
+        {"args": [8, "low"], "packets": ["51 35 00 00 08 00 00 1c 34 16"]},
+        {"args": [8, "high"], "packets": ["51 35 00 00 08 01 00 1c 34 16"]},
+        {"args": [10, "low"], "packets": ["51 35 00 00 0a 00 00 1a 32 20"]},
+        {"args": [10, "high"], "packets": ["51 35 00 00 0a 01 00 1a 32 20"]},
+        {"args": [11, "low"], "packets": ["51 35 00 00 0b 00 00 1a 32 20"]},
+        {"args": [11, "high"], "packets": ["51 35 00 00 0b 01 00 1a 32 20"]},
+        {"args": [12, "low"], "packets": ["51 35 00 00 0c 00 00 1c 34 16"]},
+        {"args": [12, "high"], "packets": ["51 35 00 00 0c 01 00 1c 34 16"]},
+        {"args": [13, "low"], "packets": ["51 35 00 00 0d 00 00 1c 34 16"]},
+        {"args": [13, "high"], "packets": ["51 35 00 00 0d 01 00 1c 34 16"]},
+        {"args": [14, "low"], "packets": ["51 35 00 00 0e 00 00 1c 34 16"]},
+        {"args": [14, "high"], "packets": ["51 35 00 00 0e 01 00 1c 34 16"]},
+        {"args": [15, "low"], "packets": ["51 35 00 00 0f 00 00 1c 34 16"]},
+        {"args": [15, "high"], "packets": ["51 35 00 00 0f 01 00 1c 34 16"]},
+        {"args": [16, "low"], "packets": ["51 35 00 00 10 00 00 1c 34 16"]},
+        {"args": [16, "high"], "packets": ["51 35 00 00 10 01 00 1c 34 16"]},
+        {"args": [17, "low"], "packets": ["51 35 00 00 11 00 00 1c 34 16"]},
+        {"args": [17, "high"], "packets": ["51 35 00 00 11 01 00 1c 34 16"]},
+        {"args": [18, "low"], "packets": ["51 35 00 00 12 00 00 1c 34 16"]},
+        {"args": [18, "high"], "packets": ["51 35 00 00 12 01 00 1c 34 16"]},
+        {"args": [19, "low"], "packets": ["51 35 00 00 13 00 00 1c 34 16"]},
+        {"args": [19, "high"], "packets": ["51 35 00 00 13 01 00 1c 34 16"]},
+        {"args": [20, "low"], "packets": ["51 35 00 00 14 00 00 37 2b 0e"]},
+        {"args": [20, "high"], "packets": ["51 35 00 00 14 01 00 37 2b 0e"]},
+        {"args": [21, "low"], "packets": ["51 35 00 00 15 00 00 18 35 23"]},
+        {"args": [21, "high"], "packets": ["51 35 00 00 15 01 00 18 35 23"]},
+        {"args": [22, "low"], "packets": ["51 35 00 00 16 00 00 1c 34 16"]},
+        {"args": [22, "high"], "packets": ["51 35 00 00 16 01 00 1c 34 16"]},
+        {"args": [23, "low"], "packets": ["51 35 00 00 17 00 00 21 23 12"]},
+        {"args": [23, "high"], "packets": ["51 35 00 00 17 01 00 21 23 12"]},
+        {"args": [24, "low"], "packets": ["51 35 00 00 18 00 00 1c 42 24"]},
+        {"args": [24, "high"], "packets": ["51 35 00 00 18 01 00 1c 42 24"]},
+        {"args": [25, "low"], "packets": ["51 35 00 00 19 00 00 1e 34 19"]},
+        {"args": [25, "high"], "packets": ["51 35 00 00 19 01 00 1e 34 19"]},
+        {"args": [255, "low"], "packets": ["51 35 ff 00 ff 00"]},
+        {"args": [255, "high"], "packets": ["51 35 ff 00 ff 01"]},
+        {"args": [2, "low"], "refused": "surface 2 is not one of Armoury Crate's presets"},
+        {"args": [2, "high"], "refused": "surface 2 is not one of Armoury Crate's presets"}
+      ]
+    },
+    "power": {
+      "command": [
+        {"args": [1, 10], "packets": ["51 37 00 00 00 00 0a"]},
+        {"args": [1, 20], "packets": ["51 37 00 00 00 00 14"]},
+        {"args": [1, 30], "packets": ["51 37 00 00 00 00 1e"]},
+        {"args": [1, 40], "packets": ["51 37 00 00 00 00 28"]},
+        {"args": [1, 50], "packets": ["51 37 00 00 00 00 32"]},
+        {"args": [1, 0], "refused": "low-battery warning 0 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [1, 5], "refused": "low-battery warning 5 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [1, 15], "refused": "low-battery warning 15 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [1, 60], "refused": "low-battery warning 60 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [1, 101], "refused": "low-battery warning 101 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [2, 10], "packets": ["51 37 00 00 01 00 0a"]},
+        {"args": [2, 20], "packets": ["51 37 00 00 01 00 14"]},
+        {"args": [2, 30], "packets": ["51 37 00 00 01 00 1e"]},
+        {"args": [2, 40], "packets": ["51 37 00 00 01 00 28"]},
+        {"args": [2, 50], "packets": ["51 37 00 00 01 00 32"]},
+        {"args": [2, 0], "refused": "low-battery warning 0 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [2, 5], "refused": "low-battery warning 5 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [2, 15], "refused": "low-battery warning 15 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [2, 60], "refused": "low-battery warning 60 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [2, 101], "refused": "low-battery warning 101 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [3, 10], "packets": ["51 37 00 00 02 00 0a"]},
+        {"args": [3, 20], "packets": ["51 37 00 00 02 00 14"]},
+        {"args": [3, 30], "packets": ["51 37 00 00 02 00 1e"]},
+        {"args": [3, 40], "packets": ["51 37 00 00 02 00 28"]},
+        {"args": [3, 50], "packets": ["51 37 00 00 02 00 32"]},
+        {"args": [3, 0], "refused": "low-battery warning 0 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [3, 5], "refused": "low-battery warning 5 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [3, 15], "refused": "low-battery warning 15 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [3, 60], "refused": "low-battery warning 60 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [3, 101], "refused": "low-battery warning 101 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [5, 10], "packets": ["51 37 00 00 03 00 0a"]},
+        {"args": [5, 20], "packets": ["51 37 00 00 03 00 14"]},
+        {"args": [5, 30], "packets": ["51 37 00 00 03 00 1e"]},
+        {"args": [5, 40], "packets": ["51 37 00 00 03 00 28"]},
+        {"args": [5, 50], "packets": ["51 37 00 00 03 00 32"]},
+        {"args": [5, 0], "refused": "low-battery warning 0 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [5, 5], "refused": "low-battery warning 5 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [5, 15], "refused": "low-battery warning 15 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [5, 60], "refused": "low-battery warning 60 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [5, 101], "refused": "low-battery warning 101 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [10, 10], "packets": ["51 37 00 00 04 00 0a"]},
+        {"args": [10, 20], "packets": ["51 37 00 00 04 00 14"]},
+        {"args": [10, 30], "packets": ["51 37 00 00 04 00 1e"]},
+        {"args": [10, 40], "packets": ["51 37 00 00 04 00 28"]},
+        {"args": [10, 50], "packets": ["51 37 00 00 04 00 32"]},
+        {"args": [10, 0], "refused": "low-battery warning 0 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [10, 5], "refused": "low-battery warning 5 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [10, 15], "refused": "low-battery warning 15 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [10, 60], "refused": "low-battery warning 60 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [10, 101], "refused": "low-battery warning 101 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [null, 10], "packets": ["51 37 00 00 ff 00 0a"]},
+        {"args": [null, 20], "packets": ["51 37 00 00 ff 00 14"]},
+        {"args": [null, 30], "packets": ["51 37 00 00 ff 00 1e"]},
+        {"args": [null, 40], "packets": ["51 37 00 00 ff 00 28"]},
+        {"args": [null, 50], "packets": ["51 37 00 00 ff 00 32"]},
+        {"args": [null, 0], "refused": "low-battery warning 0 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [null, 5], "refused": "low-battery warning 5 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [null, 15], "refused": "low-battery warning 15 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [null, 60], "refused": "low-battery warning 60 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [null, 101], "refused": "low-battery warning 101 % is not one of (10, 20, 30, 40, 50)"},
+        {"args": [0, 10], "refused": "power-off 0 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [0, 20], "refused": "power-off 0 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [0, 30], "refused": "power-off 0 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [0, 40], "refused": "power-off 0 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [0, 50], "refused": "power-off 0 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [0, 0], "refused": "power-off 0 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [0, 5], "refused": "power-off 0 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [0, 15], "refused": "power-off 0 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [0, 60], "refused": "power-off 0 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [0, 101], "refused": "power-off 0 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [4, 10], "refused": "power-off 4 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [4, 20], "refused": "power-off 4 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [4, 30], "refused": "power-off 4 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [4, 40], "refused": "power-off 4 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [4, 50], "refused": "power-off 4 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [4, 0], "refused": "power-off 4 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [4, 5], "refused": "power-off 4 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [4, 15], "refused": "power-off 4 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [4, 60], "refused": "power-off 4 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [4, 101], "refused": "power-off 4 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [15, 10], "refused": "power-off 15 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [15, 20], "refused": "power-off 15 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [15, 30], "refused": "power-off 15 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [15, 40], "refused": "power-off 15 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [15, 50], "refused": "power-off 15 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [15, 0], "refused": "power-off 15 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [15, 5], "refused": "power-off 15 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [15, 15], "refused": "power-off 15 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [15, 60], "refused": "power-off 15 min is not one of 1, 2, 3, 5, 10 or never"},
+        {"args": [15, 101], "refused": "power-off 15 min is not one of 1, 2, 3, 5, 10 or never"}
+      ]
+    }
+  }
+}
