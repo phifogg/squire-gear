@@ -8,6 +8,5 @@ rust-version.workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-
-[dev-dependencies]
-serde_json = "1"
+# preserve_order: devices.json's key order matters (capability order breaks prefix ties and picks the save command)
+serde_json = { version = "1", features = ["preserve_order"] }
