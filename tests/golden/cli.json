@@ -1,0 +1,148 @@
+{
+  "_comment": "squire.py against a fake Omni receiver with both devices on it (protocol.json captures).",
+  "runs": [
+    {
+      "argv": ["--json"],
+      "exit": 0,
+      "json": [
+        {
+          "device": "falchion-rx-lp",
+          "name": "ROG Falchion RX LP",
+          "connection": "omni",
+          "percent": 78,
+          "charging": false,
+          "status": "ok",
+          "low_warning": 20,
+          "raw": "02 12 01 00 00 00 4e 02 01 00 14 4e f8 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "kind": "keyboard"
+        },
+        {
+          "device": "keris-ii-origin",
+          "name": "ROG Keris II Origin",
+          "connection": "omni",
+          "percent": 77,
+          "charging": false,
+          "status": "ok",
+          "low_warning": 20,
+          "raw": "03 12 07 00 00 4d 02 14 6d 0f 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "kind": "mouse"
+        }
+      ]
+    },
+    {
+      "argv": ["--settings", "--json"],
+      "exit": 0,
+      "json": {
+        "name": "ROG Keris II Origin",
+        "connection": "omni",
+        "status": "ok",
+        "profile": 1,
+        "dpi_stage": 4,
+        "dpi_stage_count": 4,
+        "dpi": [400, 800, 650, 3200],
+        "dpi_xy": [[400, 400], [800, 800], [650, 650], [3200, 3200]],
+        "dpi_colors": ["#ff0000", "#c100ff", "#000000", "#31ff00"],
+        "polling_hz": 1000,
+        "debounce_index": 2,
+        "debounce_ms": 12,
+        "polling_raw": 99,
+        "angle_snapping": false,
+        "angle_tuning": 0,
+        "liftoff": "low",
+        "surface_id": 255,
+        "surface_params": null,
+        "leds": {
+          "logo": {"mode": "color-cycle", "brightness": 50, "color": "#ff0000"},
+          "wheel": {"mode": "color-cycle", "brightness": 50, "color": "#00ff00"},
+          "side": {"mode": "color-cycle", "brightness": 50, "color": "#0000ff"}
+        },
+        "led_speed_raw": {"logo": 0, "wheel": 0, "side": 0},
+        "power_off_minutes": 3,
+        "low_warning": 20,
+        "firmware": "01.00.09",
+        "receiver_firmware": "07.00.02",
+        "raw": {
+          "battery": "12 07 00 00 4d 02 14 6d 0f 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "profile": "12 00 00 00 02 00 07 00 05 07 00 04 ff ff 09 00 01 00 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "settings": "12 04 00 00 ff ff ff ff ff ff ff ff 63 06 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "dpi_xy": "12 04 02 00 07 00 07 00 0f 00 0f 00 0c 00 0c 00 3f 00 3f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "dpi_colors": "12 04 03 00 ff 00 00 c1 00 ff 00 00 00 31 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_logo": "12 03 00 00 02 32 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_wheel": "12 03 01 00 02 32 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_side": "12 03 02 00 02 32 00 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "liftoff": "12 06 00 00 00 ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+        }
+      }
+    },
+    {
+      "argv": ["--keyboard-settings", "--json"],
+      "exit": 0,
+      "json": {
+        "name": "ROG Falchion RX LP",
+        "connection": "omni",
+        "status": "ok",
+        "profile": 1,
+        "light_mode": "reactive",
+        "layout_id": 25,
+        "layout": "CH-DE",
+        "iso": true,
+        "sleep_minutes": 3,
+        "low_warning": 20,
+        "firmware": "05.00.13",
+        "receiver_firmware": "07.00.08",
+        "raw": {
+          "battery": "12 01 00 00 00 4e 02 01 00 14 4e f8 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "profile": "12 00 00 00 08 00 07 00 06 03 01 13 00 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "layout": "12 12 00 00 02 19 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+        }
+      }
+    },
+    {
+      "argv": [],
+      "exit": 0,
+      "stdout": ["ROG Falchion RX LP       78%  (omni, ok)", "ROG Keris II Origin      77%  (omni, ok)"]
+    },
+    {
+      "argv": ["--settings"],
+      "exit": 0,
+      "stdout": [
+        "ROG Keris II Origin (omni), firmware 01.00.09, receiver 07.00.02, profile 1",
+        "  DPI stages:   400, 800, 650, *3200   (* = active)",
+        "  DPI X/Y:      400/400, 800/800, 650/650, 3200/3200",
+        "  DPI colors:   #ff0000, #c100ff, #000000, #31ff00",
+        "  DPI button:   cycles through 4 stages",
+        "  Polling rate: 1000 Hz (raw 0x63)   debounce 12 ms",
+        "  Angle:        snapping off, tuning 0°",
+        "  Lift-off:     low, surface None (no calibration)",
+        "  LED logo      color-cycle, 50 %, #ff0000",
+        "  LED wheel     color-cycle, 50 %, #00ff00",
+        "  LED side      color-cycle, 50 %, #0000ff",
+        "  Power:        off after 3 min, low-battery warning 20 %"
+      ]
+    },
+    {
+      "argv": ["--keyboard-settings"],
+      "exit": 0,
+      "stdout": [
+        "ROG Falchion RX LP (omni), firmware 05.00.13, receiver 07.00.08, profile 1",
+        "  Layout:       CH-DE (ISO)",
+        "  Lighting:     reactive (the colour cannot be read)",
+        "  Power:        sleep after 3 min, low-battery warning 20 %"
+      ]
+    },
+    {
+      "argv": ["--swiftbar"],
+      "exit": 0,
+      "stdout": [
+        ":keyboard: 78%  :computermouse: 77%",
+        "---",
+        "ROG Falchion RX LP: 78% | sfimage=keyboard",
+        "--Connection: omni",
+        "ROG Keris II Origin: 77% | sfimage=computermouse",
+        "--Connection: omni",
+        "---",
+        "Refresh | refresh=true"
+      ]
+    }
+  ]
+}

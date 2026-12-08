@@ -2,3 +2,13 @@
 [workspace]
 members = ["crates/squire-core"]
 resolver = "2"
+
+# Shared by every crate (`version.workspace = true` etc.). The version is the product version: it equals
+# __version__ in squire.py and MARKETING_VERSION in macos/project.yml (test_version.py, release.yml);
+# tools/bump-version.sh changes all of them together.
+[workspace.package]
+version = "0.7.0-alpha"
+edition = "2021"
+license = "MIT"
+publish = false
+rust-version = "1.100"

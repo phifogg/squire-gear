@@ -17,7 +17,9 @@ use super::{hex_byte, Capability, Change, MouseSettings, Refused};
 /// `Never` is a setting of its own; a code the model does not define leaves `MouseSettings::power_off` empty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PowerOff {
+    /// Switches off after this many idle minutes.
     Minutes(u8),
+    /// Stays on.
     Never,
 }
 

@@ -19,20 +19,27 @@ impl std::error::Error for Refused {}
 /// The mouse's settings as read. Each capability fills its own fields; here only power's.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MouseSettings {
-    pub power_off: Option<power::PowerOff>, // None = not read or an unknown code
+    /// `None` if not read, or if the reply holds a code the model does not define.
+    pub power_off: Option<power::PowerOff>,
+    /// Low-battery warning level in %; `None` if not read.
     pub low_warning: Option<u8>,
 }
 
 /// One edit: the packets it sends, the reads that show it, and the value those reads must show afterwards.
 /// Edits built from a value read just before (surface, DPI colour) need more; that arrives with those capabilities.
 pub struct Change<T> {
+    /// Packets in sending order.
     pub commands: Vec<Vec<u8>>,
+    /// devices.json names of the reads whose replies show the result.
     pub reads: Vec<String>,
+    /// Picks the edited value out of the settings read back.
     pub extract: fn(&MouseSettings) -> T,
+    /// What `extract` must return once the write has landed.
     pub wanted: T,
 }
 
 impl<T: PartialEq> Change<T> {
+    /// Whether the settings read back after the write show the wanted value.
     pub fn matches(&self, after: &MouseSettings) -> bool {
         (self.extract)(after) == self.wanted
     }

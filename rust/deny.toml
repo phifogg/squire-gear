@@ -1,0 +1,19 @@
+# cargo-deny (CI): permissive licences only, crates from crates.io only, known advisories fail the build.
+# No GPL crates (docs/rust-core.md, ground rules); a licence missing here fails CI until it is added on purpose.
+[graph]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
