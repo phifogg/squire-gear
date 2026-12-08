@@ -37,7 +37,7 @@ impl fmt::Display for PowerOff {
 pub type PowerChange = Change<(Option<PowerOff>, Option<u8>)>;
 
 /// devices.json `capabilities.power`; an unknown key is an error when the file is loaded.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PowerParams {
     write: String,
@@ -56,7 +56,7 @@ impl PowerParams {
 }
 
 /// One `power_off` entry; `"minutes": null` = never.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PowerOffParam {
     minutes: Option<u8>,
