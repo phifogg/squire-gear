@@ -74,6 +74,8 @@ snapshots" CLAUDE.md already uses for refactorings, made permanent.
 Each phase lists what it does and when it is done.
 
 ### Phase 0: skeleton and spikes
+- One product version for Python, Swift, Rust and the Linux metainfo (done: test_version.py,
+  tools/bump-version.sh).
 - `rust/` workspace, CI job (`cargo fmt --check`, `clippy -D warnings`, `cargo test`, cargo-deny) on Linux and
   macOS next to the Python and Swift jobs. MSRV fixed in `rust-toolchain.toml`.
 - Golden exporter + first snapshots committed; Python tests check them too.
@@ -148,7 +150,9 @@ Each phase lists what it does and when it is done.
 3. Linux UI: option A or B in phase 7.
 4. Shipping the CLI: where it lives in the Mac zip (`Squire.app/Contents/MacOS/squire`?) and on Linux
    (`/usr/bin/squire` replaces the Python wrapper).
-5. Versioning: the Rust crates share `__version__` / `MARKETING_VERSION` (release.yml checks all three).
+5. ~~Versioning~~ (done in phase 0): the crates inherit `[workspace.package] version` in rust/Cargo.toml, which
+   equals `__version__` and `MARKETING_VERSION` (test_version.py on every push, release.yml before a build;
+   tools/bump-version.sh sets all of them). The CLI's `--version` will print `CARGO_PKG_VERSION`.
 
 ## Risks
 - Re-confirming every write on hardware takes owner time; a mistake there is the only way to send a wrong byte.
