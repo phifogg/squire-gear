@@ -1,6 +1,6 @@
 # Squire Rust core (sketch, see docs/rust-core.md). Only the power capability exists so far, as an example.
 [workspace]
-members = ["crates/squire-core", "crates/squire-ffi", "crates/uniffi-bindgen"]
+members = ["crates/squire-core", "crates/squire-ffi", "crates/uniffi-bindgen", "crates/hid-spike"]
 resolver = "2"
 
 # Shared by every crate (`version.workspace = true` etc.). The version is the product version: it equals
