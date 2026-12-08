@@ -58,7 +58,7 @@ jobs:
             echo "- size: $(stat -c %s "$bin") bytes"
             echo "- file: $(file -b "$bin")"
             echo "- newest glibc symbol: ${glibc:-none (static)}"
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
           mkdir -p ../out && cp "$bin" ../out/squire
       - uses: actions/upload-artifact@v7
         with:
@@ -125,10 +125,12 @@ jobs:
             if [ "$ext" = deb ]; then
               cmd="dpkg -i /pkg/$(basename "$pkg") && /usr/lib/squire-gear-rust-spike/squire --version && dpkg -r squire-gear-rust-spike"
             else
-              cmd="rpm -i /pkg/$(basename "$pkg") && /usr/lib/squire-gear-rust-spike/squire --version && rpm -e squire-gear-rust-spike"
+              # How users install a downloaded rpm. Plain `rpm -i` refuses unsigned packages on current Fedora
+              # (rpm 6: "does not verify: no signature"); the first run of this spike showed it.
+              cmd="dnf install -y -q /pkg/$(basename "$pkg") && /usr/lib/squire-gear-rust-spike/squire --version && dnf remove -y -q squire-gear-rust-spike"
             fi
             if out=$(docker run --rm -v "$PWD/$(dirname "$pkg"):/pkg:ro" "${{ matrix.image }}" sh -c "$cmd" 2>&1); then
-              echo "- $variant: ok ($(echo "$out" | grep '^squire '))" >> "$GITHUB_STEP_SUMMARY"
+              echo "- $variant: ok ($(echo "$out" | grep '^squire '))" | tee -a "$GITHUB_STEP_SUMMARY"
             else
               status=1
               echo "- $variant: **failed**: $(echo "$out" | tail -2 | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"
