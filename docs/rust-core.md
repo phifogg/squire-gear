@@ -180,6 +180,42 @@ query). Less unsafe code of our own, the lifetime rule kept by hidapi's own open
 crate covers Windows for the later capture/compare CLI. Linux: own hidraw or hidapi's hidraw backend, decided in
 phase 4. CoreBluetooth stays in Swift either way.
 
+#### Spike C: Linux packages per architecture (2026-12-08, branch spike-c-packages)
+What was built: `crates/squire-cli` (binary `squire`, only `--version` so far), a test package
+`squire-gear-rust-spike` (`rust/packaging/nfpm-spike.yaml`, `/usr/lib/squire-gear-rust-spike/squire`, never
+released) and `.github/workflows/packages-spike.yml` (PRs touching `rust/**`, or by hand):
+build five ways -> one job packs a .deb + .rpm per variant -> every package installed and run in containers on a
+runner of its own architecture.
+Results (run 48122903482, all green):
+
+| variant | runner | size | needs |
+|---|---|---|---|
+| glibc amd64, native | ubuntu-24.04 | 453 KB | GLIBC_2.34 |
+| glibc arm64, native | ubuntu-24.04-arm | 472 KB | GLIBC_2.34 |
+| glibc arm64, cross from amd64 | ubuntu-24.04 + gcc-aarch64-linux-gnu | 472 KB | GLIBC_2.34 |
+| musl amd64, static | ubuntu-24.04 | 556 KB | nothing |
+| musl arm64, static | ubuntu-24.04-arm | 627 KB | nothing |
+
+- Every package installs, prints `squire 0.7.0-alpha` and uninstalls on Debian 12, Ubuntu 22.04 / 24.04 / 26.04
+  and Fedora (latest), amd64 and arm64: 30 install runs, all ok. arm64 ran on real arm64 runners, no emulation.
+- nfpm is architecture-independent: one amd64 job with the nfpm already pinned in release.yml packs both
+  architectures (deb `amd64` / `arm64`, rpm `x86_64` / `aarch64`); no second pin.
+- Native vs cross: same binary size and glibc need; cross costs an apt install of the linker (+14 s, job 34 s vs
+  12-17 s) and only stays this simple while the crate graph is pure Rust. A C dependency (for example libudev if
+  Linux took hidapi's hidraw backend) would need an arm64 sysroot or Docker-based cross; on a native runner it is
+  one `apt-get install`. `ubuntu-24.04-arm` is free for public repositories (this one is).
+- glibc vs musl: building on Ubuntu 24.04 still only needs GLIBC_2.34 (Ubuntu 22.04 has 2.35, Debian 12 2.36), so
+  glibc reaches every distribution the Python package supports (python3 >= 3.10). New dependencies can raise it,
+  which the install matrix would catch. musl runs everywhere too (+100-150 KB) but cannot be the PyO3 module of
+  phase 7 option A, which must link the system Python's glibc.
+- Fedora: `rpm -i` refuses unsigned packages on current Fedora (rpm 6: "does not verify: no signature"); the first
+  run failed there. `dnf install ./file.rpm` installs them, which is what the README already tells Fedora users.
+  The release .rpm is unsigned too, so the same applies to it; signing is a separate decision (a key to keep).
+Decision proposed: **native runners per architecture** (`ubuntu-24.04` + `ubuntu-24.04-arm`), **glibc** targets,
+one nfpm job for both, the install matrix (Debian 12, Ubuntu 22.04 / 24.04 / 26.04, Fedora; both architectures)
+in release.yml when phase 5 ships the CLI. musl stays the fallback if the glibc floor ever becomes a problem.
+**Owner:** accept, or prefer cross-compiling / musl.
+
 ### Phase 1: model and protocol (pure)
 - Registry: serde structs for devices.json with `deny_unknown_fields` plus the semantic checks of
   `squirelib/registry.py` (same error cases; port its tests).
