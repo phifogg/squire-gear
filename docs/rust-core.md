@@ -202,7 +202,8 @@ phase 4. CoreBluetooth stays in Swift either way.
 - Done when: the session tests of test_squire.py are ported and pass against a fake device replaying protocol.json.
 
 ### Phase 4: real transports + read-only CLI
-- hidraw (descriptor parse, only nodes whose every top-level collection is vendor-defined), macOS via hidapi (spike B: shared mode, every collection of a path vendor-defined),
+- hidraw (descriptor parse, only nodes whose every top-level collection is vendor-defined), macOS via hidapi
+  (spike B: shared mode, every collection of a path vendor-defined),
   device_lock on the same file as Python and Swift (`squire-gear-device.lock`) so old and new processes serialise,
   BlueZ Battery1.
 - `squire --version --list --debug --settings --keyboard-settings --json --swiftbar`; writes only as `--dry-run`.
