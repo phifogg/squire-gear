@@ -37,14 +37,15 @@ install.sh         macOS: venv + hidapi into ~/Library/Application Support/squir
 linux/             squire_tray.py (AppIndicator + GTK 3: one indicator = one menu, never split per device; label
                    "⌨︎ 78%  🖱︎ 80%" with U+FE0E), squire_settings.py (entry point of the GTK 4 + libadwaita window, own
                    process), settings/ (window.py = sidebar, status pages, apply bar, one Apply flow; pages/ = a page
-                   class per kind, board.py = the read-only motherboard page; editors/ = one per capability; drawings/ = SVG per model id; widgets.py; only
-                   widgets.py and window.py import GTK at import time, a test checks it), install.sh,
+                   class per kind, board.py = the read-only motherboard page; editors/ = one per capability;
+                   drawings/ = SVG per model id; widgets.py; only widgets.py and window.py import GTK at import time,
+                   a test checks it), install.sh,
                    70-squire-gear.rules, build-packages.sh + packaging/nfpm.yaml (one config for .deb + .rpm, arch all)
 macos/             SwiftPM package + XcodeGen app project (project.yml)
   Sources/SquireCore   pure logic: DeviceModels (bundled Resources/devices.json, a copy kept equal by tests),
                        Capabilities/ (mirrors squirelib/capabilities), Routes, Protocol, Commands (allowlist),
                        Mouse/KeyboardSettings, SettingsEditing, KeyboardEditing, KeyboardWrites, KeyboardKeys,
-                       Bluetooth, LowBattery (Swift Testing, read protocol.json)
+                       Bluetooth, LowBattery, Firmware, CandidateSearch (Swift Testing, read protocol.json)
   Sources/SquireHID    IOKitTransport, HIDReader (sessions), BluetoothReader (CoreBluetooth, GATT 2A19 only), DeviceLock
   Sources/squire-probe CLI diagnostics (--repeat N, --settings, --keyboard-settings, --bluetooth; read-only)
   App/                 SwiftUI MenuBarExtra app; Settings/ = the settings window like linux/settings/: SettingsWindow
@@ -55,6 +56,7 @@ macos/             SwiftPM package + XcodeGen app project (project.yml)
                        Widgets.swift. Sidebar rules + page zones in SquireCore (SettingsSidebar, PageZones); LED zones
                        are still a fixed Swift enum (logo / wheel / side): another zone name needs a case
   scripts/             build-release.sh (universal, ad-hoc signed zip), make-icon.swift
+docs/              rust-core.md (plan for one Rust core, phases + open decisions), screenshots/
 ```
 
 ## Commands
@@ -77,7 +79,7 @@ linux/build-packages.sh deb                    # local .deb -> linux/dist/
 ```
 On Linux only the Python part applies; `macos/` needs macOS + Xcode (CI runs `swift test`).
 
-## Architecture (agreed with the owner 2026-11-26)
+## Architecture
 Goal: a new device = an entry in devices.json + captures in protocol.json (+ maybe a drawing); code only for a new
 capability. Same layers in Python and Swift:
 1. **Transport**: moves bytes, lists devices, knows nothing about ASUS (hidraw, hidapi, IOKit, GATT, device_lock).
@@ -103,18 +105,16 @@ sidebar lists only devices found (incl. asleep, no access, Bluetooth only), "No 
 Still bound to the bundled keyboard: `KeyboardLightMemory` (per profile, not per model) and the keyboard drawing.
 Tests: `MC` / `KC` = the mouse's / keyboard's capabilities, protocol.json builder names via `BUILDERS` in
 test_squire.py; patch a function where it lives.
-Next: stage 5, a second model as proof, ideally another ASUS mouse on the same protocol (a Reddit user may test;
-the owner asks then).
 Testing on the .deb: /usr/share/squire-gear has every new file, squire --version / --list / --debug / --settings /
 --keyboard-settings, tray + Settings… with both devices; on the Mac swift test, squire-probe, the app. A refactoring
 keeps behaviour snapshots (allowlist decisions, builders, parses) and --demo screenshots identical.
 Checklist for every new file / folder: linux/install.sh, linux/packaging/nfpm.yaml (one entry per file, a test
 checks it), the macOS install.sh (SwiftBar venv folder), `.github/workflows/release.yml` `paths:`. After editing
 devices.json: `cp devices.json macos/Sources/SquireCore/Resources/devices.json` (tests fail on a difference).
-No split of SquireCore into separate SwiftPM targets while a Rust core is on the horizon.
+No split of SquireCore into separate SwiftPM targets: a Rust core is planned (docs/rust-core.md).
 
 ## Direction
-- Configuration on Linux and macOS (since 0.3, Linux first). Helping falchion-light with PRs stays welcome.
+- Helping falchion-light with PRs stays welcome.
 - Settings window, same layout and behaviour on both: devices on the left, the device drawn in the middle (own
   neutral artwork) with clickable zones, settings for the zone on the right, apply bar with Revert / Apply (and
   "Show bytes", a developer aid shown once Option (Mac) / Alt (Linux) is pressed while the window is open, until
@@ -126,9 +126,10 @@ No split of SquireCore into separate SwiftPM targets while a Rust core is on the
 - Linux window: separate GTK 4 process (GTK 3 tray and GTK 4 cannot share a process); squire.device_lock() (flock in
   XDG_RUNTIME_DIR) serialises tray, window and CLI. Own desktop entry io.github.phifogg.Squire.Settings (= app id);
   started from a VS Code terminal GNOME shows the VS Code icon, test from the app grid.
-- Rust (decided 2026-11-13: not now): the core exists twice (Python + Swift), held together by protocol.json and
-  devices.json. If it comes: Rust core + CLI (uniffi/swift-bridge into the Swift app; gtk4-rs + ksni on Linux), tested
-  against the same vectors; UIs stay native. Cost: re-confirming every behaviour, per-arch Linux packages.
+- Rust (planning since 2026-12-08, docs/rust-core.md): one Rust core + CLI replacing squirelib and SquireCore /
+  SquireHID, tested against devices.json, protocol.json and golden snapshots exported from Python; UIs stay native
+  (uniffi into the Swift app; Linux via PyO3 or gtk4-rs + ksni, owner decides). Each phase needs the owner's go;
+  until then the Python and Swift cores are the product.
 - Windows (decided 2026-11-13: no app): G-Helper covers it. At most a CLI port as capture/compare tool; an app only
   together with Rust.
 - Icon: shield with a blade (`swift scripts/make-icon.swift` in `macos/`). No ASUS/ROG marks, fonts or artwork.
@@ -276,7 +277,9 @@ Windows capture setup (owner's PC): USBPcap, Omni = \\.\USBPcap2 device 8, USBPc
 Done so far: 0.1–0.6.0 (batteries, wired, notifications, macOS app, Linux tray, About + icon-only mode, mouse and
 keyboard configuration incl. per-key colours and presets on both platforms, Bluetooth battery, firmware update
 check for the Keris + its Omni); details in git history and PRs.
-- [ ] Stage 5: a second model (see Architecture)
+- [ ] Stage 5: a second model as proof, ideally another ASUS mouse on the same protocol (a Reddit user may test;
+      the owner asks then)
+- [ ] Rust core: phases 0–8 in docs/rust-core.md (open decisions listed there)
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget
@@ -304,7 +307,6 @@ check for the Keris + its Omni); details in git history and PRs.
 - [ ] Local API: (1) MQTT with HA discovery (battery % + charging, read-only, can start on top of `--json`),
       (2) OpenRGB-SDK-compatible server (writes from a client need a new rule from the owner; decide with Rust),
       (3) maybe a D-Bus service on Linux
-- [ ] The design proposal artifact still shows the DPI button on top (the app is the reference)
 
 ## Related projects
 - falchion-light (Linux lighting, wired): https://github.com/ChipGillespie/falchion-light
@@ -313,13 +315,11 @@ check for the Keris + its Omni); details in git history and PRs.
 - SwiftBar: https://github.com/swiftbar/SwiftBar
 - OpenRGB (GPL-2.0): https://gitlab.com/CalcProgrammer1/OpenRGB; ASUS packets in
   `Controllers/AsusAuraUSBController/`, SDK in `Documentation/OpenRGBSDK.md` (TCP 6742, lighting only)
-- Armoury Crate Gear for Mac (ASUS, com.asus.acgearmac 1.4.11, bundle looked at 2026-12-04, never run against the
-  devices): Go binary (local gin server on 127.0.0.1) + Electron helper "ASUS NodeJS Web Framework.app" with device
-  SDKs in `.../ExternalFiles/dll/{mouse,keyboard}/asus_*_sdk.dylib` and per-device React pages in
-  `ExternalFiles/view/<decimal pid>/` (Falchion 6916 / 6920, no Keris 7180), the same front end as Gear Link. Each
-  page has a caps object (lighting, power, performance, firmware fields) and language XMLs in
-  `AC_Frontend_Common/src/_ref/language/`. Firmware: installed version only, no update check on a Mac, no update
-  server in the bundle. A source of facts and UI ideas (caps, option lists, strings), no code.
+- Armoury Crate Gear for Mac (ASUS, com.asus.acgearmac 1.4.11, bundle only, never run against the devices): per-device
+  React pages in `.../ASUS NodeJS Web Framework.app/Contents/ExternalFiles/view/<decimal pid>/` (Falchion 6916 /
+  6920, no Keris) with a caps object (lighting, power, performance, firmware fields) and language XMLs in
+  `AC_Frontend_Common/src/_ref/language/`; same front end as Gear Link. No firmware update check on a Mac. A source
+  of facts and UI ideas (option lists, strings), no code.
 - OpenLogi (MIT/Apache-2.0, Rust + GPUI): https://github.com/AprilNEA/OpenLogi; same idea for Logitech, a source of
   UX ideas: quick settings in the menu bar, "Device support" issue template asking for diag output, fixture workflow
   for user captures (no serials), low-battery notice once per discharge, per-route write ordering
