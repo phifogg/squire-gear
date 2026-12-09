@@ -1,6 +1,6 @@
 # Rust core: plan
 
-Status: phase 0 done (2026-12-08), phase 1 in review (branch rust-phase-1). The decision of 2026-11-13 ("not
+Status: phases 0-4 done (2026-12-09), phase 5 in progress (branch rust-phase-5). The decision of 2026-11-13 ("not
 now") is reopened by this plan; each phase below still needs the owner's go.
 
 ## Why
@@ -409,6 +409,55 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
   SQUIRE_STATE_DIR, keyboard-lighting.json, firmware.json compatible with today's files.
 - Done when: the CLI covers all of squire.py; the owner has re-confirmed every write. From here the Rust CLI can
   ship (e.g. inside the Mac zip and the packages) while the apps still run their own cores.
+
+#### Phase 5 results (2026-12-09, branch rust-phase-5)
+- `squire` covers all of `squire.py` now:
+  - Writes: every `--set-...` is sent (awake check, reads it depends on, write, read back, `--save` only on a
+    match). After a lighting write the result says only the effect was read back. Once saved, the value is
+    remembered for the profile read back (keyboard-lighting.json). Per-key colours report the effect read back and
+    refuse `--save`.
+  - `--kb-presets`, `--save-kb-preset`, `--delete-kb-preset` (keyboard-keys.json, written atomically).
+  - `--notify` (notified.json, the Python apps' spelling).
+  - `--check-firmware` (firmware.json: attempt, success, notified versions; the window's "daily" switch is read
+    again before writing).
+- squire-io: `net` (the plan's squire-net crate as one module, since a crate of its own would add nothing; the
+  one web request: ureq + rustls with ring, certificates checked against the system's trust
+  store, User-Agent "Squire", 10 s), `notify` (notify-send / osascript, arguments only, 10 s bound),
+  `state::read_state_file` / `write_state_file`. squire-core `firmware`: `check` (reads, then one request through a
+  closure), `record`, `daily`; tests in `tests/firmware.rs` against protocol.json's Gear Link answer.
+- New licences in deny.toml, from the HTTPS stack: ISC (rustls, ring, webpki, untrusted), BSD-3-Clause (subtle),
+  CDLA-Permissive-2.0 by name for webpki-root-certs (Mozilla's CA list, only on targets without a system store).
+  ring, not rustls' default aws-lc-rs: aws-lc-rs needs cmake and a large C build on every runner. rustls 0.23.48
+  marks ring deprecated because it has no post-quantum key exchange, which a public version list does not need.
+- Diffed against `squire.py` on the owner's Linux machine (mouse on the Omni, stdout, stderr, exit codes and the
+  files written):
+  - Key presets: 12 calls, identical (list, save, the refused saves, `@NAME`, delete).
+  - The presets file: byte for byte.
+  - `--check-firmware`, text and `--json`: identical.
+  - firmware.json: equal apart from the times.
+  - A failed request: exit 1 from both, but the error text is the library's: Python says
+    `<urlopen error [Errno 111] Connection refused>`, Rust `io: Connection refused (os error 111)`.
+  - `--notify` with no battery low: identical.
+  - 36 dry runs, every write including the multi-chunk lighting and the refused ones: identical. Two with an
+    invalid choice (`--thickness medium`) read differently, as in phase 4.
+- Writes on hardware, Linux, both devices on the Omni (2026-12-09, owner's go). Every write was sent once unsaved
+  and then the write restoring the value read before. All 29 answered `ok`: written, read back, matching.
+  - Mouse: LED, power, angle snapping, angle tuning, polling, DPI value (stage colour kept from the read before),
+    active stage, stage count, lift-off (surface kept), surface (lift-off kept).
+  - Keyboard: sleep, warning, lighting single-colour, rainbow (three chunks) and quicksand (two chunks), per-key
+    (`c0 82` acknowledged; the effect read back).
+  - One `--save` per device with the value it already had: `50 03` and `50 55` echoed, "saved".
+  - A saved lighting (profile 1's own starry night) rewrote keyboard-lighting.json byte for byte as Python had
+    written it.
+  - The Omni's chunk repeat was not needed in this run (no `ff aa` on a chunk); session tests cover it.
+  - Found on the way: the first run sent nothing. The CLI still passed phase 4's fixed `dry_run = true` to the
+    session, and no test covers the CLI's call into it.
+- Keyboard on the cable (same day): the same nine keyboard steps (65-byte packets on interface 1) all `ok`, the
+  `50 55` save echoed, profile 1's lighting saved back.
+- Mouse on the cable (same day): the same 20 mouse steps (65-byte packets on interface 0) all `ok`, the `50 03`
+  save echoed. Linux is complete: every write on both routes of both devices.
+- Open: the Mac (writes through hidapi, `--check-firmware` against the macOS trust store,
+  `--notify` via osascript). Shipping the CLI is open decision 4.
 
 ### Phase 6: Mac app on the Rust core
 - squire-ffi (uniffi): sessions, settings, Changes, firmware; blocking HID calls run off the main thread.

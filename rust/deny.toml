@@ -9,7 +9,9 @@ yanked = "deny"
 [licenses]
 # Zlib: permissive (no copyleft, no notice needed in binaries); allowed by the owner 2026-12-08 so existing crates can be
 # reused (first one: foldhash, via serde_json's preserve_order).
-allow = ["MIT", "Apache-2.0", "Unicode-3.0", "Zlib"]
+# ISC and BSD-3-Clause: permissive, added 2026-12-09 for the firmware check's HTTPS client (rustls, ring, webpki:
+# ISC; subtle: BSD-3-Clause), following the owner's rule to reuse permissive crates.
+allow = ["MIT", "Apache-2.0", "Unicode-3.0", "Zlib", "ISC", "BSD-3-Clause"]
 confidence-threshold = 0.9
 
 [bans]
@@ -56,3 +58,8 @@ allow = ["MPL-2.0"]
 [[licenses.exceptions]]
 crate = "target-lexicon"
 allow = ["Apache-2.0 WITH LLVM-exception"]
+# webpki-root-certs (Mozilla's CA list as data, CDLA-Permissive-2.0): a dependency of rustls-platform-verifier on
+# targets without a usable system trust store (Android); Linux and macOS verify against the system's. By name only.
+[[licenses.exceptions]]
+crate = "webpki-root-certs"
+allow = ["CDLA-Permissive-2.0"]
