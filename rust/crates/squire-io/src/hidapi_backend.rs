@@ -24,7 +24,9 @@ pub struct HidApiTransport {
 impl HidApiTransport {
     /// Start hidapi.
     pub fn new() -> Result<Self, String> {
-        let api = HidApi::new_without_enumerate().map_err(|e| format!("hidapi: {e}"))?;
+        // every lookup enumerates one vendor/product pair itself, so the full scan at start is skipped
+        HidApi::disable_device_discovery();
+        let api = HidApi::new().map_err(|e| format!("hidapi: {e}"))?;
         Ok(HidApiTransport { api: RefCell::new(api) })
     }
 
