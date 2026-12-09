@@ -456,8 +456,19 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
   `50 55` save echoed, profile 1's lighting saved back.
 - Mouse on the cable (same day): the same 20 mouse steps (65-byte packets on interface 0) all `ok`, the `50 03`
   save echoed. Linux is complete: every write on both routes of both devices.
-- Open: the Mac (writes through hidapi, `--check-firmware` against the macOS trust store,
-  `--notify` via osascript). Shipping the CLI is open decision 4.
+- Mac (2026-12-09, owner's go; release build, both devices on the Omni):
+  - The same 29 steps through hidapi: all `ok`, every exit code 0. Before the run, the mouse's settings were read and
+    matched the restore values hardcoded in the check. The mouse read back exactly as before. `50 03` and `50 55`
+    echoed. Rainbow (three chunks) and quicksand (two chunks) went through without the Omni's chunk repeat.
+  - Found on the way: `50 55` stores everything the keyboard holds in RAM, unsaved lighting included. The check ran
+    its keyboard save after the lighting steps, so profile 1 kept the test's quicksand (the owner restored it). Any
+    keyboard save after an unsaved lighting write saves that lighting; a hardware check must save before it writes
+    lighting.
+  - `--check-firmware` (text and `--json`) and `--notify` with no battery low: identical to the venv's `squire.py`.
+    The request went through against the macOS trust store. firmware.json is equal apart from the time.
+  - Not tested on the Mac: a notification that is actually shown (osascript), writes on the cable.
+- The temporary hardware check (tools/write-check.sh) was removed again once Linux and the Mac had passed.
+- Open: shipping the CLI is open decision 4.
 
 ### Phase 6: Mac app on the Rust core
 - squire-ffi (uniffi): sessions, settings, Changes, firmware; blocking HID calls run off the main thread.
