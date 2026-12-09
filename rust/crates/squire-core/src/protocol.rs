@@ -37,6 +37,130 @@ pub fn is_error(reply: &[u8], report_id: Option<u8>) -> bool {
     })
 }
 
+/// How many reads one exchange makes at most (stale input, other traffic, the reply).
+pub const MAX_READS: usize = 8;
+
+/// How an exchange ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    /// The reply echoed the command (or acknowledged it).
+    Ok,
+    /// Only the error reply came: asleep, or the command is not known.
+    Asleep,
+    /// Nothing that answers the command.
+    NoResponse,
+    /// The write failed.
+    Error,
+}
+
+impl Status {
+    /// The name used in output and results.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Status::Ok => "ok",
+            Status::Asleep => "asleep",
+            Status::NoResponse => "no-response",
+            Status::Error => "error",
+        }
+    }
+}
+
+/// One command sent and its reply.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Exchange {
+    /// How it ended.
+    pub status: Status,
+    /// The whole reply (empty unless ok).
+    pub reply: Vec<u8>,
+    /// Where the echoed command starts in it.
+    pub base: usize,
+    /// The reply as hex, the last error reply, or why the write failed.
+    pub raw: String,
+}
+
+impl Exchange {
+    fn failed(status: Status, raw: String) -> Self {
+        Exchange {
+            status,
+            reply: Vec::new(),
+            base: 0,
+            raw,
+        }
+    }
+
+    /// The reply from the echoed command on (indices as in protocol.json's notes, without report ID).
+    pub fn payload(&self) -> &[u8] {
+        self.reply.get(self.base..).unwrap_or_default()
+    }
+}
+
+/// Send one command and wait for the reply that echoes `echo` (its first bytes), or for the acknowledgement of a
+/// write the device does not echo. `build(length)` gives the packet for one of `report_lengths` (tried in order
+/// until a write succeeds); it is the allowlist gate, so its refusal ends the exchange before anything is sent.
+/// Stale input is drained first; other traffic and a provisional `ff aa` are read past.
+pub fn exchange(
+    dev: &mut dyn crate::transport::HidDevice,
+    report_id: Option<u8>,
+    report_lengths: &[usize],
+    echo: &[u8],
+    build: &dyn Fn(usize) -> Result<Vec<u8>, crate::capabilities::Refused>,
+    log: &dyn Fn(&str),
+) -> Result<Exchange, crate::capabilities::Refused> {
+    use crate::transport::{DRAIN_TIMEOUT_MS, READ_TIMEOUT_MS};
+    for _ in 0..MAX_READS {
+        if dev.read(DRAIN_TIMEOUT_MS).map_or(true, |r| r.is_empty()) {
+            break;
+        }
+    }
+    let mut written = Err("write failed".to_owned());
+    for &length in report_lengths {
+        let data = build(length)?;
+        written = dev.write(&data).map_err(|e| format!("write failed: {e}"));
+        let shown = written.as_ref().map_or_else(|_| "-1".to_owned(), |n| n.to_string());
+        log(&format!(
+            "> {} … ({length} bytes) -> {shown}",
+            crate::hex::format(&data[..data.len().min(5)])
+        ));
+        if written.is_ok() {
+            break;
+        }
+    }
+    if let Err(e) = written {
+        return Ok(Exchange::failed(Status::Error, e));
+    }
+    let mut error_reply = None;
+    for _ in 0..MAX_READS {
+        let reply = match dev.read(READ_TIMEOUT_MS) {
+            Ok(reply) if !reply.is_empty() => reply,
+            Ok(_) => {
+                log("< (timeout)");
+                break;
+            }
+            Err(e) => return Ok(Exchange::failed(Status::Error, format!("read failed: {e}"))),
+        };
+        let shown = crate::hex::format(&reply);
+        log(&format!("< {shown}"));
+        if is_error(&reply, report_id) {
+            // the receiver sometimes sends ff aa right before the real reply: keep reading
+            error_reply = Some(shown);
+            continue;
+        }
+        if let Some(base) = find_echo(&reply, echo) {
+            return Ok(Exchange {
+                status: Status::Ok,
+                reply,
+                base,
+                raw: shown,
+            });
+        }
+        // other traffic (button or profile events): keep reading
+    }
+    Ok(match error_reply {
+        Some(raw) => Exchange::failed(Status::Asleep, raw),
+        None => Exchange::failed(Status::NoResponse, String::new()),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

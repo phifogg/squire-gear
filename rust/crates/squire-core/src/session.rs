@@ -1,0 +1,621 @@
+//! Sessions: talking to one device at a time.
+//!
+//! A session opens the device's vendor collection on one route after the other (receiver first, then the cable),
+//! checks that the device is awake with its battery read, and then sends only what the allowlist gate lets
+//! through: the device's confirmed reads, writes its capabilities accept (and only as writes), with the report ID
+//! of that device's route.
+//!
+//! - `read_batteries`: level and charging of every device; the first route with a value wins.
+//! - `read_settings`: every confirmed read of one device, each reply parsed by its capabilities.
+//! - `write_verified`: the one write path: awake check, read the value, write (each chunk echoed or acknowledged
+//!   before the next), read back, and save only when asked, only if the read-back matched, and counted only when
+//!   the save is echoed.
+//!
+//! "Asleep" holds for one path only: the unused one of two receivers answers `ff aa`, and the search goes on.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::Value;
+
+use crate::allowlist::Allowlist;
+use crate::battery::Battery;
+use crate::capabilities::{Change, DeviceCapabilities, Refused};
+use crate::hex;
+use crate::protocol::{self, Exchange, Status};
+use crate::registry::{Connection, Device, Registry};
+use crate::routes::{build_targets, Target};
+use crate::settings::Settings;
+use crate::transport::{enumerate_paths, Clock, HidDevice, OpenError, SystemClock, Transport};
+
+/// A multi-chunk write (keyboard gradient, quicksand) whose chunk is answered only with `ff aa` is repeated once
+/// in full after this pause: via the Omni the Falchion refuses the last chunk whenever the first lands in the radio
+/// link's slow slot, and a repeat lands in the fast one (protocol.json keyboard_writes.omni_chunk_timing).
+pub const CHUNK_REPEAT_PAUSE: Duration = Duration::from_millis(300);
+/// The pause before the next path when one gave no value.
+pub const NEXT_PATH_PAUSE: Duration = Duration::from_millis(50);
+
+/// What a write did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WriteResult {
+    /// ok | mismatch | asleep | no-response | no-access | not-found | error | dry-run.
+    pub status: String,
+    /// Every packet sent (or that a dry run would send), as hex.
+    pub sent: Vec<String>,
+    /// The value read before the write (`None`: not read).
+    pub before: Option<Value>,
+    /// The value read back after it (`None`: not read).
+    pub after: Option<Value>,
+    /// The save was sent and echoed.
+    pub saved: bool,
+    /// What went wrong, or a remark.
+    pub message: String,
+}
+
+impl WriteResult {
+    fn new(status: &str, sent: Vec<String>) -> Self {
+        WriteResult {
+            status: status.into(),
+            sent,
+            before: None,
+            after: None,
+            saved: false,
+            message: String::new(),
+        }
+    }
+}
+
+/// How --dry-run names a route.
+fn route_label(connection: Connection) -> &'static str {
+    match connection {
+        Connection::Omni => "Omni",
+        other => other.as_str(),
+    }
+}
+
+/// One try on an open device.
+enum Attempt {
+    /// A chunk of a multi-chunk echoed write was refused: try once more in full.
+    Repeat,
+    /// Whether the device was awake, and the result.
+    Done(bool, Box<WriteResult>),
+}
+
+/// The device sessions of every model in a registry.
+pub struct Sessions {
+    registry: Registry,
+    targets: Vec<Target>,
+    allowlist: Allowlist,
+    clock: Box<dyn Clock>,
+    log: Arc<dyn Fn(&str) + Send + Sync>,
+}
+
+impl Sessions {
+    /// Sessions for every model of `registry`, with the real clock and no debug output.
+    pub fn new(registry: Registry) -> Result<Self, Refused> {
+        let targets = build_targets(&registry);
+        let allowlist = Allowlist::new(&registry, &targets)?;
+        Ok(Sessions {
+            registry,
+            targets,
+            allowlist,
+            clock: Box::new(SystemClock),
+            log: Arc::new(|_| {}),
+        })
+    }
+
+    /// The same sessions with another clock (tests: one that does not wait).
+    pub fn with_clock(mut self, clock: Box<dyn Clock>) -> Self {
+        self.clock = clock;
+        self
+    }
+
+    /// The same sessions with debug output (`--debug`): every packet and reply, prefixed with the model id.
+    pub fn with_log(mut self, log: Arc<dyn Fn(&str) + Send + Sync>) -> Self {
+        self.log = log;
+        self
+    }
+
+    /// The models.
+    pub fn registry(&self) -> &Registry {
+        &self.registry
+    }
+
+    /// The gate every packet goes through.
+    pub fn allowlist(&self) -> &Allowlist {
+        &self.allowlist
+    }
+
+    /// Every HID route, in the order they are tried.
+    pub fn targets(&self) -> &[Target] {
+        &self.targets
+    }
+
+    /// One model's HID routes, in the order they are tried.
+    pub fn targets_of(&self, device: &str) -> Vec<&Target> {
+        self.targets.iter().filter(|t| t.device == device).collect()
+    }
+
+    /// A model's route over one connection.
+    pub fn target(&self, device: &str, connection: Connection) -> Option<&Target> {
+        self.targets
+            .iter()
+            .find(|t| t.device == device && t.connection == connection)
+    }
+
+    fn model(&self, device: &str) -> Result<&Device, Refused> {
+        self.registry
+            .by_id(device)
+            .ok_or_else(|| Refused(format!("unknown device '{device}'")))
+    }
+
+    fn caps(&self, device: &str) -> Result<&DeviceCapabilities, Refused> {
+        self.allowlist
+            .capabilities(device)
+            .ok_or_else(|| Refused(format!("unknown device '{device}'")))
+    }
+
+    /// The only way packets are built: the allowlist gate (see `Allowlist::packet`).
+    pub fn packet(
+        &self,
+        report_id: Option<u8>,
+        command: &[u8],
+        length: usize,
+        write: bool,
+        device: &str,
+    ) -> Result<Vec<u8>, Refused> {
+        self.allowlist.packet(device, report_id, command, length, write)
+    }
+
+    /// Send one allowlisted command over `target` and wait for its echo (as many bytes as devices.json says), or
+    /// for its acknowledgement where the device answers with other bytes (per-key colours).
+    pub fn exchange(
+        &self,
+        dev: &mut dyn HidDevice,
+        target: &Target,
+        command: &[u8],
+        write: bool,
+    ) -> Result<Exchange, Refused> {
+        let model = self.model(&target.device)?;
+        let echo = match self.caps(&target.device)?.reply_expected(command) {
+            Some(ack) => ack,
+            None => command[..model.echo_length(command).min(command.len())].to_vec(),
+        };
+        let build = |length: usize| self.packet(target.report_id, command, length, write, &target.device);
+        let log = |line: &str| (self.log)(&format!("[{}] {line}", target.device));
+        protocol::exchange(dev, target.report_id, &target.report_lengths, &echo, &build, &log)
+    }
+
+    fn open<'t>(
+        &self,
+        transport: &'t dyn Transport,
+        path: &str,
+        target: &Target,
+    ) -> Result<Box<dyn HidDevice + 't>, OpenError> {
+        transport.open(path).inspect_err(|e| {
+            (self.log)(&format!("[{}] open {path:?} failed: {e}", target.device));
+        })
+    }
+
+    fn paths(&self, transport: &dyn Transport, target: &Target) -> Vec<String> {
+        enumerate_paths(transport, self.registry.vendor_id(), target.pid, target.interface)
+    }
+
+    // --- battery -----------------------------------------------------------------------------------------------
+
+    fn empty_battery(target: &Target, status: &str) -> Battery {
+        Battery {
+            device: target.device.clone(),
+            name: target.name.clone(),
+            connection: target.connection.as_str().into(),
+            percent: None,
+            charging: false,
+            status: status.into(),
+            low_warning: None,
+            raw: String::new(),
+            kind: target.kind.as_str().into(),
+        }
+    }
+
+    /// The battery of the device behind `target` on an open device. 0 % and not charging = asleep.
+    pub fn query(&self, dev: &mut dyn HidDevice, target: &Target) -> Result<Battery, Refused> {
+        let mut result = Self::empty_battery(target, "ok");
+        let ex = self.exchange(dev, target, &target.query, false)?;
+        result.raw = ex.raw.clone();
+        if ex.status != Status::Ok {
+            result.status = ex.status.as_str().into();
+            return Ok(result);
+        }
+        let battery = self
+            .caps(&target.device)?
+            .battery()
+            .ok_or_else(|| Refused(format!("{}: no battery capability", target.device)))?;
+        let (percent, charging) = battery.reading(&ex.reply, ex.base);
+        match percent {
+            Some(p) if p > 0 || charging => {
+                result.percent = Some(p);
+                result.charging = charging;
+                result.low_warning = battery.warning(&ex.reply, ex.base);
+            }
+            _ => result.status = "asleep".into(), // G-Helper treats 0 % + not charging as disconnected
+        }
+        Ok(result)
+    }
+
+    /// The battery of every device over HID, in devices.json's order; the first route with a value wins.
+    pub fn read_batteries(&self, transport: &dyn Transport) -> Result<Vec<Battery>, Refused> {
+        let _lock = transport.lock();
+        let mut found: Vec<Battery> = Vec::new();
+        for target in &self.targets {
+            if found.iter().any(|b| b.device == target.device && b.percent.is_some()) {
+                continue; // already have a value (e.g. via the receiver): skip the other route
+            }
+            for path in self.paths(transport, target) {
+                (self.log)(&format!(
+                    "[{}] open {path:?} (report id {})",
+                    target.device,
+                    target
+                        .report_id
+                        .map_or_else(|| "none".to_owned(), |id| format!("{id:02x}"))
+                ));
+                let mut dev = match self.open(transport, &path, target) {
+                    Ok(dev) => dev,
+                    Err(OpenError::PermissionDenied(e)) => {
+                        if !found.iter().any(|b| b.device == target.device) {
+                            // Linux without the udev rule: say so instead of "not found"
+                            let mut b = Self::empty_battery(target, "no-access");
+                            b.raw = e;
+                            found.push(b);
+                        }
+                        continue;
+                    }
+                    Err(OpenError::Other(_)) => continue,
+                };
+                let result = self.query(dev.as_mut(), target)?;
+                drop(dev);
+                let has_value = result.percent.is_some();
+                match found.iter_mut().find(|b| b.device == target.device) {
+                    None => found.push(result),
+                    Some(previous) if previous.percent.is_none() && has_value => *previous = result,
+                    Some(_) => {}
+                }
+                if has_value {
+                    break;
+                }
+                self.clock.sleep(NEXT_PATH_PAUSE);
+            }
+        }
+        let order: Vec<&str> = self.registry.devices().iter().map(|d| d.id()).collect();
+        found.sort_by_key(|b| order.iter().position(|id| *id == b.device));
+        Ok(found)
+    }
+
+    /// HID first (receiver, cable); `bluetooth` is asked only when a device has no HID value, and fills it in.
+    pub fn read_all(
+        &self,
+        transport: &dyn Transport,
+        bluetooth: Option<&dyn Fn() -> Vec<Battery>>,
+    ) -> Result<Vec<Battery>, Refused> {
+        let results = self.read_batteries(transport)?;
+        let complete = results.len() == self.registry.devices().len() && results.iter().all(|b| b.percent.is_some());
+        match bluetooth {
+            Some(read) if !complete => Ok(best_reading(&results, &read(), &self.order())),
+            _ => Ok(results),
+        }
+    }
+
+    fn order(&self) -> Vec<String> {
+        self.registry.devices().iter().map(|d| d.id().to_owned()).collect()
+    }
+
+    // --- settings ----------------------------------------------------------------------------------------------
+
+    /// The current settings of one device (active profile only; never switches profiles): the battery read as the
+    /// awake check, then every other confirmed read, each parsed by the capabilities. A read that fails is kept in
+    /// `raw` with its status; the rest still count.
+    pub fn read_settings(&self, transport: &dyn Transport, device: &str) -> Result<Settings, Refused> {
+        let model = self.model(device)?;
+        let caps = self.caps(device)?;
+        let battery_read = caps
+            .battery()
+            .ok_or_else(|| Refused(format!("{device}: no battery capability")))?
+            .read_name()
+            .to_owned();
+        let _lock = transport.lock();
+        let mut result = Settings::new(model.kind(), model.name(), "");
+        result.set_status("not-found");
+        for target in self.targets_of(device) {
+            for path in self.paths(transport, target) {
+                let mut dev = match self.open(transport, &path, target) {
+                    Ok(dev) => dev,
+                    Err(OpenError::PermissionDenied(_)) => {
+                        result.set_status("no-access");
+                        continue;
+                    }
+                    Err(OpenError::Other(_)) => continue,
+                };
+                let mut settings = Settings::new(model.kind(), &target.name, target.connection.as_str());
+                let battery = self.exchange(dev.as_mut(), target, &target.query, false)?;
+                if battery.status != Status::Ok {
+                    settings.set_status(battery.status.as_str());
+                    result = settings;
+                    continue; // asleep here; maybe it is on the other route
+                }
+                settings
+                    .raw_mut()
+                    .insert("battery".into(), hex::format(battery.payload()));
+                caps.parse(&mut settings, "battery", battery.payload());
+                for (read, command) in model.reads(true) {
+                    if read == battery_read {
+                        continue;
+                    }
+                    let ex = self.exchange(dev.as_mut(), target, command, false)?;
+                    if ex.status != Status::Ok {
+                        settings.raw_mut().insert(read.into(), ex.status.as_str().into());
+                        continue;
+                    }
+                    settings.raw_mut().insert(read.into(), hex::format(ex.payload()));
+                    caps.parse(&mut settings, read, ex.payload());
+                }
+                return Ok(settings);
+            }
+        }
+        Ok(result)
+    }
+
+    // --- writes ------------------------------------------------------------------------------------------------
+
+    /// The one write path: check the device is awake, read the value, write, read it back, and save only when asked
+    /// and only if the read-back matched. Packets built on the value read before are checked once built; a list of
+    /// packets (gradient chunks) is sent in order, each echoed before the next, then read back once. Refused (an
+    /// error, nothing sent from then on) for a packet the device's allowlist does not take.
+    pub fn write_verified(
+        &self,
+        transport: &dyn Transport,
+        change: &Change,
+        device: &str,
+        save: bool,
+        dry_run: bool,
+    ) -> Result<WriteResult, Refused> {
+        let caps = self.caps(device)?;
+        let save_command = caps.save_command().map(<[u8]>::to_vec);
+        if save && save_command.is_none() {
+            return Err(Refused(format!("{device} has no save command")));
+        }
+        let save_command = save_command.unwrap_or_default();
+        if let Some(commands) = change.fixed_commands() {
+            for c in commands {
+                if !caps.is_allowed_write(c) {
+                    return Err(Refused(format!(
+                        "not on the {device} write allowlist: {}",
+                        hex::format(c)
+                    )));
+                }
+            }
+            if dry_run {
+                // no device needed: the bytes for every route, then the save for every route
+                let mut sent = Vec::new();
+                let saves = if save { vec![save_command.clone()] } else { Vec::new() };
+                for shown in [commands.to_vec(), saves] {
+                    for target in self.targets_of(device) {
+                        let length = target.report_lengths[0];
+                        for c in &shown {
+                            let packet = self.packet(target.report_id, c, length, true, device)?;
+                            sent.push(format!(
+                                "{} … ({}, {length} bytes)",
+                                hex::format(&packet[..c.len() + 1]),
+                                route_label(target.connection)
+                            ));
+                        }
+                    }
+                }
+                let mut result = WriteResult::new("dry-run", sent);
+                result.message = "nothing sent".into();
+                return Ok(result);
+            }
+        }
+
+        let _lock = transport.lock();
+        let mut result = WriteResult::new("not-found", Vec::new());
+        for target in self.targets_of(device) {
+            for path in self.paths(transport, target) {
+                let mut dev = match self.open(transport, &path, target) {
+                    Ok(dev) => dev,
+                    Err(OpenError::PermissionDenied(_)) => {
+                        result.status = "no-access".into();
+                        continue;
+                    }
+                    Err(OpenError::Other(_)) => continue,
+                };
+                let mut sent = Vec::new();
+                let mut outcome = self.attempt_write(
+                    dev.as_mut(),
+                    target,
+                    change,
+                    &save_command,
+                    save,
+                    dry_run,
+                    &mut sent,
+                    false,
+                )?;
+                if matches!(outcome, Attempt::Repeat) {
+                    self.clock.sleep(CHUNK_REPEAT_PAUSE);
+                    outcome = self.attempt_write(
+                        dev.as_mut(),
+                        target,
+                        change,
+                        &save_command,
+                        save,
+                        dry_run,
+                        &mut sent,
+                        true,
+                    )?;
+                }
+                let Attempt::Done(awake, done) = outcome else {
+                    unreachable!("the last try never asks for a repeat");
+                };
+                result = *done;
+                if awake {
+                    return Ok(result);
+                }
+                // asleep on this path; maybe it is on another one
+            }
+        }
+        Ok(result)
+    }
+
+    /// The edited value as the device shows it now, or `None` if a read failed.
+    fn read_value(&self, dev: &mut dyn HidDevice, target: &Target, change: &Change) -> Result<Option<Value>, Refused> {
+        let model = self.model(&target.device)?;
+        let caps = self.caps(&target.device)?;
+        let mut settings = Settings::new(model.kind(), "", target.connection.as_str());
+        for name in change.reads() {
+            let command = model
+                .read(name)
+                .ok_or_else(|| Refused(format!("{}: no read {name:?}", target.device)))?;
+            let ex = self.exchange(dev, target, command, false)?;
+            if ex.status != Status::Ok {
+                return Ok(None);
+            }
+            caps.parse(&mut settings, name, ex.payload());
+        }
+        Ok(Some(change.extract(&settings)))
+    }
+
+    /// One try: awake check, read, write, read back, save.
+    #[allow(clippy::too_many_arguments)]
+    fn attempt_write(
+        &self,
+        dev: &mut dyn HidDevice,
+        target: &Target,
+        change: &Change,
+        save_command: &[u8],
+        save: bool,
+        dry_run: bool,
+        sent: &mut Vec<String>,
+        last: bool,
+    ) -> Result<Attempt, Refused> {
+        let device = target.device.as_str();
+        let caps = self.caps(device)?;
+        let shown = |c: &[u8], n: usize| -> Result<String, Refused> {
+            let packet = self.packet(target.report_id, c, target.report_lengths[0], true, device)?;
+            Ok(hex::format(&packet[..n.min(packet.len())]))
+        };
+        let awake = self.exchange(dev, target, &target.query, false)?;
+        if awake.status != Status::Ok {
+            let mut result = WriteResult::new(awake.status.as_str(), sent.clone());
+            result.message = format!("{device} not awake: nothing written");
+            return Ok(Attempt::Done(false, Box::new(result)));
+        }
+        let mut result = WriteResult::new("error", Vec::new());
+        result.before = self.read_value(dev, target, change)?;
+        let commands = match change.fixed_commands() {
+            Some(commands) => commands.to_vec(),
+            None => {
+                let Some(before) = &result.before else {
+                    result.message = "could not read the current value: nothing written".into();
+                    result.sent = sent.clone();
+                    return Ok(Attempt::Done(true, Box::new(result)));
+                };
+                let commands = change.commands(before)?;
+                for c in &commands {
+                    if !caps.is_allowed_write(c) {
+                        return Err(Refused(format!(
+                            "not on the {device} write allowlist: {}",
+                            hex::format(c)
+                        )));
+                    }
+                }
+                commands
+            }
+        };
+        if dry_run {
+            result.status = "dry-run".into();
+            result.message = "nothing sent".into();
+            for c in &commands {
+                sent.push(format!(
+                    "{} … ({} bytes)",
+                    shown(c, c.len() + 1)?,
+                    target.report_lengths[0]
+                ));
+            }
+            if save {
+                sent.push(format!("{} …", shown(save_command, 3)?));
+            }
+            result.sent = sent.clone();
+            return Ok(Attempt::Done(true, Box::new(result)));
+        }
+        let chunked = commands.len() > 1;
+        for c in &commands {
+            // matched on devices.json's echo: a lighting chunk on command + effect + chunk index, so a late echo of
+            // the previous one is not taken for it
+            let ex = self.exchange(dev, target, c, true)?;
+            sent.push(shown(c, c.len() + 1)?);
+            let acknowledged = caps.reply_expected(c).is_some();
+            if ex.status == Status::Error || ((chunked || acknowledged) && ex.status != Status::Ok) {
+                let refused = ex.status == Status::Asleep; // only ff aa came back, no echo
+                let repeats = refused && chunked && !acknowledged;
+                if repeats && !last {
+                    return Ok(Attempt::Repeat);
+                }
+                let what = if refused { "refused (ff aa)" } else { ex.status.as_str() };
+                let again = if repeats { ", also after one repeat" } else { "" };
+                result.message = if ex.status == Status::Error {
+                    ex.raw
+                } else {
+                    format!(
+                        "chunk {}: {what}{again}; nothing saved",
+                        hex::format(&c[..c.len().min(4)])
+                    )
+                };
+                result.sent = sent.clone();
+                return Ok(Attempt::Done(true, Box::new(result)));
+            }
+        }
+        result.after = self.read_value(dev, target, change)?;
+        let after = result.after.clone().unwrap_or(Value::Null);
+        let before = result.before.clone().unwrap_or(Value::Null);
+        result.status = if change.matches(&after, &before) {
+            "ok"
+        } else {
+            "mismatch"
+        }
+        .into();
+        if result.status == "ok" && save {
+            let saved = self.exchange(dev, target, save_command, true)?;
+            sent.push(shown(save_command, 3)?);
+            // saved only when the device echoes the save; ff aa or silence = not confirmed
+            result.saved = saved.status == Status::Ok;
+            if !result.saved {
+                let reason = match saved.status {
+                    Status::Asleep => "it answered ff aa".to_owned(),
+                    Status::NoResponse => "no reply".to_owned(),
+                    _ if !saved.raw.is_empty() => saved.raw,
+                    other => other.as_str().to_owned(),
+                };
+                result.message = format!(
+                    "written, but the save ({}) was not confirmed: {reason}",
+                    hex::format(save_command)
+                );
+            }
+        }
+        result.sent = sent.clone();
+        Ok(Attempt::Done(true, Box::new(result)))
+    }
+}
+
+/// The best reading per device, in `order`: HID when it has a value, else Bluetooth's value, else HID's status,
+/// else Bluetooth's (the rule of SquireCore's Bluetooth.merge).
+pub fn best_reading(hid: &[Battery], bluetooth: &[Battery], order: &[String]) -> Vec<Battery> {
+    let mut merged = Vec::new();
+    for device in order {
+        let wired = hid.iter().find(|b| &b.device == device);
+        let ble = bluetooth.iter().find(|b| &b.device == device && b.percent.is_some());
+        let choice = match wired {
+            Some(w) if w.percent.is_some() => Some(w),
+            _ => ble.or(wired).or_else(|| bluetooth.iter().find(|b| &b.device == device)),
+        };
+        merged.extend(choice.cloned());
+    }
+    merged
+}
