@@ -393,8 +393,13 @@ collections only) are never opened, and both CLIs take the levels from BlueZ's B
 seven checks give the same output (`--list` with the Bluetooth lines, the default output, `--json`, `--swiftbar`,
 settings "asleep"), and `--debug` shows the same paths and BlueZ lines. Linux is complete: Omni, two Omnis,
 both cables, Bluetooth.
-Still open for "done" (the owner's hardware):
-- everything on the Mac: the hidapi backend is only compiled by CI there, and `squire --repeat 60` must not crash.
+Mac (2026-12-09): tested by the owner (`--repeat 60`, outputs against the venv's `squire.py`). CI fixes from that
+round: cargo-deny's `allow-wildcard-paths` (path dependencies between our crates), and hidapi's
+`disable_device_discovery()` + `new()` in place of the deprecated `new_without_enumerate()`.
+Packages (spike C's install matrix caught it, as predicted): the first `std::process` use (busctl) adds weak
+references to `pidfd_spawnp` / `pidfd_getpid`. Built on Ubuntu 24.04 these carry `GLIBC_2.39`. amd64 still starts
+on older glibc, but the arm64 loader refuses the binary on Debian 12 and Ubuntu 22.04. The glibc builds now run on
+Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the same in phase 5.
 
 ### Phase 5: writes, firmware, state
 - Writes enabled per capability only after the owner has compared `--dry-run` bytes with `squire.py --dry-run`,
