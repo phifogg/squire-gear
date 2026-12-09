@@ -223,3 +223,45 @@ pub fn warning_text(level: Option<u8>) -> String {
         Some(l) => format!("{l} %"),
     }
 }
+
+impl Settings {
+    /// Empty settings of a model's kind, read over `connection` ("" before a route answered).
+    pub fn new(kind: crate::registry::Kind, name: &str, connection: &str) -> Self {
+        match kind {
+            crate::registry::Kind::Mouse => Settings::Mouse(MouseSettings::new(name, connection)),
+            crate::registry::Kind::Keyboard => Settings::Keyboard(KeyboardSettings::new(name, connection)),
+        }
+    }
+
+    /// ok | asleep | no-response | no-access | error | not-found.
+    pub fn status(&self) -> &str {
+        match self {
+            Settings::Mouse(s) => &s.status,
+            Settings::Keyboard(s) => &s.status,
+        }
+    }
+
+    /// Set the status.
+    pub fn set_status(&mut self, status: &str) {
+        match self {
+            Settings::Mouse(s) => s.status = status.to_owned(),
+            Settings::Keyboard(s) => s.status = status.to_owned(),
+        }
+    }
+
+    /// Read name -> reply hex (or the status of a read that failed), for captures.
+    pub fn raw(&self) -> &BTreeMap<String, String> {
+        match self {
+            Settings::Mouse(s) => &s.raw,
+            Settings::Keyboard(s) => &s.raw,
+        }
+    }
+
+    /// The raw replies, to fill.
+    pub fn raw_mut(&mut self) -> &mut BTreeMap<String, String> {
+        match self {
+            Settings::Mouse(s) => &mut s.raw,
+            Settings::Keyboard(s) => &mut s.raw,
+        }
+    }
+}
