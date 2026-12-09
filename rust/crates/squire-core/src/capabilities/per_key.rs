@@ -6,17 +6,19 @@
 //! are accepted. Nothing can be read back and it is never saved.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde::Deserialize;
+use serde_json::{json, Value};
 
-use super::{one_prefix, Capability, MinMax, Refused};
+use super::{of_keyboard, one_prefix, truthy, Capability, Change, MinMax, Refused};
 use crate::hex;
 use crate::registry::Device;
+use crate::text;
 
 /// devices.json `capabilities.per_key`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)] // layouts are used by the builders (phase 2)
 pub struct PerKeyParams {
     write: String,
     per_packet: u8,
@@ -28,8 +30,10 @@ pub struct PerKeyParams {
 
 /// A key id written as "hh".
 #[derive(Debug, Clone, Copy, Deserialize)]
-#[allow(dead_code)] // used by the builders (phase 2)
 struct KeyId(#[serde(deserialize_with = "hex::de_byte")] u8);
+
+/// Key id -> colour.
+pub type KeyColours = BTreeMap<u8, [u8; 3]>;
 
 /// The per-key capability of one keyboard model.
 pub struct PerKey {
@@ -38,6 +42,7 @@ pub struct PerKey {
     /// The acknowledgement's first bytes.
     ack: Vec<u8>,
     keys: Vec<u8>,
+    layouts: BTreeMap<String, Vec<Vec<KeyId>>>,
 }
 
 impl PerKey {
@@ -57,7 +62,96 @@ impl PerKey {
             per_packet: params.per_packet,
             ack,
             keys,
+            layouts: params.layouts.clone(),
         })
+    }
+
+    /// Every key id of the matrix, column by column.
+    pub fn keys(&self) -> &[u8] {
+        &self.keys
+    }
+
+    /// Every key id of the layout once, in drawing order (ISO unless the keyboard reported ANSI).
+    pub fn key_ids(&self, iso: Option<bool>) -> Vec<u8> {
+        let name = if iso == Some(false) { "ansi" } else { "iso" };
+        let mut ids = Vec::new();
+        for row in self.layouts.get(name).into_iter().flatten() {
+            for key in row {
+                if !ids.contains(&key.0) {
+                    ids.push(key.0);
+                }
+            }
+        }
+        ids
+    }
+
+    /// Key ids drawn per row, for the settings windows.
+    pub fn layout(&self, iso: Option<bool>) -> Vec<Vec<u8>> {
+        let name = if iso == Some(false) { "ansi" } else { "iso" };
+        self.layouts
+            .get(name)
+            .map(|rows| rows.iter().map(|r| r.iter().map(|k| k.0).collect()).collect())
+            .unwrap_or_default()
+    }
+
+    /// "all=ff0000" or "01=ff0000,09=00ff00" (hex key ids) as key id -> colour.
+    pub fn keys_value(&self, spec: &str) -> Result<KeyColours, Refused> {
+        let mut keys = KeyColours::new();
+        for part in spec.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+            let Some((name, colour)) = part.split_once('=') else {
+                return Err(Refused(format!("expected KEY=RRGGBB, got {}", text::quote(part))));
+            };
+            let rgb = text::rgb_bytes(&text::rgb(Some(colour), "colour")?);
+            let ids = if name.trim().eq_ignore_ascii_case("all") {
+                self.keys.iter().map(|&k| i64::from(k)).collect()
+            } else {
+                vec![text::hex_int(name)
+                    .map(i64::from)
+                    .ok_or_else(|| Refused(format!("invalid literal for int() with base 16: {}", text::quote(name))))?]
+            };
+            for key in ids {
+                let id = u8::try_from(key).ok().filter(|k| self.keys.contains(k));
+                let Some(id) = id else {
+                    return Err(Refused(format!(
+                        "key id {key:02x} is outside the 15 x 5 matrix (01..75)"
+                    )));
+                };
+                keys.insert(id, rgb);
+            }
+        }
+        if keys.is_empty() {
+            return Err(Refused("no keys given".into()));
+        }
+        Ok(keys)
+    }
+
+    /// `<prefix> <n> 00` + n x `<id> <r g b>`, at most `per_packet` keys per packet, in key id order.
+    pub fn packets(&self, keys: &KeyColours) -> Vec<Vec<u8>> {
+        let items: Vec<(&u8, &[u8; 3])> = keys.iter().collect();
+        items
+            .chunks(usize::from(self.per_packet.max(1)))
+            .map(|chunk| {
+                let mut command = self.prefixes[0].clone();
+                command.extend([chunk.len() as u8, 0x00]);
+                for (key, colour) in chunk {
+                    command.push(**key);
+                    command.extend(*colour);
+                }
+                command
+            })
+            .collect()
+    }
+
+    /// Nothing to read back except the effect; the profile must stay the same.
+    pub fn change(&self, keys: &KeyColours) -> Change {
+        Change::fixed(
+            self.packets(keys),
+            &["profile"],
+            of_keyboard(|s| json!({"light_mode": s.light_mode, "profile": s.profile})),
+            Arc::new(|after: &Value, before: &Value| {
+                truthy(after) && truthy(before) && after["profile"] == before["profile"]
+            }),
+        )
     }
 }
 

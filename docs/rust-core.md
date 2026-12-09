@@ -268,6 +268,40 @@ Findings:
   firmware manifest parse + version compare (two-digit display).
 - Done when: every protocol.json vector passes; golden builders, parses and Changes match.
 
+#### Phase 2 results (2026-12-09, branch rust-phase-2)
+What was built in `crates/squire-core`, without I/O (files are read and written by the caller, as text):
+- `capabilities/`: builders, parsers and `Change` for all 14 capabilities, with Python's refusal messages. A built
+  capability is a `Cap` (enum, one variant each); `DeviceCapabilities` gives typed access (`caps.dpi()`,
+  `caps.kb_lighting()`) next to the common `Capability` trait (`allows`, `parse`, `reply_expected`). Every builder
+  checks what it built against the model's confirmed prefixes and its own `allows`, like Python's `checked()`.
+- `Change`: packets built on the value read just before (lift-off keeps the surface, DPI keeps the stage colour),
+  the reads, `extract` and `matches`. The edited value is JSON (`serde_json::Value`), the shape `--settings --json`
+  prints, so sessions (phase 3) can show before / after without knowing the capability.
+- `settings`: `MouseSettings`, `KeyboardSettings` (`Settings` = either); `DeviceCapabilities::parse` ignores a
+  reply too short for a settings reply (mouse 20 bytes, keyboard 14) like Python, and pads the rest to 64.
+- `kb_lighting`: `LightingOptions` (what people give) -> `value()` -> `LightingValue` (normalised) ->
+  `packets()`; custom gradients `POS:RRGGBB,...`. `per_key`: key spec, packets, key ids per layout.
+- `battery` (`Battery`, the low-battery notice rule), `bluez` (Battery1 from `busctl --json`), `firmware` (Gear
+  Link URL and answer, version compare and two-digit display, checks, status, schedule, notices), `presets`
+  (built-in key presets per layout, the presets file), `lighting_memory` (the remembered lighting per profile,
+  the version 1 -> 2 migration), `text` (Python's spelling of values in messages, colours, hex).
+Tests (`tests/golden.rs`): builders.json (669 rows: packets or message), parses.json (8 battery vectors, 13 mouse
+and 20 keyboard replies, the full read of both, BlueZ, Gear Link, 121 version pairs), changes.json (27 edits,
+55 read-back verdicts; extract() of the full read where the case does not alter it), every protocol.json write
+recorded with its builder (rebuilt and put through the gate), and a new snapshot state.json (key presets: built-in,
+file read / save, colours; the remembered lighting, 14 lookups and 4 saves; 8 low-battery steps), exported from
+Python by `tools/export_golden.py` like the others. Broken builders, parsers and read-back checks were tried and
+fail the tests (checked).
+Findings:
+- The phase 1 golden gap is closed: allowlist.json now has gradient chunks with a stop at position 0 (refused) next
+  to the same chunk at 1 (allowed); a check that accepts 0 fails the test.
+- Python behaviour kept on purpose, though odd: `polling`, `sensor`, `dpi` parse fixed read names (`settings`,
+  `profile`, `dpi_xy`, `dpi_colors`) instead of devices.json's; the reply-too-short limits are per kind, not per
+  read. Worth moving into devices.json once the Python core is retired.
+- Where Python would fail on its own parsing (`int()` of a non-number in a gradient or key spec, `bytes.fromhex`),
+  Rust gives Python's message text; the snapshots avoid those inputs (test_golden.py checks), so they are not
+  compared.
+
 ### Phase 3: sessions on a fake transport
 - Transport trait (enumerate, open, write, read with timeout); Sessions: exchange, query, read_settings,
   write_verified (save once, only on a match), multi-chunk writes with per-chunk echo, `c0 81` -> `c0 82` acks,

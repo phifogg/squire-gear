@@ -1,11 +1,12 @@
 //! Capabilities: what a device can do, one module per devices.json capability.
 //!
-//! Each capability takes its parameters from the device's devices.json entry and answers for the write commands
-//! it sends: their prefixes, and a byte check (`allows`) of a whole command with one of those prefixes. A device's
-//! write allowlist is exactly that, put together in `DeviceCapabilities`: a write passes only if it starts with a
-//! prefix devices.json marks confirmed for this device, and the capability owning its longest matching prefix
-//! accepts every byte. Builders, reply parsers and read-back checks are added per capability; so far power has
-//! them.
+//! Each capability takes its parameters from the device's devices.json entry and owns everything about its part of
+//! the protocol: the prefixes of the writes it sends and the byte check of a whole command with one of them
+//! (`allows`), its builders, the parser of its part of the read replies, and the read-back check of an edit
+//! (`Change`). A device's write allowlist is put together in `DeviceCapabilities`: a write passes only if it starts
+//! with a prefix devices.json marks confirmed for this device, and the capability owning its longest matching
+//! prefix accepts every byte. Builders check what they build against the same rule, so a builder bug cannot
+//! produce a packet the allowlist would refuse.
 
 pub mod battery;
 pub mod dpi;
@@ -23,13 +24,16 @@ pub mod sensor;
 pub mod surface;
 
 use std::fmt;
+use std::sync::Arc;
 
 use serde::Deserialize;
+use serde_json::Value;
 
 use crate::hex;
-use crate::registry::Device;
+use crate::registry::{Device, Kind};
+use crate::settings::Settings;
 
-/// A value the model does not offer, or a devices.json entry that cannot be used.
+/// A value the model does not offer, or a devices.json entry that cannot be used. The text is shown to people.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refused(pub String);
 
@@ -41,33 +45,91 @@ impl fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-/// The mouse's settings as read. Each capability fills its own fields; here only power's.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct MouseSettings {
-    /// `None` if not read, or if the reply holds a code the model does not define.
-    pub power_off: Option<power::PowerOff>,
-    /// Low-battery warning level in %; `None` if not read.
-    pub low_warning: Option<u8>,
-}
-
-/// One edit: the packets it sends, the reads that show it, and the value those reads must show afterwards.
-/// Edits built from a value read just before (surface, DPI colour) need more; that arrives with those capabilities.
-pub struct Change<T> {
-    /// Packets in sending order.
-    pub commands: Vec<Vec<u8>>,
-    /// devices.json names of the reads whose replies show the result.
-    pub reads: Vec<String>,
-    /// Picks the edited value out of the settings read back.
-    pub extract: fn(&MouseSettings) -> T,
-    /// What `extract` must return once the write has landed.
-    pub wanted: T,
-}
-
-impl<T: PartialEq> Change<T> {
-    /// Whether the settings read back after the write show the wanted value.
-    pub fn matches(&self, after: &MouseSettings) -> bool {
-        (self.extract)(after) == self.wanted
+impl From<String> for Refused {
+    fn from(message: String) -> Self {
+        Refused(message)
     }
+}
+
+/// Builds the packets of an edit from the value read just before it (`Change::extract` of those settings).
+type Build = Arc<dyn Fn(&Value) -> Result<Vec<Vec<u8>>, Refused> + Send + Sync>;
+/// Picks the edited value out of a device's settings.
+type Extract = Arc<dyn Fn(&Settings) -> Value + Send + Sync>;
+/// Judges the read-back: (after, before) -> whether the edit landed.
+type Matches = Arc<dyn Fn(&Value, &Value) -> bool + Send + Sync>;
+
+/// One edit as its capability describes it: the packets it sends, the reads that show it, and how to tell from
+/// those reads that it landed.
+///
+/// The edited value is handled as JSON (`extract` of the settings): the same shape `--settings --json` prints, so
+/// a session can show before and after without knowing the capability. Packets may depend on that value (lift-off
+/// keeps the surface it reads, a DPI write keeps the stage colour), so they are built from it, and refused when
+/// it does not allow the edit.
+#[derive(Clone)]
+pub struct Change {
+    build: Build,
+    reads: Vec<String>,
+    extract: Extract,
+    matches: Matches,
+}
+
+impl Change {
+    fn new(build: Build, reads: &[&str], extract: Extract, matches: Matches) -> Self {
+        Change {
+            build,
+            reads: reads.iter().map(|r| r.to_string()).collect(),
+            extract,
+            matches,
+        }
+    }
+
+    /// An edit whose packets do not depend on what was read before.
+    fn fixed(commands: Vec<Vec<u8>>, reads: &[&str], extract: Extract, matches: Matches) -> Self {
+        Change::new(Arc::new(move |_| Ok(commands.clone())), reads, extract, matches)
+    }
+
+    /// Every packet in sending order, built on `before` (`extract` of the settings read just before).
+    pub fn commands(&self, before: &Value) -> Result<Vec<Vec<u8>>, Refused> {
+        (self.build)(before)
+    }
+
+    /// devices.json names of the reads whose replies show the edit.
+    pub fn reads(&self) -> &[String] {
+        &self.reads
+    }
+
+    /// The edited value as `settings` show it (null when not read).
+    pub fn extract(&self, settings: &Settings) -> Value {
+        (self.extract)(settings)
+    }
+
+    /// Whether the value read back (`after`, null if the read failed) shows the edit, given the value before.
+    pub fn matches(&self, after: &Value, before: &Value) -> bool {
+        (self.matches)(after, before)
+    }
+}
+
+/// Whether a JSON value counts as set: not null, false, zero or empty. Read-back checks need both values set.
+pub(crate) fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+    }
+}
+
+/// `value` with some fields replaced (`{**before, key: ...}`).
+pub(crate) fn with(value: &Value, fields: &[(&str, Value)]) -> Value {
+    let mut out = value.clone();
+    if let Value::Object(map) = &mut out {
+        for (key, v) in fields {
+            map.insert((*key).to_owned(), v.clone());
+        }
+    }
+    out
 }
 
 /// What every capability offers to the device's allowlist and to the reply parser.
@@ -84,8 +146,31 @@ pub trait Capability: Send + Sync {
     fn reply_expected(&self, _command: &[u8]) -> Option<Vec<u8>> {
         None
     }
-    /// Fill this capability's fields from one read reply (payload from the echo on).
-    fn parse(&self, _settings: &mut MouseSettings, _read: &str, _payload: &[u8]) {}
+    /// Fill this capability's fields from one read reply. `payload` starts at the echoed command and is at least
+    /// 64 bytes long (shorter replies are padded with zeros).
+    fn parse(&self, _settings: &mut Settings, _read: &str, _payload: &[u8]) {}
+}
+
+/// The confirmed write prefixes of a model, kept by each builder: what it builds must pass the allowlist.
+#[derive(Debug, Clone)]
+pub(crate) struct Confirmed(Vec<Vec<u8>>);
+
+impl Confirmed {
+    fn of(device: &Device) -> Self {
+        Confirmed(device.confirmed_write_prefixes())
+    }
+
+    /// `command` if the model has confirmed its prefix and `allowed` (the capability's byte check) holds.
+    pub(crate) fn checked(&self, command: Vec<u8>, allowed: bool) -> Result<Vec<u8>, Refused> {
+        if allowed && self.0.iter().any(|p| command.starts_with(p)) {
+            Ok(command)
+        } else {
+            Err(Refused(format!(
+                "write {} is not on this model's allowlist",
+                hex::format(&command)
+            )))
+        }
+    }
 }
 
 /// The parameters of one capability, as devices.json gives them; an unknown key is an error when it is loaded.
@@ -110,8 +195,8 @@ pub enum CapabilityParams {
 
 impl CapabilityParams {
     /// Typed parameters from a devices.json capability entry.
-    pub fn from_json(name: &str, value: serde_json::Value) -> Result<Self, String> {
-        fn typed<T: serde::de::DeserializeOwned>(name: &str, value: serde_json::Value) -> Result<T, String> {
+    pub fn from_json(name: &str, value: Value) -> Result<Self, String> {
+        fn typed<T: serde::de::DeserializeOwned>(name: &str, value: Value) -> Result<T, String> {
             serde_json::from_value(value).map_err(|e| format!("capability {name}: {e}"))
         }
         Ok(match name {
@@ -162,55 +247,115 @@ impl CapabilityParams {
         }
     }
 
-    /// The capability of a device, ready to check (and, where ported, build and parse) its packets.
-    pub fn build(&self, device: &Device) -> Result<Box<dyn Capability>, Refused> {
+    /// The capability of a device, ready to check, build and parse its packets.
+    pub fn build(&self, device: &Device) -> Result<Cap, Refused> {
+        let confirmed = Confirmed::of(device);
         Ok(match self {
-            Self::Battery(_) => Box::new(ReadOnly("battery")),
-            Self::Profile(_) => Box::new(ReadOnly("profile")),
-            Self::KbProfile(_) => Box::new(ReadOnly("kb_profile")),
-            Self::KbLayout(_) => Box::new(ReadOnly("kb_layout")),
-            Self::LedZones(p) => Box::new(led_zones::LedZones::new(p, device)?),
-            Self::Dpi(p) => Box::new(dpi::Dpi::new(p, device)?),
-            Self::Polling(p) => Box::new(polling::Polling::new(p, device)?),
-            Self::Sensor(p) => Box::new(sensor::Sensor::new(p, device)?),
-            Self::Surface(p) => Box::new(surface::Surface::new(p, device)?),
+            Self::Battery(p) => Cap::Battery(battery::Battery::new(p, device)?),
+            Self::Profile(p) => Cap::Profile(profile::Profile::new(p)),
+            Self::KbProfile(p) => Cap::KbProfile(kb_profile::KbProfile::new(p, device)),
+            Self::KbLayout(p) => Cap::KbLayout(kb_layout::KbLayout::new(p)),
+            Self::LedZones(p) => Cap::LedZones(led_zones::LedZones::new(p, device, confirmed)?),
+            Self::Dpi(p) => Cap::Dpi(dpi::Dpi::new(p, device, confirmed)?),
+            Self::Polling(p) => Cap::Polling(polling::Polling::new(p, device, confirmed)?),
+            Self::Sensor(p) => Cap::Sensor(sensor::Sensor::new(p, device, confirmed)?),
+            Self::Surface(p) => Cap::Surface(surface::Surface::new(p, device, confirmed)?),
             Self::Power(p) => {
                 let warning = match device.capability("battery") {
                     Some(Self::Battery(b)) => b.warning(),
                     _ => return Err(Refused("power: the device has no battery capability".into())),
                 };
-                Box::new(power::Power::new(
-                    p.clone(),
-                    prefixes_of(device, &[p.write()])?,
-                    warning,
-                )?)
+                Cap::Power(power::Power::new(p, device, warning, confirmed)?)
             }
-            Self::KbLighting(p) => Box::new(kb_lighting::KbLighting::new(p, device)?),
-            Self::KbSleep(p) => Box::new(kb_sleep::KbSleep::new(p, device)?),
-            Self::KbWarning(p) => Box::new(kb_warning::KbWarning::new(p, device)?),
-            Self::PerKey(p) => Box::new(per_key::PerKey::new(p, device)?),
+            Self::KbLighting(p) => Cap::KbLighting(kb_lighting::KbLighting::new(p, device, confirmed)?),
+            Self::KbSleep(p) => Cap::KbSleep(kb_sleep::KbSleep::new(p, device, confirmed)?),
+            Self::KbWarning(p) => Cap::KbWarning(kb_warning::KbWarning::new(p, device, confirmed)?),
+            Self::PerKey(p) => Cap::PerKey(per_key::PerKey::new(p, device)?),
         })
     }
 }
 
-/// A capability that only reads (battery, profile, layout): no writes to answer for.
-struct ReadOnly(&'static str);
+/// One capability of a model, built.
+#[allow(missing_docs)] // one variant per capability, named like it
+pub enum Cap {
+    Battery(battery::Battery),
+    Profile(profile::Profile),
+    KbProfile(kb_profile::KbProfile),
+    KbLayout(kb_layout::KbLayout),
+    LedZones(led_zones::LedZones),
+    Dpi(dpi::Dpi),
+    Polling(polling::Polling),
+    Sensor(sensor::Sensor),
+    Surface(surface::Surface),
+    Power(power::Power),
+    KbLighting(kb_lighting::KbLighting),
+    KbSleep(kb_sleep::KbSleep),
+    KbWarning(kb_warning::KbWarning),
+    PerKey(per_key::PerKey),
+}
 
-impl Capability for ReadOnly {
-    fn name(&self) -> &'static str {
-        self.0
+impl Cap {
+    /// The capability behind the common interface.
+    pub fn as_capability(&self) -> &dyn Capability {
+        match self {
+            Cap::Battery(c) => c,
+            Cap::Profile(c) => c,
+            Cap::KbProfile(c) => c,
+            Cap::KbLayout(c) => c,
+            Cap::LedZones(c) => c,
+            Cap::Dpi(c) => c,
+            Cap::Polling(c) => c,
+            Cap::Sensor(c) => c,
+            Cap::Surface(c) => c,
+            Cap::Power(c) => c,
+            Cap::KbLighting(c) => c,
+            Cap::KbSleep(c) => c,
+            Cap::KbWarning(c) => c,
+            Cap::PerKey(c) => c,
+        }
     }
+}
 
-    fn prefixes(&self) -> &[Vec<u8>] {
-        &[]
-    }
+/// Typed access to one capability of a model: `caps.dpi()` is `Some` if the model has it.
+macro_rules! accessors {
+    ($($method:ident: $variant:ident => $ty:ty),* $(,)?) => {
+        impl DeviceCapabilities {
+            $(
+                #[doc = concat!("The model's `", stringify!($method), "` capability, if it has one.")]
+                pub fn $method(&self) -> Option<&$ty> {
+                    self.items.iter().find_map(|c| match c {
+                        Cap::$variant(x) => Some(x),
+                        _ => None,
+                    })
+                }
+            )*
+        }
+    };
+}
+
+accessors! {
+    battery: Battery => battery::Battery,
+    profile: Profile => profile::Profile,
+    kb_profile: KbProfile => kb_profile::KbProfile,
+    kb_layout: KbLayout => kb_layout::KbLayout,
+    led_zones: LedZones => led_zones::LedZones,
+    dpi: Dpi => dpi::Dpi,
+    polling: Polling => polling::Polling,
+    sensor: Sensor => sensor::Sensor,
+    surface: Surface => surface::Surface,
+    power: Power => power::Power,
+    kb_lighting: KbLighting => kb_lighting::KbLighting,
+    kb_sleep: KbSleep => kb_sleep::KbSleep,
+    kb_warning: KbWarning => kb_warning::KbWarning,
+    per_key: PerKey => per_key::PerKey,
 }
 
 /// The capabilities of one device model in devices.json's order, and the write allowlist they make up.
 pub struct DeviceCapabilities {
     id: String,
+    kind: Kind,
     confirmed_prefixes: Vec<Vec<u8>>,
-    items: Vec<Box<dyn Capability>>,
+    items: Vec<Cap>,
     save_command: Option<Vec<u8>>,
 }
 
@@ -229,6 +374,7 @@ impl DeviceCapabilities {
         };
         Ok(DeviceCapabilities {
             id: device.id().to_owned(),
+            kind: device.kind(),
             confirmed_prefixes: device.confirmed_write_prefixes(),
             items,
             save_command,
@@ -242,7 +388,7 @@ impl DeviceCapabilities {
 
     /// The capabilities in devices.json's order.
     pub fn iter(&self) -> impl Iterator<Item = &dyn Capability> {
-        self.items.iter().map(|c| c.as_ref())
+        self.items.iter().map(Cap::as_capability)
     }
 
     /// One capability by its devices.json name.
@@ -290,6 +436,26 @@ impl DeviceCapabilities {
         self.iter()
             .filter(|cap| cap.prefixes().iter().any(|p| command.starts_with(p)))
             .find_map(|cap| cap.reply_expected(command))
+    }
+
+    /// Fill `settings` from one read reply (`payload` from the echoed command on). Every capability parses its
+    /// own part. A reply too short to be a settings reply (mouse 20 bytes, keyboard 14) is ignored.
+    pub fn parse(&self, settings: &mut Settings, read: &str, payload: &[u8]) {
+        let minimum = match self.kind {
+            Kind::Mouse => 20,
+            Kind::Keyboard => 14,
+        };
+        if payload.len() < minimum {
+            return;
+        }
+        // every offset devices.json allows lies inside a 64-byte reply
+        let mut padded = payload.to_vec();
+        if padded.len() < 64 {
+            padded.resize(64, 0);
+        }
+        for cap in self.iter() {
+            cap.parse(settings, read, &padded);
+        }
     }
 }
 
@@ -348,7 +514,40 @@ fn one_prefix(device: &Device, name: &str) -> Result<Vec<u8>, Refused> {
     }
 }
 
-/// "ff" -> 0xff (devices.json values).
-pub(crate) fn hex_byte(s: &str) -> Result<u8, Refused> {
-    hex::byte(s).ok_or_else(|| Refused(format!("not a hex byte: {s:?}")))
+/// The byte after a two-byte prefix: the field a shared prefix (`51 31 <field>`) selects.
+fn field_byte(device: &Device, name: &str) -> Result<u8, Refused> {
+    one_prefix(device, name)?
+        .get(2)
+        .copied()
+        .ok_or_else(|| Refused(format!("{}: the {name} prefix has no field byte", device.id())))
+}
+
+/// A little-endian 16-bit value at `i`.
+pub(crate) fn u16_at(p: &[u8], i: usize) -> u16 {
+    u16::from_le_bytes([p[i], p[i + 1]])
+}
+
+/// `0x1f` for a byte the model does not name.
+pub(crate) fn unnamed(byte: u8) -> String {
+    format!("0x{byte:02x}")
+}
+
+/// An extract of mouse settings (null for another kind's).
+pub(crate) fn of_mouse(f: impl Fn(&crate::settings::MouseSettings) -> Value + Send + Sync + 'static) -> Extract {
+    Arc::new(move |s| s.mouse().map_or(Value::Null, &f))
+}
+
+/// An extract of keyboard settings (null for another kind's).
+pub(crate) fn of_keyboard(f: impl Fn(&crate::settings::KeyboardSettings) -> Value + Send + Sync + 'static) -> Extract {
+    Arc::new(move |s| s.keyboard().map_or(Value::Null, &f))
+}
+
+/// The read-back must show exactly `wanted`.
+pub(crate) fn equals(wanted: Value) -> Matches {
+    Arc::new(move |after, _| *after == wanted)
+}
+
+/// The read-back must show `before` with `key` set to `value`, both read.
+pub(crate) fn before_with(key: &'static str, value: Value) -> Matches {
+    Arc::new(move |after, before| truthy(after) && truthy(before) && *after == with(before, &[(key, value.clone())]))
 }

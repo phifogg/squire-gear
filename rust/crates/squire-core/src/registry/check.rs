@@ -7,6 +7,7 @@
 use serde_json::Value;
 
 use super::SCHEMA;
+use crate::text::{quote as repr_str, repr};
 
 const KINDS: &[&str] = &["keyboard", "mouse"];
 /// Also the route priority: receiver and cable first, Bluetooth last.
@@ -994,52 +995,8 @@ fn date(s: &str) -> bool {
         })
 }
 
-/// A value as the messages show it: strings in single quotes, `None`, `True`, lists and objects spelled out.
-fn repr(value: &Value) -> String {
-    match value {
-        Value::Null => "None".into(),
-        Value::Bool(true) => "True".into(),
-        Value::Bool(false) => "False".into(),
-        Value::Number(n) => n.to_string(),
-        Value::String(s) => repr_str(s),
-        Value::Array(items) => format!("[{}]", items.iter().map(repr).collect::<Vec<_>>().join(", ")),
-        Value::Object(map) => format!(
-            "{{{}}}",
-            map.iter()
-                .map(|(k, v)| format!("{}: {}", repr_str(k), repr(v)))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    }
-}
-
-/// A string in quotes: single ones unless it holds a single quote and no double one.
-fn repr_str(s: &str) -> String {
-    let quote = if s.contains('\'') && !s.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut out = String::from(quote);
-    for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c == quote => {
-                out.push('\\');
-                out.push(c);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push(quote);
-    out
-}
-
 fn repr_opt_str(s: &Option<String>) -> String {
-    s.as_deref().map_or_else(|| "None".into(), repr_str)
+    crate::text::quote_opt(s.as_deref())
 }
 
 /// `('a', 'b')`; one name gets the trailing comma, `('a',)`.
