@@ -10,6 +10,8 @@ rust-version.workspace = true
 [dependencies]
 squire-core = { path = "../squire-core" }
 serde_json = { version = "1", features = ["preserve_order"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

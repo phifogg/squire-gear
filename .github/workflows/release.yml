@@ -1,5 +1,7 @@
 # Builds all release files and creates a DRAFT release when a tag vX.Y.Z is pushed:
-#   Squire-X.Y.Z.zip (macOS, universal, ad hoc signed, not notarized), .deb and .rpm (Linux), each with .sha256.
+#   Squire-X.Y.Z.zip (macOS, universal, ad hoc signed, not notarized; the `squire` CLI in Contents/Helpers),
+#   .deb and .rpm for amd64 and arm64 (Linux; /usr/bin/squire is the Rust CLI), each with .sha256.
+# Every Linux package is installed and run on Debian 12, Ubuntu 22.04 / 24.04 / 26.04 and Fedora before the draft.
 # Review the draft on GitHub, fill in "What's new", then publish it.
 #
 # Pull requests that touch the build run the same builds without a release (files under the run's Artifacts,
@@ -64,8 +66,31 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
-  linux:
+  # The Rust CLI for each architecture, built natively on the oldest supported Ubuntu (22.04, glibc 2.35): a binary
+  # built on a newer one asks for that glibc and the arm64 loader refuses it on Debian 12 / Ubuntu 22.04 (spike C).
+  cli:
     needs: version
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-22.04 }
+          - { arch: arm64, runner: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install && cargo build --locked --release -p squire-cli
+        working-directory: rust
+      - run: rust/target/release/squire --version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cli-${{ matrix.arch }}
+          path: rust/target/release/squire
+          retention-days: 7
+          if-no-files-found: error
+
+  # nfpm is architecture-independent: one job packs both architectures.
+  linux:
+    needs: [version, cli]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -79,7 +104,15 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/$deb" "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/$deb"
           echo "$NFPM_SHA256  $RUNNER_TEMP/$deb" | sha256sum -c -
           sudo apt-get install -y "$RUNNER_TEMP/$deb"
-      - run: linux/build-packages.sh
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cli-*
+          path: bins
+      - name: Packages per architecture
+        run: |
+          for arch in amd64 arm64; do
+            SQUIRE_BIN="bins/cli-$arch/squire" ARCH="$arch" KEEP_DIST=1 linux/build-packages.sh
+          done
         env:
           BUILD_SUFFIX: ${{ needs.version.outputs.suffix }}
       - uses: actions/upload-artifact@v7
@@ -88,6 +121,35 @@ jobs:
           path: linux/dist/*
           retention-days: ${{ github.event_name == 'pull_request' && 7 || 90 }}
           if-no-files-found: error
+
+  # Each package installed the way users do (apt / dnf with the dependencies) on a runner of its architecture.
+  install:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        image: ["debian:12", "ubuntu:22.04", "ubuntu:24.04", "ubuntu:26.04", "fedora:latest"]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux
+          path: dist
+      - name: Install and run on ${{ matrix.image }} (${{ matrix.arch }})
+        run: |
+          case "${{ matrix.arch }}" in amd64) deb=amd64 rpm=x86_64 ;; arm64) deb=arm64 rpm=aarch64 ;; esac
+          check='squire --version && squire --list-surfaces >/dev/null && python3 /usr/share/squire-gear/squire.py --version'
+          case "${{ matrix.image }}" in
+            fedora*)
+              # Plain `rpm -i` refuses unsigned packages on current Fedora (rpm 6); dnf is what users run.
+              pkg=$(cd dist && ls squire-gear-*."$rpm".rpm)
+              cmd="dnf install -y -q /pkg/$pkg && $check && dnf remove -y -q squire-gear" ;;
+            *)
+              pkg=$(cd dist && ls squire-gear_*_"$deb".deb)
+              cmd="apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /pkg/$pkg >/dev/null && $check && apt-get remove -y -qq squire-gear >/dev/null" ;;
+          esac
+          docker run --rm -v "$PWD/dist:/pkg:ro" "${{ matrix.image }}" sh -c "$cmd"
 
   macos:
     needs: version
@@ -112,7 +174,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: [version, linux, macos]
+    needs: [version, linux, install, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -126,7 +188,9 @@ jobs:
         working-directory: dist
         run: |
           v="${{ needs.version.outputs.version }}"
-          for f in "Squire-$v.zip" "squire-gear_$v-1_all.deb" "squire-gear-$v-1.noarch.rpm"; do
+          d="${v/-/\~}"   # nfpm writes a pre-release as 0.7.0~alpha (sorts before 0.7.0 in dpkg and rpm)
+          for f in "Squire-$v.zip" "squire-gear_$d-1_amd64.deb" "squire-gear_$d-1_arm64.deb" \
+                   "squire-gear-$d-1.x86_64.rpm" "squire-gear-$d-1.aarch64.rpm"; do
             [ -f "$f" ] || { echo "::error::Missing $f"; exit 1; }
           done
           # the Mac file was written by shasum on macOS; same format as sha256sum

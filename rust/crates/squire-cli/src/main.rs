@@ -1,6 +1,6 @@
-//! `squire`, the command line tool on the Rust core: battery levels, the settings of both devices, `--list` and
-//! `--debug`, all read-only. Writes are accepted only as `--dry-run` (the bytes they would send, after the reads
-//! they depend on) until phase 5 of docs/rust-core.md. The output equals `squire.py`'s.
+//! `squire`, the command line tool on the Rust core: battery levels (with `--notify`), the settings of both devices,
+//! `--list` and `--debug`, the writes (`--set-...`, each read back, saved only with `--save`), the key presets and
+//! the firmware check. The output equals `squire.py`'s.
 
 mod output;
 mod writes;
@@ -9,8 +9,10 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::Parser;
-use squire_core::battery::Battery;
+use serde_json::{Map, Value};
+use squire_core::battery::{check_low_battery, Battery, Notified};
 use squire_core::bluez::parse_bluez_objects;
+use squire_core::firmware::{self, Installed};
 use squire_core::registry::{Connection, Kind, Registry};
 use squire_core::session::{path_repr, Sessions};
 use squire_core::text;
@@ -18,8 +20,9 @@ use squire_io::SystemTransport;
 
 /// Squire: battery and settings of ASUS ROG peripherals (Falchion RX Low Profile, Keris II Origin).
 ///
-/// Battery display and the settings only send get requests. Writes (--set-...) only print their bytes with
-/// --dry-run so far; it never touches firmware or switches profiles.
+/// Battery display and the settings only send get requests. Writes only on an explicit --set-... (+ --save), only
+/// from the device's own allowlist, each read back before it is saved. It never touches firmware or switches
+/// profiles.
 #[derive(Parser, Debug)]
 #[command(name = "squire", version)]
 pub struct Args {
@@ -44,6 +47,12 @@ pub struct Args {
     /// List the surface presets; sends nothing
     #[arg(long)]
     pub list_surfaces: bool,
+    /// Send a desktop notification when a battery reaches the device's low-battery warning level
+    #[arg(long)]
+    pub notify: bool,
+    /// compare the firmware versions with ASUS Gear Link (one web request: the cable pid only)
+    #[arg(long)]
+    pub check_firmware: bool,
     /// Diagnostics: read the batteries N times in one process (what the tray does every minute), to catch
     /// lifetime bugs in the HID backend that a single read never triggers
     #[arg(long, value_name = "N")]
@@ -106,6 +115,15 @@ pub struct Args {
     /// WRITE (test): per-key colours, hex key id = column * 8 + row (Esc 01, Q 0a) or all; @NAME = a key preset
     #[arg(long, value_name = "KEY=RRGGBB,...")]
     pub set_kb_keys: Option<String>,
+    /// store --set-kb-keys' colours as a key preset in Squire (sends nothing)
+    #[arg(long, value_name = "NAME")]
+    pub save_kb_preset: Option<String>,
+    /// delete a key preset (sends nothing)
+    #[arg(long, value_name = "NAME")]
+    pub delete_kb_preset: Option<String>,
+    /// list the key presets; sends nothing
+    #[arg(long)]
+    pub kb_presets: bool,
     /// WRITE: keyboard sleep after 1, 2, 3, 5, 10 min or never
     #[arg(long, value_name = "MIN")]
     pub set_kb_sleep: Option<String>,
@@ -121,7 +139,7 @@ pub struct Args {
     /// #rrggbb: LED colour (default #ffffff), or the DPI stage colour (default: keep)
     #[arg(long)]
     pub color: Option<String>,
-    /// print the bytes a write would send, send nothing (writes need it until phase 5)
+    /// print the bytes a write would send, send nothing
     #[arg(long)]
     pub dry_run: bool,
     /// after a write, store it in the device (mouse 50 03, keyboard 50 55)
@@ -190,6 +208,86 @@ fn list_devices(registry: &Registry, transport: &dyn SystemTransport, log: &dyn 
     }
 }
 
+/// `--notify`: a desktop notification once per device when its battery reaches the device's warning level; who was
+/// told is kept in notified.json (asleep devices keep their state).
+fn notify_low_battery(results: &[Battery]) {
+    const FILE: &str = "notified.json";
+    let mut state: Notified = squire_io::state::read_state_file(FILE)
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    let before = state.clone();
+    for notice in check_low_battery(results, &mut state) {
+        squire_io::notify::send_notification(&notice.title, &notice.body);
+    }
+    if state != before {
+        // spelled as the Python apps write it: {"model": true, ...}
+        let entries: Vec<String> = state
+            .iter()
+            .map(|(device, told)| format!("{}: {told}", Value::String(device.clone())))
+            .collect();
+        let _ = squire_io::state::write_state_file(FILE, &format!("{{{}}}", entries.join(", ")));
+    }
+}
+
+/// `--check-firmware`: the installed versions (settings reads, read-only) against ASUS Gear Link, one request.
+/// The result goes into firmware.json like the daily check's, so the tray and the window show it too.
+fn check_firmware(sessions: &Sessions, transport: &dyn SystemTransport, as_json: bool) -> u8 {
+    const FILE: &str = "firmware.json";
+    let load = || -> Map<String, Value> {
+        squire_io::state::read_state_file(FILE)
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
+    };
+    let registry = sessions.registry();
+    let mut read_installed = |model: &str| {
+        sessions
+            .read_settings(transport, model)
+            .map(|s| Installed::from(&s))
+            .unwrap_or_default()
+    };
+    let result = firmware::check(registry, &mut read_installed, &squire_io::net::fetch_gearlink);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64());
+    let mut state = load();
+    firmware::record(&mut state, now, result.as_ref().ok().map(Vec::as_slice));
+    // the window may have switched the daily check while this one ran
+    state.insert("daily".into(), Value::Bool(firmware::daily(&load())));
+    let _ = squire_io::state::write_state_file(FILE, &(serde_json::to_string_pretty(&state).unwrap_or_default()));
+    let checks = match result {
+        Ok(checks) => checks,
+        Err(error) => {
+            eprintln!("firmware check failed: {error}");
+            return 1;
+        }
+    };
+    if as_json {
+        println!("{}", output::json(&checks, true));
+        return 0;
+    }
+    for c in &checks {
+        let state = if c.update {
+            "update available"
+        } else if !c.note.is_empty() {
+            &c.note
+        } else {
+            "up to date"
+        };
+        println!(
+            "{:<22} installed {:<9} published {:<9} {state}",
+            c.name,
+            firmware::shown(c.installed.as_deref(), "?"),
+            firmware::shown(c.published.as_deref(), "-")
+        );
+    }
+    for d in registry.devices() {
+        if !checks.iter().any(|c| c.device == d.id()) {
+            println!("{:<22} no published source known", d.name());
+        }
+    }
+    0
+}
+
 fn run(args: &Args) -> Result<u8, String> {
     let registry = Registry::bundled().map_err(|e| format!("devices.json: {e:?}"))?;
     let debug = args.debug;
@@ -203,6 +301,9 @@ fn run(args: &Args) -> Result<u8, String> {
         .with_log(log.clone());
     let device_of = |kind: Kind| registry.by_kind(kind).map(|d| d.id().to_owned());
 
+    if let Some(code) = writes::presets(args, &sessions, &device_of)? {
+        return Ok(code);
+    }
     if args.list_surfaces {
         let mouse = device_of(Kind::Mouse)?;
         if let Some(surface) = sessions.allowlist().capabilities(&mouse).and_then(|c| c.surface()) {
@@ -229,6 +330,9 @@ fn run(args: &Args) -> Result<u8, String> {
     if args.list {
         list_devices(&registry, transport.as_ref(), log.as_ref());
         return Ok(0);
+    }
+    if args.check_firmware {
+        return Ok(check_firmware(&sessions, transport.as_ref(), args.json));
     }
     for (wanted, kind) in [(args.keyboard_settings, Kind::Keyboard), (args.settings, Kind::Mouse)] {
         if !wanted {
@@ -266,6 +370,9 @@ fn run(args: &Args) -> Result<u8, String> {
     let results = sessions
         .read_all(transport.as_ref(), Some(&bluetooth))
         .map_err(|e| e.to_string())?;
+    if args.notify {
+        notify_low_battery(&results);
+    }
     if args.json {
         println!("{}", output::json(&results, false));
     } else if args.swiftbar {
