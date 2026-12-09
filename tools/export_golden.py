@@ -18,6 +18,7 @@ Files (byte strings as hex, "51 37 00", like protocol.json):
   builders.json   builder output (packets) or the refusal message, per model and capability, for a grid of inputs
   parses.json     every protocol.json reply parsed (battery, mouse and keyboard settings, BlueZ), firmware versions
   changes.json    typical edits: packets built on a read, the reads, and the read-back verdict for several answers
+  state.json      key presets (built-in, file read / save), remembered keyboard lighting, low-battery notices
   cli.json        squire.py output (--json and text) against the fake receiver
 """
 import contextlib
@@ -274,6 +275,11 @@ def allowlist(built: dict) -> dict:
     for command in (b"\x50\x02", b"\x50\x02\x00", b"\x51\x31\x05\x00\x01", b"\x51\x36\x00\x00\x01",
                     b"\x51\x29\x00\x00\xff\x00\x00", b"\x51", b""):   # switch profile, debounce, 51 36, 51 29
         add(command)
+    # gradient stops at position 0 (positions are 1..100 %): no near miss above makes one
+    for text in ("51 2c 04 02 3e 64 00 00 02 02 00 ff 00 00 64 00 00 ff",
+                 "51 2c 04 02 3e 64 00 00 02 02 01 ff 00 00 64 00 00 ff",
+                 "51 2c 04 01 00 ff 00 00", "51 2c 04 01 01 ff 00 00"):
+        add(unhex(text))
     rows = []
     for command in ordered:
         row = {"command": hx(command), "read": [m for m in MODELS if command in core.ALLOWED_READS[m]],
@@ -534,6 +540,102 @@ def changes() -> dict:
             "changes": rows}
 
 
+# --- state files and rules ---------------------------------------------------------------------------------------
+
+def _with_file(text, call):
+    """call(path) with a temporary file holding `text` (None: no file); returns (result, file text after)."""
+    with tempfile.TemporaryDirectory(prefix="squire-golden-file-") as folder:
+        path = Path(folder) / "state.json"
+        if text is not None:
+            path.write_text(text)
+        result = call(path)
+        return result, (path.read_text() if path.exists() else None)
+
+
+def state() -> dict:
+    """Squire's own files (key presets, remembered keyboard lighting) and the low-battery notice rule."""
+    from squirelib import lighting_memory, notify, presets
+    from squirelib.session import Battery
+
+    def shown_keys(keys: dict) -> dict:
+        return {f"{k:02x}": v for k, v in sorted(keys.items())}
+
+    builtin = {str(iso).lower(): {name: shown_keys(keys) for name, keys in presets.builtin_key_presets(iso).items()}
+               for iso in (True, False, None)}
+    files = [
+        json.dumps({"version": 1, "presets": {"Mine": {"keys": {"01": "#FF0000", "09": "00ff00"}},
+                                              "  ": {"keys": {"01": "#ff0000"}},
+                                              "Bad colour": {"keys": {"01": "red"}},
+                                              "Outside": {"keys": {"00": "#ff0000"}},
+                                              "No keys": {}}}),
+        "not json", json.dumps({"presets": []}), json.dumps({"version": 1}), None]
+    key_files = [{"file": text,
+                  "presets": {n: shown_keys(k) for n, k in _with_file(text, presets.key_presets)[0].items()}}
+                 for text in files]
+    saved = []
+    for name, keys in (("Mine", {0x01: "#FF0000", 0x09: "00ff00"}), ("  ", {0x01: "#ff0000"}),
+                       ("gaming", {0x01: "#ff0000"}), ("Empty", {}), ("Outside", {0x00: "#ff0000"}),
+                       ("Bad", {0x01: "#1234"})):
+        result, after = _with_file(files[0], lambda path, n=name, k=keys: attempt(
+            lambda: presets.save_key_preset(n, k, path)))
+        saved.append({"name": name, "keys": shown_keys(keys), **({"file": after} if "ok" in result else result)})
+    colours = {name: {f"{k:02x}": hx(c).replace(" ", "") for k, c in sorted(
+        presets.key_preset_colours({0x01: "#ff0000", 0x12: "#00ff00"}, iso).items())}
+        for name, iso in (("iso", True), ("ansi", False))}
+
+    stored_v1 = json.dumps({"profiles": {
+        "1": {"effect": "reactive", "brightness": 75, "color": "#E01B24", "speed": "fast"},
+        "2": {"effect": "rainbow", "brightness": 80, "gradient": "1:FF0000,100:0000ff", "direction": "left-to-right"},
+        "3": {"effect": "starry-night", "brightness": 50, "color": "#00ff00", "mode": "double"},
+        "4": {"effect": "off", "brightness": 100},
+        "5": {"effect": "bogus", "brightness": 50}}})
+    stored_v2 = json.dumps({"version": 2, "profiles": {
+        "1": {"effect": "reactive", "brightness": 75, "color": "#e01b24", "speed": "fast"},
+        "2": {"effect": "static", "brightness": 101, "color": "#ffffff"}}})
+    lookups = [(stored_v1, p, e) for p, e in ((1, "reactive"), (1, "static"), (2, "rainbow"), (3, "starry-night"),
+                                              (4, "static"), (5, "bogus"), (6, "static"), (None, "static"),
+                                              (1, None))]
+    lookups += [(stored_v2, 1, "reactive"), (stored_v2, 2, "static"), ("not json", 1, "static"),
+                (json.dumps({"version": 2}), 1, "static"), (None, 1, "static")]
+    remembered = [{"file": text, "profile": p, "effect": e,
+                   "value": _with_file(text, lambda path, p=p, e=e:
+                                       lighting_memory.remembered_keyboard_light(p, e, path))[0]}
+                  for text, p, e in lookups]
+    value = core.CAPABILITIES[core.KEYBOARD.id]["kb_lighting"].value("breathing", 60, "#123456")
+    remember = [{"file": text, "profile": 2, "value": value,
+                 "after": json.loads(_with_file(text, lambda path: lighting_memory.remember_keyboard_light(
+                     2, value, path))[1])}
+                for text in (stored_v1, stored_v2, "not json", None)]
+
+    def battery(device, percent, charging=False, warning=None):
+        return Battery(device, device.title(), "omni", percent, charging, low_warning=warning)
+    steps = [
+        ("above the level", [battery("mouse", 50, warning=20), battery("keyboard", 30)]),
+        ("falls to the level", [battery("mouse", 20, warning=20), battery("keyboard", 20)]),
+        ("stays low: no second notice", [battery("mouse", 15, warning=20), battery("keyboard", 19)]),
+        ("asleep keeps the flag", [battery("mouse", None), battery("keyboard", 19)]),
+        ("charging resets", [battery("mouse", 15, charging=True, warning=20), battery("keyboard", 19)]),
+        ("low again", [battery("mouse", 15, warning=20), battery("keyboard", 25)]),
+        ("never warn (0)", [battery("mouse", 5, warning=0), battery("keyboard", 10, warning=0)]),
+        ("own level 50", [battery("mouse", 45, warning=50), battery("keyboard", 45)]),
+    ]
+    low = []
+    with tempfile.TemporaryDirectory(prefix="squire-golden-low-") as folder:
+        path = Path(folder) / "notified.json"
+        for label, results in steps:
+            sent = []
+            notified = notify.check_low_battery(results, path, lambda title, body: sent.append([title, body]))
+            low.append({"step": label, "results": [asdict(b) for b in results], "notified": notified,
+                        "notices": sent, "state": json.loads(path.read_text()) if path.exists() else None})
+    return {"_comment": "key_presets: built-in per layout (iso true / false / null), the presets file read and "
+                        "saved, the colours a preset sends; lighting_memory: the remembered keyboard lighting per "
+                        "profile and effect, and the file after remembering one; low_battery: check_low_battery "
+                        "step by step with one state file.",
+            "key_presets": {"builtin": builtin, "read": key_files, "save": saved, "colours": colours},
+            "lighting_memory": {"remembered": remembered, "remember": remember},
+            "low_battery": low}
+
+
 # --- CLI ---------------------------------------------------------------------------------------------------------
 
 class _FakeReceiver:
@@ -619,7 +721,7 @@ def snapshots() -> dict:
     """{file name: text} of every golden file."""
     built = builders()
     data = {"allowlist.json": allowlist(built), "framing.json": framing(built), "builders.json": built,
-            "parses.json": parses(), "changes.json": changes(), "cli.json": cli()}
+            "parses.json": parses(), "changes.json": changes(), "state.json": state(), "cli.json": cli()}
     return {name: render(value) + "\n" for name, value in data.items()}
 
 

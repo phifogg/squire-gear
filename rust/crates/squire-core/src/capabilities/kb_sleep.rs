@@ -2,15 +2,17 @@
 //! never). Read back from the battery reply.
 
 use serde::Deserialize;
+use serde_json::json;
 
-use super::{one_prefix, Capability, Refused};
-use crate::hex;
+use super::power::{code_of, delay_of, Delay};
+use super::{equals, of_keyboard, one_prefix, Capability, Change, Confirmed, Refused};
 use crate::registry::Device;
+use crate::settings::Settings;
+use crate::text;
 
 /// devices.json `capabilities.kb_sleep`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)] // read and offset are used by the reply parser (phase 2)
 pub struct KbSleepParams {
     write: String,
     read: String,
@@ -18,29 +20,53 @@ pub struct KbSleepParams {
     power_off: Vec<Delay>,
 }
 
-/// One delay; `"minutes": null` = never.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[allow(dead_code)] // minutes are used by the builder (phase 2)
-struct Delay {
-    minutes: Option<u8>,
-    #[serde(deserialize_with = "hex::de_byte")]
-    value: u8,
-}
-
 /// The sleep capability of one keyboard model.
 pub struct KbSleep {
     prefixes: Vec<Vec<u8>>,
-    codes: Vec<u8>,
+    read: String,
+    offset: usize,
+    delays: Vec<Delay>,
+    confirmed: Confirmed,
 }
 
 impl KbSleep {
     /// Builds the capability from its parameters and the device's commands.
-    pub fn new(params: &KbSleepParams, device: &Device) -> Result<Self, Refused> {
+    pub(crate) fn new(params: &KbSleepParams, device: &Device, confirmed: Confirmed) -> Result<Self, Refused> {
         Ok(KbSleep {
             prefixes: vec![one_prefix(device, &params.write)?],
-            codes: params.power_off.iter().map(|d| d.value).collect(),
+            read: params.read.clone(),
+            offset: params.offset,
+            delays: params.power_off.clone(),
+            confirmed,
         })
+    }
+
+    /// The minutes the model offers (`None` = never), in devices.json's order.
+    pub fn minutes(&self) -> Vec<Option<u8>> {
+        self.delays.iter().map(|d| d.minutes).collect()
+    }
+
+    /// Sleep after `minutes` (`None` = never).
+    pub fn command(&self, minutes: Option<i64>) -> Result<Vec<u8>, Refused> {
+        let code = code_of(&self.delays, minutes).ok_or_else(|| {
+            Refused(format!(
+                "sleep {} min is not one of 1, 2, 3, 5, 10 or never",
+                text::opt(minutes)
+            ))
+        })?;
+        let mut command = self.prefixes[0].clone();
+        command.extend([0x00, 0x00, code]);
+        self.confirmed.checked(command.clone(), self.allows(&command))
+    }
+
+    /// Set the delay; the read-back must show it.
+    pub fn change(&self, minutes: Option<i64>) -> Result<Change, Refused> {
+        Ok(Change::fixed(
+            vec![self.command(minutes)?],
+            &[&self.read],
+            of_keyboard(|s| json!({"sleep_minutes": s.sleep_minutes})),
+            equals(json!({"sleep_minutes": minutes})),
+        ))
     }
 }
 
@@ -54,6 +80,14 @@ impl Capability for KbSleep {
     }
 
     fn allows(&self, command: &[u8]) -> bool {
-        matches!(command, [_, _, 0x00, 0x00, code] if self.codes.contains(code))
+        matches!(command, [_, _, 0x00, 0x00, code] if delay_of(&self.delays, *code).is_some())
+    }
+
+    fn parse(&self, s: &mut Settings, read: &str, p: &[u8]) {
+        if let Settings::Keyboard(k) = s {
+            if read == self.read {
+                k.sleep_minutes = delay_of(&self.delays, p[self.offset]).flatten();
+            }
+        }
     }
 }
