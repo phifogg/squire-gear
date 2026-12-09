@@ -67,16 +67,23 @@ type Matches = Arc<dyn Fn(&Value, &Value) -> bool + Send + Sync>;
 /// it does not allow the edit.
 #[derive(Clone)]
 pub struct Change {
-    build: Build,
+    commands: Commands,
     reads: Vec<String>,
     extract: Extract,
     matches: Matches,
 }
 
+/// The packets of an edit: known up front, or built on the value read just before.
+#[derive(Clone)]
+enum Commands {
+    Fixed(Vec<Vec<u8>>),
+    Built(Build),
+}
+
 impl Change {
     fn new(build: Build, reads: &[&str], extract: Extract, matches: Matches) -> Self {
         Change {
-            build,
+            commands: Commands::Built(build),
             reads: reads.iter().map(|r| r.to_string()).collect(),
             extract,
             matches,
@@ -85,12 +92,29 @@ impl Change {
 
     /// An edit whose packets do not depend on what was read before.
     fn fixed(commands: Vec<Vec<u8>>, reads: &[&str], extract: Extract, matches: Matches) -> Self {
-        Change::new(Arc::new(move |_| Ok(commands.clone())), reads, extract, matches)
+        Change {
+            commands: Commands::Fixed(commands),
+            reads: reads.iter().map(|r| r.to_string()).collect(),
+            extract,
+            matches,
+        }
     }
 
     /// Every packet in sending order, built on `before` (`extract` of the settings read just before).
     pub fn commands(&self, before: &Value) -> Result<Vec<Vec<u8>>, Refused> {
-        (self.build)(before)
+        match &self.commands {
+            Commands::Fixed(commands) => Ok(commands.clone()),
+            Commands::Built(build) => build(before),
+        }
+    }
+
+    /// The packets when they do not depend on a read: a dry run needs no device for them. `None`: built on the
+    /// value read just before.
+    pub fn fixed_commands(&self) -> Option<&[Vec<u8>]> {
+        match &self.commands {
+            Commands::Fixed(commands) => Some(commands),
+            Commands::Built(_) => None,
+        }
     }
 
     /// devices.json names of the reads whose replies show the edit.
