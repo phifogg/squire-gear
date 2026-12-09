@@ -1,6 +1,6 @@
 # Rust core: plan
 
-Status: phases 0-4 done (2026-12-09), phase 5 in progress (branch rust-phase-5). The decision of 2026-11-13 ("not
+Status: phases 0-4 done (2026-12-09), phase 5 in review (branch rust-phase-5). The decision of 2026-11-13 ("not
 now") is reopened by this plan; each phase below still needs the owner's go.
 
 ## Why
@@ -468,7 +468,18 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
     The request went through against the macOS trust store. firmware.json is equal apart from the time.
   - Not tested on the Mac: a notification that is actually shown (osascript), writes on the cable.
 - The temporary hardware check (tools/write-check.sh) was removed again once Linux and the Mac had passed.
-- Open: shipping the CLI is open decision 4.
+- Shipping (decision 4):
+  - release.yml builds the CLI on `ubuntu-22.04` and `ubuntu-22.04-arm`. One job packs both architectures with the
+    pinned nfpm: `squire-gear_<v>-1_{amd64,arm64}.deb` and `squire-gear-<v>-1.{x86_64,aarch64}.rpm`.
+  - A new job `install` installs every package with apt / dnf (dependencies included) on Debian 12, Ubuntu
+    22.04 / 24.04 / 26.04 and Fedora, both architectures. It runs `squire --version`, `squire --list-surfaces` and
+    `squire.py --version` there. The draft release waits for it.
+  - Spike C's workflow and test package are removed, since release.yml now does what they did.
+  - `linux/build-packages.sh` builds the CLI for the machine it runs on (or packs `SQUIRE_BIN` + `ARCH`).
+  - Mac: `macos/scripts/build-release.sh` runs `rust/scripts/build-macos-cli.sh` (universal binary via `lipo`),
+    copies it to `Contents/Helpers/squire` and signs it before the bundle.
+  - `[profile.release] strip = "symbols"`: the binary goes from 6.1 to 4.7 MB (Linux amd64). The HTTPS stack
+    accounts for most of the growth over the spike's 0.45 MB.
 
 ### Phase 6: Mac app on the Rust core
 - squire-ffi (uniffi): sessions, settings, Changes, firmware; blocking HID calls run off the main thread.
@@ -496,8 +507,13 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
    current code if a tester shows up; otherwise do not wait for it, the Rust core takes it later.
 2. ~~Mac transport~~ (decided 2026-12-08, spike B): the hidapi crate, shared mode; own IOKit as fallback.
 3. Linux UI: option A or B in phase 7.
-4. Shipping the CLI: where it lives in the Mac zip (`Squire.app/Contents/MacOS/squire`?) and on Linux
-   (`/usr/bin/squire` replaces the Python wrapper).
+4. ~~Shipping the CLI~~ (decided 2026-12-09, owner): Linux `/usr/bin/squire` is the Rust binary, replacing the
+   Python wrapper; the packages keep `squire.py` (the tray and window import it for `__version__`) and become per
+   architecture. Mac: `Squire.app/Contents/Helpers/squire`, signed with the app (not `Contents/MacOS/`, where
+   `squire` and `Squire` are one name on a case-insensitive disk). The SwiftBar plugin and the from-source
+   installers (`install.sh`, `linux/install.sh`) stay on Python until phase 7. The UIs need no change: the Linux
+   tray and window run the Python core, the Mac app its Swift core; they share only the state files and the
+   device lock with the CLI, both compatible.
 5. ~~Versioning~~ (done in phase 0): the crates inherit `[workspace.package] version` in rust/Cargo.toml, which
    equals `__version__` and `MARKETING_VERSION` (test_version.py on every push, release.yml before a build;
    tools/bump-version.sh sets all of them). The CLI's `--version` will print `CARGO_PKG_VERSION`.

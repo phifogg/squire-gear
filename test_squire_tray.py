@@ -167,8 +167,13 @@ class PackagingTests(unittest.TestCase):
         self.config = yaml.safe_load((self.ROOT / "linux/packaging/nfpm.yaml").read_text())
         self.contents = {(c["dst"], c.get("packager")): c for c in self.config["contents"]}
 
+    # written by linux/build-packages.sh before nfpm runs: the Rust CLI for the package's architecture
+    BUILT = "rust/target/package/squire"
+
     def test_every_source_exists(self):
         for c in self.config["contents"]:
+            if c["src"] == self.BUILT:
+                continue
             with self.subTest(src=c["src"]):
                 self.assertTrue((self.ROOT / c["src"]).is_file())
         for script in self.config["scripts"].values():
@@ -182,12 +187,20 @@ class PackagingTests(unittest.TestCase):
 
     def test_launchers_point_to_installed_files(self):
         dsts = {dst for dst, _ in self.contents}
-        for launcher in ("squire", "squire-tray", "squire-settings"):
+        for launcher in ("squire-tray", "squire-settings"):
             text = (self.ROOT / "linux/packaging" / launcher).read_text()
             target = text.split("/usr/bin/python3 ")[1].split()[0]
             self.assertIn(target, dsts)
             self.assertIn(f"/usr/bin/{launcher}", dsts)
             self.assertEqual(self.contents[(f"/usr/bin/{launcher}", None)]["file_info"]["mode"], 0o755)
+
+    def test_squire_is_the_rust_cli_and_squire_py_stays(self):
+        """/usr/bin/squire is the binary build-packages.sh copies; the tray and window import squire.py."""
+        self.assertEqual(self.contents[("/usr/bin/squire", None)]["src"], self.BUILT)
+        self.assertEqual(self.contents[("/usr/bin/squire", None)]["file_info"]["mode"], 0o755)
+        self.assertIn(self.BUILT, (self.ROOT / "linux/build-packages.sh").read_text())
+        self.assertIn("/usr/share/squire-gear/squire.py", {dst for dst, _ in self.contents})
+        self.assertEqual(self.config["arch"], "${ARCH}")
 
     def test_udev_rule_is_the_same_file_as_install_sh_uses(self):
         self.assertEqual(self.contents[("/usr/lib/udev/rules.d/70-squire-gear.rules", None)]["src"],

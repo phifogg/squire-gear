@@ -128,7 +128,8 @@ cd squire-gear/macos
 ```
 
 Linux packages (.deb and .rpm from one [nfpm](https://nfpm.goreleaser.com) config,
-`linux/packaging/nfpm.yaml`):
+`linux/packaging/nfpm.yaml`, for this machine's architecture; `squire` is built from `rust/`, so
+it needs [rustup](https://rustup.rs)):
 
 ```sh
 linux/build-packages.sh             # writes linux/dist/*.deb and *.rpm with .sha256 files
@@ -154,8 +155,8 @@ Tested on Ubuntu 26.04 (GNOME). Download the package for your distribution from 
 [latest release](https://github.com/phifogg/squire-gear/releases/latest) and install it:
 
 ```sh
-sudo apt install ./squire-gear_<version>-1_all.deb       # Ubuntu, Debian
-sudo dnf install ./squire-gear-<version>-1.noarch.rpm    # Fedora (not tested yet)
+sudo apt install ./squire-gear_<version>-1_amd64.deb       # Ubuntu, Debian (arm64: _arm64.deb)
+sudo dnf install ./squire-gear-<version>-1.x86_64.rpm      # Fedora (arm64: .aarch64.rpm; not tested on hardware)
 ```
 
 Then start **Squire** from the app grid. The package installs the dependencies, the commands
@@ -257,7 +258,7 @@ squire --set-kb-keys all=000000         # all keys off
 | Problem | Fix |
 |---|---|
 | macOS says the app is from an unidentified developer or "damaged" | Not notarized yet: see [Installation](#installation) |
-| No devices found | Check that the receiver (`pid=1ace`) or the cable-connected device appears (Python: `--list`, app: `swift run squire-probe` from `macos/`); plug the receiver directly into the Mac |
+| No devices found | Check that the receiver (`pid=1ace`) or the cable-connected device appears (`squire --list`; on macOS `Squire.app/Contents/Helpers/squire --list`); plug the receiver directly into the Mac |
 | A device always shows a dash | Move it and refresh; keyboard and mouse do not answer while asleep |
 | No low-battery notification | System Settings → Notifications: allow Squire (or SwiftBar for the plugin) |
 | Python: `Python module 'hid' is missing` | Run the script with the installed Python (see above), or run `install.sh` again |

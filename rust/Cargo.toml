@@ -12,3 +12,8 @@ edition = "2021"
 license = "MIT"
 publish = false
 rust-version = "1.100"
+
+# Shipped binaries (the `squire` CLI in the Linux packages and the Mac app) without their symbol tables (Linux amd64:
+# 6.1 -> 4.7 MB). Panics still name the file and line. Static libraries (the Mac app's squire-ffi) are not affected.
+[profile.release]
+strip = "symbols"
