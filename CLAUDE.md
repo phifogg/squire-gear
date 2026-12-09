@@ -162,6 +162,7 @@ No split of SquireCore into separate SwiftPM targets: a Rust core is planned (do
 - **Any new command, read or write, is shown to the owner before it is sent**, and only once its bytes are known from
   a source or a capture. Writes only on an explicit click / CLI call, never in the background. Never send `50 02`
   (switch profile). Saves (`50 03` mouse, `50 55` keyboard) only with --save / Apply, and count only when echoed.
+  `50 55` stores everything the keyboard holds in RAM, unsaved lighting included (found 2026-12-09).
   Unsaved changes live in RAM and are lost at off/on.
 - Approved reads: keyboard `12 01`, `12 00`, `12 12`; mouse `12 07`, `12 00`, `12 04 00`, `12 04 02`, `12 04 03`,
   `12 03 00..02`, `12 06`.
