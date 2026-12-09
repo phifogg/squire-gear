@@ -69,8 +69,9 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    hid-spike (spike B: battery reads via own IOKit or the hidapi crate, `--backend --repeat N`),
                    squire-io (phase 4, the OS: hidraw, hidapi on macOS, device lock, busctl, DMI, state_dir +
                    state files, notify, net = the firmware request via ureq + rustls/ring);
-                   squire-cli (binary `squire`: every squire.py flag since phase 5, plus --repeat N; spike C packs
-                   it per architecture: packaging/nfpm-spike.yaml, .github/workflows/packages-spike.yml);
+                   squire-cli (binary `squire`: every squire.py flag since phase 5, plus --repeat N; shipped as
+                   /usr/bin/squire in the per-architecture Linux packages and as Squire.app/Contents/Helpers/squire,
+                   built by scripts/build-macos-cli.sh); [profile.release] strips binaries;
                    rust-toolchain.toml = the pinned release and MSRV (test_version.py keeps rust-version equal),
                    deny.toml = allowed licences
 docs/              rust-core.md (plan for one Rust core, phases + open decisions), screenshots/
@@ -125,8 +126,8 @@ sidebar lists only devices found (incl. asleep, no access, Bluetooth only), "No 
 Still bound to the bundled keyboard: `KeyboardLightMemory` (per profile, not per model) and the keyboard drawing.
 Tests: `MC` / `KC` = the mouse's / keyboard's capabilities, protocol.json builder names via `BUILDERS` in
 test_squire.py; patch a function where it lives.
-Testing on the .deb: /usr/share/squire-gear has every new file, squire --version / --list / --debug / --settings /
---keyboard-settings, tray + Settings… with both devices; on the Mac swift test, squire-probe, the app. A refactoring
+Testing on the .deb: /usr/share/squire-gear has every new file, squire (the Rust CLI) --version / --list / --debug /
+--settings / --keyboard-settings, tray + Settings… with both devices; on the Mac swift test, squire-probe, the app. A refactoring
 keeps behaviour snapshots (tests/golden/, checked by test_golden.py) and --demo screenshots identical.
 Checklist for every new file / folder: linux/install.sh, linux/packaging/nfpm.yaml (one entry per file, a test
 checks it), the macOS install.sh (SwiftBar venv folder), `.github/workflows/release.yml` `paths:`. After editing
@@ -353,7 +354,8 @@ check for the Keris + its Omni); details in git history and PRs.
 
 ## Release
 Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml` (tests + builds on macOS and Linux) and creates a
-**draft** release with six files (Mac zip, .deb, .rpm, each + .sha256). The owner writes "What's new" and publishes;
+**draft** release with ten files (Mac zip, .deb and .rpm for amd64 and arm64, each + .sha256), after every Linux
+package was installed and run on Debian 12, Ubuntu 22.04 / 24.04 / 26.04 and Fedora (job `install`). The owner writes "What's new" and publishes;
 never publish the draft unless asked.
 ```sh
 tools/bump-version.sh X.Y.Z [YYYY-MM-DD]   # squire.py, project.yml, rust/Cargo.toml + .lock, metainfo <release>

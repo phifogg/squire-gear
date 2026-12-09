@@ -20,13 +20,16 @@ Verify the download: `shasum -a 256 -c Squire-{{VERSION}}.zip.sha256`
 Tested on Ubuntu 26.04 with GNOME.
 
 ```sh
-sudo apt install ./squire-gear_{{VERSION}}-1_all.deb       # Ubuntu, Debian
-sudo dnf install ./squire-gear-{{VERSION}}-1.noarch.rpm    # Fedora
+sudo apt install ./squire-gear_{{VERSION}}-1_amd64.deb       # Ubuntu, Debian (arm64: _arm64.deb)
+sudo dnf install ./squire-gear-{{VERSION}}-1.x86_64.rpm      # Fedora (arm64: .aarch64.rpm)
 ```
 
 Then start **Squire** from the app grid. On Fedora, GNOME needs the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/) for the top bar icon. Ubuntu enables it by default.
 
-Verify the download: `sha256sum -c squire-gear_{{VERSION}}-1_all.deb.sha256`
+Verify the download: `sha256sum -c squire-gear_{{VERSION}}-1_amd64.deb.sha256`
+
+## Command line
+`squire` (battery levels, `--settings`, `--keyboard-settings`, `--set-...`, `--check-firmware`; `squire --help`) is the same tool on both: `/usr/bin/squire` on Linux, `Squire.app/Contents/Helpers/squire` on macOS.
 
 ## Feedback wanted
-Output from `squire --list` / `squire --debug` (Linux, Python) or `swift run squire-probe` (macOS, in `macos/`) helps add other ROG devices.
+Output from `squire --list` / `squire --debug` (Linux; on macOS `Squire.app/Contents/Helpers/squire`) helps add other ROG devices.
