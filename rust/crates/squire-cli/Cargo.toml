@@ -10,3 +10,10 @@ rust-version.workspace = true
 [[bin]]
 name = "squire"
 path = "src/main.rs"
+
+[dependencies]
+squire-core = { path = "../squire-core" }
+squire-io = { path = "../squire-io" }
+clap = { version = "4.6", features = ["derive"] }
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order"] }

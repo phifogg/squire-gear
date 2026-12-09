@@ -1,18 +1,298 @@
-//! `squire`, the command line tool. So far only `--version`: enough to build, package and install it on every
-//! Linux architecture (spike C, docs/rust-core.md). The real flags come in phase 4.
+//! `squire`, the command line tool on the Rust core: battery levels, the settings of both devices, `--list` and
+//! `--debug`, all read-only. Writes are accepted only as `--dry-run` (the bytes they would send, after the reads
+//! they depend on) until phase 5 of docs/rust-core.md. The output equals `squire.py`'s.
+
+mod output;
+mod writes;
 
 use std::process::ExitCode;
+use std::sync::Arc;
+
+use clap::Parser;
+use squire_core::battery::Battery;
+use squire_core::bluez::parse_bluez_objects;
+use squire_core::registry::{Connection, Kind, Registry};
+use squire_core::session::{path_repr, Sessions};
+use squire_core::text;
+use squire_io::SystemTransport;
+
+/// Squire: battery and settings of ASUS ROG peripherals (Falchion RX Low Profile, Keris II Origin).
+///
+/// Battery display and the settings only send get requests. Writes (--set-...) only print their bytes with
+/// --dry-run so far; it never touches firmware or switches profiles.
+#[derive(Parser, Debug)]
+#[command(name = "squire", version)]
+pub struct Args {
+    /// JSON output
+    #[arg(long, group = "output")]
+    pub json: bool,
+    /// SwiftBar/xbar menu bar output
+    #[arg(long, group = "output")]
+    pub swiftbar: bool,
+    /// List ASUS HID collections; sends nothing
+    #[arg(long, group = "output")]
+    pub list: bool,
+    /// Read the mouse settings (DPI, LEDs, sensor, power); read-only, add --json for JSON
+    #[arg(long)]
+    pub settings: bool,
+    /// Read the keyboard settings (profile, layout, lighting effect); read-only, add --json
+    #[arg(long)]
+    pub keyboard_settings: bool,
+    /// Print raw replies to stderr
+    #[arg(long)]
+    pub debug: bool,
+    /// List the surface presets; sends nothing
+    #[arg(long)]
+    pub list_surfaces: bool,
+    /// Diagnostics: read the batteries N times in one process (what the tray does every minute), to catch
+    /// lifetime bugs in the HID backend that a single read never triggers
+    #[arg(long, value_name = "N")]
+    pub repeat: Option<u32>,
+
+    /// WRITE: set one LED zone of the mouse (logo, wheel, side); with --mode, --brightness, --color
+    #[arg(long, value_name = "ZONE")]
+    pub set_led: Option<String>,
+    /// WRITE: auto power-off (1, 2, 3, 5, 10 min or never) and low-battery warning (10-50 %)
+    #[arg(long, num_args = 2, value_names = ["OFF", "WARN"])]
+    pub set_power: Option<Vec<String>>,
+    /// WRITE: angle snapping on or off
+    #[arg(long, value_parser = ["on", "off"])]
+    pub set_angle_snapping: Option<String>,
+    /// WRITE: angle tuning in degrees, -20..20 in steps of 5
+    #[arg(long, value_name = "DEG", allow_negative_numbers = true)]
+    pub set_angle_tuning: Option<i64>,
+    /// WRITE: DPI of one stage (1-4), X and Y alike, 100-42000 in steps of 50; --color also sets the stage colour
+    #[arg(long, num_args = 2, value_names = ["STAGE", "DPI"])]
+    pub set_dpi: Option<Vec<i64>>,
+    /// WRITE: the active DPI stage (1-4)
+    #[arg(long, value_name = "N")]
+    pub set_dpi_stage: Option<i64>,
+    /// WRITE: stages on the DPI button (1-4)
+    #[arg(long, value_name = "N")]
+    pub set_dpi_count: Option<i64>,
+    /// WRITE: polling rate, 125, 250, 500 or 1000 Hz
+    #[arg(long, value_name = "HZ")]
+    pub set_polling: Option<i64>,
+    /// WRITE: surface (mouse pad) preset by hex id (see --list-surfaces) or 'none'; keeps the lift-off
+    #[arg(long, value_name = "ID")]
+    pub set_surface: Option<String>,
+    /// WRITE: lift-off distance (low, high), keeps the surface setting
+    #[arg(long)]
+    pub set_liftoff: Option<String>,
+    /// WRITE: keyboard lighting effect, with --brightness, --color, --speed and the effect's options
+    #[arg(long, value_name = "EFFECT")]
+    pub set_kb_light: Option<String>,
+    /// keyboard rainbow / ripple colours: a preset name or 2-7 stops like 14:ff0000,100:0000ff
+    #[arg(long, value_name = "NAME|POS:RRGGBB,...")]
+    pub gradient: Option<String>,
+    /// keyboard rainbow direction, quicksand down / up
+    #[arg(long)]
+    pub direction: Option<String>,
+    /// keyboard rainbow / ripple thickness
+    #[arg(long)]
+    pub thickness: Option<String>,
+    /// keyboard starry night / current / raindrop: single, double, random; quicksand: scale, random
+    #[arg(long)]
+    pub color_mode: Option<String>,
+    /// #rrggbb: second keyboard colour (double / random)
+    #[arg(long)]
+    pub color2: Option<String>,
+    /// #rrggbb or none: keyboard background (starry night, current, raindrop)
+    #[arg(long)]
+    pub background: Option<String>,
+    /// keyboard effect speed
+    #[arg(long, value_parser = ["fast", "normal", "slow", "none"])]
+    pub speed: Option<String>,
+    /// WRITE (test): per-key colours, hex key id = column * 8 + row (Esc 01, Q 0a) or all; @NAME = a key preset
+    #[arg(long, value_name = "KEY=RRGGBB,...")]
+    pub set_kb_keys: Option<String>,
+    /// WRITE: keyboard sleep after 1, 2, 3, 5, 10 min or never
+    #[arg(long, value_name = "MIN")]
+    pub set_kb_sleep: Option<String>,
+    /// WRITE: keyboard low-battery warning in % (10-50) or never
+    #[arg(long, value_name = "PCT")]
+    pub set_kb_warning: Option<String>,
+    /// LED mode for --set-led
+    #[arg(long, default_value = "static")]
+    pub mode: String,
+    /// brightness in % (--set-led, --set-kb-light)
+    #[arg(long, default_value_t = 100, allow_negative_numbers = true)]
+    pub brightness: i64,
+    /// #rrggbb: LED colour (default #ffffff), or the DPI stage colour (default: keep)
+    #[arg(long)]
+    pub color: Option<String>,
+    /// print the bytes a write would send, send nothing (writes need it until phase 5)
+    #[arg(long)]
+    pub dry_run: bool,
+    /// after a write, store it in the device (mouse 50 03, keyboard 50 55)
+    #[arg(long)]
+    pub save: bool,
+}
+
+/// The Bluetooth levels BlueZ holds (Linux; none elsewhere: the Mac app reads them through CoreBluetooth).
+fn read_bluetooth(registry: &Registry, log: &dyn Fn(&str)) -> Vec<Battery> {
+    if !cfg!(target_os = "linux") {
+        return Vec::new();
+    }
+    let results = parse_bluez_objects(&squire_io::bluez::bluez_objects(log), registry);
+    for b in &results {
+        log(&format!(
+            "[{}] bluetooth: {} -> {} ({})",
+            b.device,
+            b.raw,
+            text::opt(b.percent),
+            b.status
+        ));
+    }
+    results
+}
+
+fn list_devices(registry: &Registry, transport: &dyn SystemTransport, log: &dyn Fn(&str)) {
+    for info in transport.list(registry.vendor_id()) {
+        let usage = match &info.collections {
+            Some(pages) => {
+                let pages: Vec<String> = pages.iter().map(|(p, u)| format!("{p:04x}:{u:04x}")).collect();
+                format!(" collections={}", pages.join(","))
+            }
+            None => format!(" usage_page={:04x} usage={:04x}", info.usage_page, info.usage),
+        };
+        println!(
+            "pid={:04x} iface={}{usage} name={} path={}",
+            info.product_id,
+            info.interface,
+            text::quote(&info.name),
+            path_repr(&info.path)
+        );
+    }
+    // Bluetooth (Linux: what BlueZ already holds; sends nothing to the device)
+    for b in read_bluetooth(registry, log) {
+        let pid = registry
+            .by_id(&b.device)
+            .and_then(|d| d.route(Connection::Bluetooth))
+            .map_or(0, |r| r.pid);
+        let level = b.percent.map_or_else(|| b.status.clone(), |p| format!("{p}%"));
+        let object = b.raw.split_whitespace().next().unwrap_or("");
+        println!(
+            "pid={pid:04x} bluetooth battery={level} name={} ({object})",
+            text::quote(&b.name)
+        );
+    }
+    // Linux DMI: identity only, nothing is sent
+    if cfg!(target_os = "linux") {
+        if let Some(board) = squire_io::board::read_board(std::path::Path::new(squire_io::board::DMI_DIR)) {
+            println!(
+                "board: {}  BIOS {}  vendor={}  [display only, not configurable]",
+                board.model,
+                board.bios(),
+                text::quote(&board.vendor)
+            );
+        }
+    }
+}
+
+fn run(args: &Args) -> Result<u8, String> {
+    let registry = Registry::bundled().map_err(|e| format!("devices.json: {e:?}"))?;
+    let debug = args.debug;
+    let log: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(move |line: &str| {
+        if debug {
+            eprintln!("{line}");
+        }
+    });
+    let sessions = Sessions::new(Registry::bundled().map_err(|e| format!("devices.json: {e:?}"))?)
+        .map_err(|e| e.to_string())?
+        .with_log(log.clone());
+    let device_of = |kind: Kind| registry.by_kind(kind).map(|d| d.id().to_owned());
+
+    if args.list_surfaces {
+        let mouse = device_of(Kind::Mouse)?;
+        if let Some(surface) = sessions.allowlist().capabilities(&mouse).and_then(|c| c.surface()) {
+            let none = surface.no_surface();
+            let mut ids: Vec<u8> = surface.surfaces().iter().map(|s| s.0).collect();
+            ids.push(none);
+            let name = |id: u8| surface.surface_name(Some(i64::from(id))).unwrap_or_default();
+            ids.sort_by_key(|id| (*id == none, name(*id)));
+            for id in ids {
+                let shown = if id == none {
+                    "none".to_owned()
+                } else {
+                    format!("{id:02x}")
+                };
+                println!("  {shown}  {}", name(id));
+            }
+        }
+        return Ok(0);
+    }
+    if let Some(code) = writes::run(args, &sessions, &device_of)? {
+        return Ok(code);
+    }
+    let transport = squire_io::system()?;
+    if args.list {
+        list_devices(&registry, transport.as_ref(), log.as_ref());
+        return Ok(0);
+    }
+    for (wanted, kind) in [(args.keyboard_settings, Kind::Keyboard), (args.settings, Kind::Mouse)] {
+        if !wanted {
+            continue;
+        }
+        let device = device_of(kind)?;
+        let settings = sessions
+            .read_settings(transport.as_ref(), &device)
+            .map_err(|e| e.to_string())?;
+        let caps = sessions.allowlist().capabilities(&device).ok_or("no capabilities")?;
+        let text = match (&settings.mouse(), &settings.keyboard()) {
+            (Some(m), _) if args.json => output::json(m, false),
+            (_, Some(k)) if args.json => output::json(k, false),
+            (Some(m), _) => output::mouse_settings(m, caps),
+            (_, Some(k)) => output::keyboard_settings(k),
+            _ => unreachable!("settings are a mouse's or a keyboard's"),
+        };
+        println!("{text}");
+        return Ok(0);
+    }
+    let bluetooth = || read_bluetooth(&registry, log.as_ref());
+    if let Some(rounds) = args.repeat {
+        for round in 1..=rounds.max(1) {
+            let results = sessions
+                .read_all(transport.as_ref(), Some(&bluetooth))
+                .map_err(|e| e.to_string())?;
+            let levels: Vec<String> = results
+                .iter()
+                .map(|b| format!("{} {} ({})", b.device, output::label(b, false), b.status))
+                .collect();
+            println!("{round}/{rounds}: {}", levels.join(", "));
+        }
+        return Ok(0);
+    }
+    let results = sessions
+        .read_all(transport.as_ref(), Some(&bluetooth))
+        .map_err(|e| e.to_string())?;
+    if args.json {
+        println!("{}", output::json(&results, false));
+    } else if args.swiftbar {
+        println!("{}", output::swiftbar(&results));
+    } else {
+        println!("{}", output::battery_lines(&results));
+    }
+    Ok(0)
+}
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["--version"] => {
-            println!("squire {}", env!("CARGO_PKG_VERSION"));
-            ExitCode::SUCCESS
+    let args = Args::parse();
+    match run(&args) {
+        Ok(code) => ExitCode::from(code),
+        Err(error) => {
+            eprintln!("squire: {error}");
+            ExitCode::from(1)
         }
-        _ => {
-            eprintln!("usage: squire --version");
-            ExitCode::from(2)
-        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    #[test]
+    fn arguments_are_consistent() {
+        super::Args::command().debug_assert();
     }
 }

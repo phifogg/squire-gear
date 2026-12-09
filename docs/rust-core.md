@@ -345,6 +345,62 @@ note and remembering it once saved, and refusing `--save` with per-key colours.
 - Done when: on the owner's hardware (Mac + Linux; cable, Omni, two Omnis, Bluetooth) the Rust and Python outputs
   are identical (diffed), and `--repeat 60` style polling runs without a crash on the Mac.
 
+#### Phase 4 results (2026-12-09, branch rust-phase-4)
+- New crate `squire-io` (everything that touches the OS; `squire-core` stays without I/O):
+  - `hidraw` (Linux): sysfs + report descriptors, one entry per node with its lowest top-level usage page, so a
+    node that mixes vendor and input collections is never opened. Reads poll with the timeout.
+  - `hidapi_backend` (macOS): the hidapi crate in shared mode, a fresh device per session. Every entry of a path
+    carries the lowest usage page of that path (the spike B rule).
+  - `lock`: an exclusive flock on `squire-gear-device.lock` in `$XDG_RUNTIME_DIR` or the state folder, the file the
+    Python and Swift apps use.
+  - `bluez`: one busctl call with a 3 s timeout. `board`: DMI. `state`: `state_dir()` with `SQUIRE_STATE_DIR`.
+  - Open errors read like Python's (`[Errno 13] Permission denied: '/dev/hidraw9'`), so `--json` and `--debug`
+    stay equal.
+- `squire` (crate `squire-cli`, clap):
+  - Reads: `--version --list --debug --json --swiftbar --settings --keyboard-settings --list-surfaces`.
+  - Every `--set-...` with its options, only with `--dry-run`; without it, "refused" and exit 2.
+  - New, Rust only: `--repeat N` reads the batteries N times in one process (the Mac crash check, like
+    `squire-probe --repeat`).
+  - Not yet (phase 5): `--notify`, `--check-firmware` and the key preset commands.
+- Settings JSON: `name`, `connection` and `raw` are serialised like Python's. The LED zones, LED speeds and raw
+  replies keep their read order (`indexmap`; a BTreeMap sorted them).
+  The golden test now compares the JSON text, so the key order counts. It missed the order before, because JSON
+  map equality ignores order.
+- Session `--debug` lines read like Python's (`open b'/dev/hidraw9' (report id 2)`).
+Diffed against `squire.py` on the owner's Linux machine (Omni, both devices, awake and asleep), stdout and exit codes:
+- `--list`, the default output, `--json`, `--swiftbar`: identical.
+- `--settings` and `--keyboard-settings`, text and JSON: identical. The battery reply's voltage bytes change from
+  read to read.
+- `--debug` stderr: identical.
+- 14 dry runs: identical. They include the ones that read first (lift-off, surface, DPI), the refused ones (exit 2)
+  and `--json`.
+Only an invalid choice reads differently: argparse prints its usage, Rust prints the capability's message, and
+both exit 2.
+Tests: `squire-io/tests/io.rs` ports DescriptorTests, HidrawBackendTests (a fake sysfs with symlinks),
+HidrawDeviceTests (a pipe) and BoardReadTests, and adds the lock (held, released, unusable path). `squire-cli` has
+a clap consistency test.
+Two Omnis on Linux (2026-12-09): with the empty receiver first in the list, both CLIs read it, get `ff aa` and go
+on to the receiver the devices are paired with. All 10 checks give the same output, `--debug` shows the same paths
+and replies, and the read-first dry runs pass the empty receiver too.
+Keyboard on the cable, Linux (2026-12-09): the Omni answers `ff aa` for it, both CLIs go on to the wired route and
+open only interface 1 (`ff00`; interface 2 mixes vendor and input collections). All nine checks give the same output,
+including the 65-byte dry runs, and `--debug` shows the same paths and replies.
+Mouse on the cable, Linux (2026-12-09): the Omni answers `ff aa`, both CLIs go on to interface 0 (`ff01`, 65-byte
+packets; interface 2 mixes collections and is skipped). All 10 checks give the same output: settings text and JSON
+(wired firmware 01.00.10) and the read-first dry runs. `--debug` shows the same paths and replies.
+Both devices on Bluetooth, Linux (2026-12-09): the Omni answers `ff aa` for both, the Bluetooth hidraw nodes (input
+collections only) are never opened, and both CLIs take the levels from BlueZ's Battery1 (one busctl call). All
+seven checks give the same output (`--list` with the Bluetooth lines, the default output, `--json`, `--swiftbar`,
+settings "asleep"), and `--debug` shows the same paths and BlueZ lines. Linux is complete: Omni, two Omnis,
+both cables, Bluetooth.
+Mac (2026-12-09): tested by the owner (`--repeat 60`, outputs against the venv's `squire.py`). CI fixes from that
+round: cargo-deny's `allow-wildcard-paths` (path dependencies between our crates), and hidapi's
+`disable_device_discovery()` + `new()` in place of the deprecated `new_without_enumerate()`.
+Packages (spike C's install matrix caught it, as predicted): the first `std::process` use (busctl) adds weak
+references to `pidfd_spawnp` / `pidfd_getpid`. Built on Ubuntu 24.04 these carry `GLIBC_2.39`. amd64 still starts
+on older glibc, but the arm64 loader refuses the binary on Debian 12 and Ubuntu 22.04. The glibc builds now run on
+Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the same in phase 5.
+
 ### Phase 5: writes, firmware, state
 - Writes enabled per capability only after the owner has compared `--dry-run` bytes with `squire.py --dry-run`,
   then each confirmed write tested once per route (cable, Omni) with read-back. Per-key, multi-chunk lighting and

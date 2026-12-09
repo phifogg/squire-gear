@@ -418,12 +418,22 @@ fn parses() {
             let c = allowlist.capabilities(s(&row["device"])).unwrap();
             let mut settings = fresh(c, &registry);
             parse_reply(c, &registry, &mut settings, s(&row["read"]), s(&row["reply"]));
-            assert_eq!(settings.to_json(), row["settings"], "{} {}", row["read"], row["reply"]);
+            assert_eq!(
+                settings.values_json().to_string(),
+                row["settings"].to_string(),
+                "{} {}",
+                row["read"],
+                row["reply"]
+            );
         }
     }
     for (model, want) in snapshot["full_read"].as_object().unwrap() {
         let kind = registry.by_id(model).unwrap().kind().as_str();
-        assert_eq!(full_read(kind, &registry, &allowlist).to_json(), *want, "{model}");
+        assert_eq!(
+            full_read(kind, &registry, &allowlist).values_json().to_string(),
+            want.to_string(),
+            "{model}"
+        );
     }
 }
 

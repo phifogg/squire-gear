@@ -1,6 +1,6 @@
-# Squire Rust core (sketch, see docs/rust-core.md). Only the power capability exists so far, as an example.
+# Squire Rust core (docs/rust-core.md): squire-core (no I/O), squire-io (the OS), squire-cli (the `squire` binary), spikes.
 [workspace]
-members = ["crates/squire-core", "crates/squire-ffi", "crates/uniffi-bindgen", "crates/hid-spike", "crates/squire-cli"]
+members = ["crates/squire-core", "crates/squire-io", "crates/squire-ffi", "crates/uniffi-bindgen", "crates/hid-spike", "crates/squire-cli"]
 resolver = "2"
 
 # Shared by every crate (`version.workspace = true` etc.). The version is the product version: it equals

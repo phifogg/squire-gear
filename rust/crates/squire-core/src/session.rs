@@ -26,6 +26,7 @@ use crate::protocol::{self, Exchange, Status};
 use crate::registry::{Connection, Device, Registry};
 use crate::routes::{build_targets, Target};
 use crate::settings::Settings;
+use crate::text;
 use crate::transport::{enumerate_paths, Clock, HidDevice, OpenError, SystemClock, Transport};
 
 /// A multi-chunk write (keyboard gradient, quicksand) whose chunk is answered only with `ff aa` is repeated once
@@ -36,7 +37,7 @@ pub const CHUNK_REPEAT_PAUSE: Duration = Duration::from_millis(300);
 pub const NEXT_PATH_PAUSE: Duration = Duration::from_millis(50);
 
 /// What a write did.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct WriteResult {
     /// ok | mismatch | asleep | no-response | no-access | not-found | error | dry-run.
     pub status: String,
@@ -63,6 +64,11 @@ impl WriteResult {
             message: String::new(),
         }
     }
+}
+
+/// A device path as Python's `--debug` shows it (hidapi and hidraw paths are bytes there): `b'/dev/hidraw9'`.
+pub fn path_repr(path: &str) -> String {
+    format!("b{}", text::quote(path))
 }
 
 /// How --dry-run names a route.
@@ -193,7 +199,7 @@ impl Sessions {
         target: &Target,
     ) -> Result<Box<dyn HidDevice + 't>, OpenError> {
         transport.open(path).inspect_err(|e| {
-            (self.log)(&format!("[{}] open {path:?} failed: {e}", target.device));
+            (self.log)(&format!("[{}] open {} failed: {e}", target.device, path_repr(path)));
         })
     }
 
@@ -252,11 +258,10 @@ impl Sessions {
             }
             for path in self.paths(transport, target) {
                 (self.log)(&format!(
-                    "[{}] open {path:?} (report id {})",
+                    "[{}] open {} (report id {})",
                     target.device,
-                    target
-                        .report_id
-                        .map_or_else(|| "none".to_owned(), |id| format!("{id:02x}"))
+                    path_repr(&path),
+                    text::opt(target.report_id)
                 ));
                 let mut dev = match self.open(transport, &path, target) {
                     Ok(dev) => dev,
