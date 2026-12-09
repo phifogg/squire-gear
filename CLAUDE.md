@@ -314,6 +314,10 @@ check for the Keris + its Omni); details in git history and PRs.
       no source for now. Applying firmware stays out (Windows tools only; a flasher of our own could brick a device)
 - [ ] Motherboard: shown read-only on Linux (squirelib/board.py, 2026-12-07); its lighting / sensors need SMBus and a
       kernel driver (OpenRGB's domain), not planned. No tray entry, not on macOS
+- [ ] Spring 2027 (Ubuntu 22.04's standard support ends, ~end of May; decided 2026-12-09): drop ubuntu:22.04 from
+      release.yml's `install` matrix and build the CLI on ubuntu-24.04 / -arm (glibc 2.39). That also drops
+      Debian 12 (glibc 2.36): remove it from the matrix too. Raise the packages' `python3 (>= 3.10)` to 3.12 and
+      update README. At the latest when GitHub retires the ubuntu-22.04 runners
 - [ ] Maybe "check for updates" against GitHub releases
 - [ ] Project licence: decide whether MIT stays or GPL / Apache-2.0 fits better (owner, open since 2026-12-08).
       Dependencies today: MIT / Apache-2.0 / Unicode-3.0 / Zlib / ISC / BSD-3-Clause, MPL-2.0 for uniffi only,
