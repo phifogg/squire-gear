@@ -1,6 +1,6 @@
 # Rust core: plan
 
-Status: phase 0 done (2026-12-08), phase 1 in review (branch rust-phase-1). The decision of 2026-11-13 ("not
+Status: phases 0-4 done (2026-12-09), phase 5 in review (branch rust-phase-5). The decision of 2026-11-13 ("not
 now") is reopened by this plan; each phase below still needs the owner's go.
 
 ## Why
@@ -410,6 +410,77 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
 - Done when: the CLI covers all of squire.py; the owner has re-confirmed every write. From here the Rust CLI can
   ship (e.g. inside the Mac zip and the packages) while the apps still run their own cores.
 
+#### Phase 5 results (2026-12-09, branch rust-phase-5)
+- `squire` covers all of `squire.py` now:
+  - Writes: every `--set-...` is sent (awake check, reads it depends on, write, read back, `--save` only on a
+    match). After a lighting write the result says only the effect was read back. Once saved, the value is
+    remembered for the profile read back (keyboard-lighting.json). Per-key colours report the effect read back and
+    refuse `--save`.
+  - `--kb-presets`, `--save-kb-preset`, `--delete-kb-preset` (keyboard-keys.json, written atomically).
+  - `--notify` (notified.json, the Python apps' spelling).
+  - `--check-firmware` (firmware.json: attempt, success, notified versions; the window's "daily" switch is read
+    again before writing).
+- squire-io: `net` (the plan's squire-net crate as one module, since a crate of its own would add nothing; the
+  one web request: ureq + rustls with ring, certificates checked against the system's trust
+  store, User-Agent "Squire", 10 s), `notify` (notify-send / osascript, arguments only, 10 s bound),
+  `state::read_state_file` / `write_state_file`. squire-core `firmware`: `check` (reads, then one request through a
+  closure), `record`, `daily`; tests in `tests/firmware.rs` against protocol.json's Gear Link answer.
+- New licences in deny.toml, from the HTTPS stack: ISC (rustls, ring, webpki, untrusted), BSD-3-Clause (subtle),
+  CDLA-Permissive-2.0 by name for webpki-root-certs (Mozilla's CA list, only on targets without a system store).
+  ring, not rustls' default aws-lc-rs: aws-lc-rs needs cmake and a large C build on every runner. rustls 0.23.48
+  marks ring deprecated because it has no post-quantum key exchange, which a public version list does not need.
+- Diffed against `squire.py` on the owner's Linux machine (mouse on the Omni, stdout, stderr, exit codes and the
+  files written):
+  - Key presets: 12 calls, identical (list, save, the refused saves, `@NAME`, delete).
+  - The presets file: byte for byte.
+  - `--check-firmware`, text and `--json`: identical.
+  - firmware.json: equal apart from the times.
+  - A failed request: exit 1 from both, but the error text is the library's: Python says
+    `<urlopen error [Errno 111] Connection refused>`, Rust `io: Connection refused (os error 111)`.
+  - `--notify` with no battery low: identical.
+  - 36 dry runs, every write including the multi-chunk lighting and the refused ones: identical. Two with an
+    invalid choice (`--thickness medium`) read differently, as in phase 4.
+- Writes on hardware, Linux, both devices on the Omni (2026-12-09, owner's go). Every write was sent once unsaved
+  and then the write restoring the value read before. All 29 answered `ok`: written, read back, matching.
+  - Mouse: LED, power, angle snapping, angle tuning, polling, DPI value (stage colour kept from the read before),
+    active stage, stage count, lift-off (surface kept), surface (lift-off kept).
+  - Keyboard: sleep, warning, lighting single-colour, rainbow (three chunks) and quicksand (two chunks), per-key
+    (`c0 82` acknowledged; the effect read back).
+  - One `--save` per device with the value it already had: `50 03` and `50 55` echoed, "saved".
+  - A saved lighting (profile 1's own starry night) rewrote keyboard-lighting.json byte for byte as Python had
+    written it.
+  - The Omni's chunk repeat was not needed in this run (no `ff aa` on a chunk); session tests cover it.
+  - Found on the way: the first run sent nothing. The CLI still passed phase 4's fixed `dry_run = true` to the
+    session, and no test covers the CLI's call into it.
+- Keyboard on the cable (same day): the same nine keyboard steps (65-byte packets on interface 1) all `ok`, the
+  `50 55` save echoed, profile 1's lighting saved back.
+- Mouse on the cable (same day): the same 20 mouse steps (65-byte packets on interface 0) all `ok`, the `50 03`
+  save echoed. Linux is complete: every write on both routes of both devices.
+- Mac (2026-12-09, owner's go; release build, both devices on the Omni):
+  - The same 29 steps through hidapi: all `ok`, every exit code 0. Before the run, the mouse's settings were read and
+    matched the restore values hardcoded in the check. The mouse read back exactly as before. `50 03` and `50 55`
+    echoed. Rainbow (three chunks) and quicksand (two chunks) went through without the Omni's chunk repeat.
+  - Found on the way: `50 55` stores everything the keyboard holds in RAM, unsaved lighting included. The check ran
+    its keyboard save after the lighting steps, so profile 1 kept the test's quicksand (the owner restored it). Any
+    keyboard save after an unsaved lighting write saves that lighting; a hardware check must save before it writes
+    lighting.
+  - `--check-firmware` (text and `--json`) and `--notify` with no battery low: identical to the venv's `squire.py`.
+    The request went through against the macOS trust store. firmware.json is equal apart from the time.
+  - Not tested on the Mac: a notification that is actually shown (osascript), writes on the cable.
+- The temporary hardware check (tools/write-check.sh) was removed again once Linux and the Mac had passed.
+- Shipping (decision 4):
+  - release.yml builds the CLI on `ubuntu-22.04` and `ubuntu-22.04-arm`. One job packs both architectures with the
+    pinned nfpm: `squire-gear_<v>-1_{amd64,arm64}.deb` and `squire-gear-<v>-1.{x86_64,aarch64}.rpm`.
+  - A new job `install` installs every package with apt / dnf (dependencies included) on Debian 12, Ubuntu
+    22.04 / 24.04 / 26.04 and Fedora, both architectures. It runs `squire --version`, `squire --list-surfaces` and
+    `squire.py --version` there. The draft release waits for it.
+  - Spike C's workflow and test package are removed, since release.yml now does what they did.
+  - `linux/build-packages.sh` builds the CLI for the machine it runs on (or packs `SQUIRE_BIN` + `ARCH`).
+  - Mac: `macos/scripts/build-release.sh` runs `rust/scripts/build-macos-cli.sh` (universal binary via `lipo`),
+    copies it to `Contents/Helpers/squire` and signs it before the bundle.
+  - `[profile.release] strip = "symbols"`: the binary goes from 6.1 to 4.7 MB (Linux amd64). The HTTPS stack
+    accounts for most of the growth over the spike's 0.45 MB.
+
 ### Phase 6: Mac app on the Rust core
 - squire-ffi (uniffi): sessions, settings, Changes, firmware; blocking HID calls run off the main thread.
   CoreBluetooth stays in Swift and hands levels to the core's merge.
@@ -436,8 +507,13 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
    current code if a tester shows up; otherwise do not wait for it, the Rust core takes it later.
 2. ~~Mac transport~~ (decided 2026-12-08, spike B): the hidapi crate, shared mode; own IOKit as fallback.
 3. Linux UI: option A or B in phase 7.
-4. Shipping the CLI: where it lives in the Mac zip (`Squire.app/Contents/MacOS/squire`?) and on Linux
-   (`/usr/bin/squire` replaces the Python wrapper).
+4. ~~Shipping the CLI~~ (decided 2026-12-09, owner): Linux `/usr/bin/squire` is the Rust binary, replacing the
+   Python wrapper; the packages keep `squire.py` (the tray and window import it for `__version__`) and become per
+   architecture. Mac: `Squire.app/Contents/Helpers/squire`, signed with the app (not `Contents/MacOS/`, where
+   `squire` and `Squire` are one name on a case-insensitive disk). The SwiftBar plugin and the from-source
+   installers (`install.sh`, `linux/install.sh`) stay on Python until phase 7. The UIs need no change: the Linux
+   tray and window run the Python core, the Mac app its Swift core; they share only the state files and the
+   device lock with the CLI, both compatible.
 5. ~~Versioning~~ (done in phase 0): the crates inherit `[workspace.package] version` in rust/Cargo.toml, which
    equals `__version__` and `MARKETING_VERSION` (test_version.py on every push, release.yml before a build;
    tools/bump-version.sh sets all of them). The CLI's `--version` will print `CARGO_PKG_VERSION`.

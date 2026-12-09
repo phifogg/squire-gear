@@ -1,6 +1,6 @@
 //! What touches the operating system, kept out of `squire-core`: the HID transports (hidraw on Linux, the hidapi
 //! crate on macOS), the device lock shared with the Python and Swift apps, BlueZ's battery levels via busctl, the
-//! motherboard from DMI, and Squire's state folder.
+//! motherboard from DMI, Squire's state folder, desktop notifications and the firmware check's one web request.
 //!
 //! The transports keep the rules of every transport: only vendor-defined collections are opened (a path whose
 //! collections are not all vendor-defined is listed with its lowest usage page, so `enumerate_paths` skips it),
@@ -15,6 +15,8 @@ pub mod hidapi_backend;
 #[cfg(target_os = "linux")]
 pub mod hidraw;
 pub mod lock;
+pub mod net;
+pub mod notify;
 pub mod state;
 
 use squire_core::transport::Transport;

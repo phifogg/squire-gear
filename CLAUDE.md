@@ -67,10 +67,11 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    squire-ffi + uniffi-bindgen (spike A: Swift bindings; scripts/build-macos-lib.sh, run by Xcode,
                    writes macos/Generated/),
                    hid-spike (spike B: battery reads via own IOKit or the hidapi crate, `--backend --repeat N`),
-                   squire-io (phase 4, the OS: hidraw, hidapi on macOS, device lock, busctl, DMI, state_dir);
-                   squire-cli (binary `squire`: reads, --list, --debug, --json, --swiftbar, --settings,
-                   --keyboard-settings, --repeat N; --set-* only with --dry-run until phase 5; spike C packs it per
-                   architecture: packaging/nfpm-spike.yaml, .github/workflows/packages-spike.yml);
+                   squire-io (phase 4, the OS: hidraw, hidapi on macOS, device lock, busctl, DMI, state_dir +
+                   state files, notify, net = the firmware request via ureq + rustls/ring);
+                   squire-cli (binary `squire`: every squire.py flag since phase 5, plus --repeat N; shipped as
+                   /usr/bin/squire in the per-architecture Linux packages and as Squire.app/Contents/Helpers/squire,
+                   built by scripts/build-macos-cli.sh); [profile.release] strips binaries;
                    rust-toolchain.toml = the pinned release and MSRV (test_version.py keeps rust-version equal),
                    deny.toml = allowed licences
 docs/              rust-core.md (plan for one Rust core, phases + open decisions), screenshots/
@@ -125,8 +126,8 @@ sidebar lists only devices found (incl. asleep, no access, Bluetooth only), "No 
 Still bound to the bundled keyboard: `KeyboardLightMemory` (per profile, not per model) and the keyboard drawing.
 Tests: `MC` / `KC` = the mouse's / keyboard's capabilities, protocol.json builder names via `BUILDERS` in
 test_squire.py; patch a function where it lives.
-Testing on the .deb: /usr/share/squire-gear has every new file, squire --version / --list / --debug / --settings /
---keyboard-settings, tray + Settings… with both devices; on the Mac swift test, squire-probe, the app. A refactoring
+Testing on the .deb: /usr/share/squire-gear has every new file, squire (the Rust CLI) --version / --list / --debug /
+--settings / --keyboard-settings, tray + Settings… with both devices; on the Mac swift test, squire-probe, the app. A refactoring
 keeps behaviour snapshots (tests/golden/, checked by test_golden.py) and --demo screenshots identical.
 Checklist for every new file / folder: linux/install.sh, linux/packaging/nfpm.yaml (one entry per file, a test
 checks it), the macOS install.sh (SwiftBar venv folder), `.github/workflows/release.yml` `paths:`. After editing
@@ -162,6 +163,7 @@ No split of SquireCore into separate SwiftPM targets: a Rust core is planned (do
 - **Any new command, read or write, is shown to the owner before it is sent**, and only once its bytes are known from
   a source or a capture. Writes only on an explicit click / CLI call, never in the background. Never send `50 02`
   (switch profile). Saves (`50 03` mouse, `50 55` keyboard) only with --save / Apply, and count only when echoed.
+  `50 55` stores everything the keyboard holds in RAM, unsaved lighting included (found 2026-12-09).
   Unsaved changes live in RAM and are lost at off/on.
 - Approved reads: keyboard `12 01`, `12 00`, `12 12`; mouse `12 07`, `12 00`, `12 04 00`, `12 04 02`, `12 04 03`,
   `12 03 00..02`, `12 06`.
@@ -312,9 +314,14 @@ check for the Keris + its Omni); details in git history and PRs.
       no source for now. Applying firmware stays out (Windows tools only; a flasher of our own could brick a device)
 - [ ] Motherboard: shown read-only on Linux (squirelib/board.py, 2026-12-07); its lighting / sensors need SMBus and a
       kernel driver (OpenRGB's domain), not planned. No tray entry, not on macOS
+- [ ] Spring 2027 (Ubuntu 22.04's standard support ends, ~end of May; decided 2026-12-09): drop ubuntu:22.04 from
+      release.yml's `install` matrix and build the CLI on ubuntu-24.04 / -arm (glibc 2.39). That also drops
+      Debian 12 (glibc 2.36): remove it from the matrix too. Raise the packages' `python3 (>= 3.10)` to 3.12 and
+      update README. At the latest when GitHub retires the ubuntu-22.04 runners
 - [ ] Maybe "check for updates" against GitHub releases
 - [ ] Project licence: decide whether MIT stays or GPL / Apache-2.0 fits better (owner, open since 2026-12-08).
-      Dependencies today: MIT / Apache-2.0 / Unicode-3.0 / Zlib, MPL-2.0 for uniffi only (rust/deny.toml)
+      Dependencies today: MIT / Apache-2.0 / Unicode-3.0 / Zlib / ISC / BSD-3-Clause, MPL-2.0 for uniffi only,
+      CDLA-Permissive-2.0 for webpki-root-certs only (rust/deny.toml)
 - [ ] Linux: KDE Plasma, Waybar/Polybar module using `--json`; rpm not tested on Fedora. App Center's "Manage"
       lists snaps and .debs opened in it, not apt-installed packages; its own AppStream reader ignores
       /usr/share/metainfo (checked 2026-12-05), so icon, licence and publisher need a repository (PPA)
@@ -351,7 +358,8 @@ check for the Keris + its Omni); details in git history and PRs.
 
 ## Release
 Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml` (tests + builds on macOS and Linux) and creates a
-**draft** release with six files (Mac zip, .deb, .rpm, each + .sha256). The owner writes "What's new" and publishes;
+**draft** release with ten files (Mac zip, .deb and .rpm for amd64 and arm64, each + .sha256), after every Linux
+package was installed and run on Debian 12, Ubuntu 22.04 / 24.04 / 26.04 and Fedora (job `install`). The owner writes "What's new" and publishes;
 never publish the draft unless asked.
 ```sh
 tools/bump-version.sh X.Y.Z [YYYY-MM-DD]   # squire.py, project.yml, rust/Cargo.toml + .lock, metainfo <release>

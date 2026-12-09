@@ -1,8 +1,9 @@
 # One config for both Linux packages (nfpm: https://nfpm.goreleaser.com).
 # Build with linux/build-packages.sh from anywhere; paths below are relative to the repository root.
-#   VERSION comes from __version__ in squire.py.
+#   VERSION comes from __version__ in squire.py; ARCH (amd64 or arm64; nfpm writes x86_64 / aarch64 for rpm) from
+#   the binary build-packages.sh copies to rust/target/package/squire first.
 name: squire-gear
-arch: all            # pure Python; nfpm writes "noarch" for rpm
+arch: ${ARCH}        # /usr/bin/squire is the Rust CLI; tray and window stay Python
 platform: linux
 version: ${VERSION}
 release: 1
@@ -227,7 +228,9 @@ contents:
     dst: /usr/share/squire-gear/icons/squire-gear-symbolic.svg
     file_info: {mode: 0644}
 
-  - src: linux/packaging/squire
+  # the command line tool: the Rust binary (docs/rust-core.md, decision 4); squire.py stays for the tray and the
+  # window, which read their version from it
+  - src: rust/target/package/squire
     dst: /usr/bin/squire
     file_info: {mode: 0755}
   - src: linux/packaging/squire-tray
