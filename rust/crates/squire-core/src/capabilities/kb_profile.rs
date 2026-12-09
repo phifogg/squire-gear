@@ -1,14 +1,19 @@
-//! Profile read of a keyboard: the active profile, the lighting effect stored in it and the firmware versions.
-//! Read-only. Same layout as the mouse's profile read plus the effect offset; the profile count is required.
+//! Profile read of a keyboard: the active profile, the lighting effect it runs now and the firmware versions.
+//! Read-only. Same layout as the mouse's profile read plus the effect offset; the profile count is required. The
+//! effect names are the kb_lighting capability's (every effect the keyboard reports, writable or not).
+
+use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use super::profile::FirmwareOffsets;
+use super::profile::{parse_profile, FirmwareOffsets};
+use super::{unnamed, Capability, CapabilityParams};
+use crate::registry::Device;
+use crate::settings::Settings;
 
 /// devices.json `capabilities.kb_profile`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)] // read by the reply parser (phase 2)
 pub struct KbProfileParams {
     read: String,
     profiles: u8,
@@ -18,4 +23,55 @@ pub struct KbProfileParams {
     effect: usize,
     firmware: FirmwareOffsets,
     receiver_firmware: usize,
+}
+
+/// The profile read of one keyboard model.
+pub struct KbProfile {
+    params: KbProfileParams,
+    /// Effect id -> name.
+    modes: BTreeMap<u8, String>,
+}
+
+impl KbProfile {
+    /// Builds the capability from its parameters and the model's lighting effects.
+    pub fn new(params: &KbProfileParams, device: &Device) -> Self {
+        let modes = match device.capability("kb_lighting") {
+            Some(CapabilityParams::KbLighting(l)) => l.modes(),
+            _ => BTreeMap::new(),
+        };
+        KbProfile {
+            params: params.clone(),
+            modes,
+        }
+    }
+}
+
+impl Capability for KbProfile {
+    fn name(&self) -> &'static str {
+        "kb_profile"
+    }
+
+    fn prefixes(&self) -> &[Vec<u8>] {
+        &[]
+    }
+
+    fn parse(&self, s: &mut Settings, read: &str, p: &[u8]) {
+        let o = &self.params;
+        if read != o.read {
+            return;
+        }
+        let effect = p[o.effect];
+        if let Settings::Keyboard(k) = s {
+            k.light_mode = Some(self.modes.get(&effect).cloned().unwrap_or_else(|| unnamed(effect)));
+        }
+        parse_profile(
+            s,
+            p,
+            o.profile,
+            o.profile_base,
+            Some(o.profiles),
+            &o.firmware,
+            o.receiver_firmware,
+        );
+    }
 }
