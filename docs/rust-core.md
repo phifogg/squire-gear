@@ -309,6 +309,33 @@ Findings:
   candidate search with "asleep ends one receiver, not the search", Bluetooth merge (HID wins).
 - Done when: the session tests of test_squire.py are ported and pass against a fake device replaying protocol.json.
 
+#### Phase 3 results (2026-12-09, branch rust-phase-3)
+What was built in `crates/squire-core`, still without real I/O:
+- `transport`: the `Transport` trait (enumerate, open; `lock()` is a hook that holds nothing yet, phase 4 takes
+  the device lock file there), `HidDevice` (write, read with a `NonZeroU32` timeout, so "0 = block forever" cannot
+  be written), `OpenError` (permission denied = "no-access"), `enumerate_paths` (vendor collections only, the
+  route's interface, each path once), and the `Clock` trait (`SystemClock`; tests pass one that only notes waits).
+- `protocol::exchange`: drain stale input, write with each report length until one is taken, read past other
+  traffic and the provisional `ff aa`, match the echo (devices.json length) or the acknowledgement (`c0 82`).
+- `session::Sessions` (owns the registry, the targets and the allowlist): `exchange`, `query`, `read_batteries`,
+  `read_all` (Bluetooth asked through a closure, only when a device has no HID value), `read_settings`,
+  `write_verified` (awake check, read before, build on it, gate, chunks each echoed or acknowledged, the one full
+  repeat after `CHUNK_REPEAT_PAUSE` for an echoed multi-chunk write whose chunk got only `ff aa`, read back, save
+  only when asked and matched, counted only when echoed; dry runs as in Python), and `best_reading` (HID wins).
+  `--debug` output is a log callback (`with_log`), not stderr.
+- `Change` now knows whether its packets are fixed (a dry run of those needs no device) or built on a read.
+Tests (`tests/session.rs`, 55): a fake transport whose devices answer per packet: a Keris that keeps LED, power,
+sensor, polling, surface / lift-off and DPI state and a Falchion that keeps effect, sleep and warning and can
+refuse a chunk (both as in test_squire.py), the protocol.json battery vectors, scripted replies for single
+exchanges. Ported: EchoTests, QueryTests, RealCaptureTests, read_all, ModelIdentityTests (second mouse model on a
+cable only), the Bluetooth merge, ReadMouseSettingsTests, the write tests of LED, power, sensor, polling,
+lift-off / surface, DPI, per-key acknowledgement and dry run, and KeyboardWriteTests' session cases. New: two
+receivers where one answers only `ff aa` (reads and the write go on to the other), asleep on every path, no access.
+Saving on a mismatch, no chunk repeat, asleep ending the search, the first path winning and a merge where HID
+always wins were tried and fail the tests (checked).
+Left for phase 5 (they live in Python's writes.py, not the session): the lighting result's "colour cannot be read"
+note and remembering it once saved, and refusing `--save` with per-key colours.
+
 ### Phase 4: real transports + read-only CLI
 - hidraw (descriptor parse, only nodes whose every top-level collection is vendor-defined), macOS via hidapi
   (spike B: shared mode, every collection of a path vendor-defined),

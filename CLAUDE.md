@@ -59,9 +59,11 @@ macos/             SwiftPM package + XcodeGen app project (project.yml)
 tools/             bump-version.sh (sets the version in every place test_version.py checks), export_golden.py
                    (writes tests/golden/*.json: the Python core's answers the Rust core must give; test_golden.py
                    keeps them equal, so a behaviour change = re-export + reviewed diff in the same PR)
-rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phases 1-2, no I/O: registry + checker,
-                   protocol, routes, allowlist gate, capabilities with builders / parsers / Change, settings, battery +
-                   low-battery rule, bluez, firmware, presets, lighting_memory; tests/ read tests/golden);
+rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phases 1-3, no real I/O yet: registry +
+                   checker, protocol, routes, allowlist gate, capabilities with builders / parsers / Change, settings,
+                   battery + low-battery rule, bluez, firmware, presets, lighting_memory, transport (traits + Clock),
+                   session (Sessions: query, read_*, write_verified, best_reading); tests/ read tests/golden,
+                   tests/session.rs = fake devices);
                    squire-ffi + uniffi-bindgen (spike A: Swift bindings; scripts/build-macos-lib.sh, run by Xcode,
                    writes macos/Generated/),
                    hid-spike (spike B: battery reads via own IOKit or the hidapi crate, `--backend --repeat N`),
