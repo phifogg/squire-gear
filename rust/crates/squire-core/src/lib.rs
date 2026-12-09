@@ -1,13 +1,22 @@
 //! Squire core: the device models and protocol logic, without I/O (see docs/rust-core.md).
 //!
 //! Layers, bottom up: `registry` (devices.json), `protocol` (framing, echo search, the error reply), `routes` (how
-//! each device is reached), `capabilities` (one module per capability: the byte check of its writes, and where
-//! ported its builders and parsers) and `allowlist` (the gate every packet goes through).
+//! each device is reached), `capabilities` (one module per capability: byte check, builders, reply parser and the
+//! read-back check of an edit, filling `settings`) and `allowlist` (the gate every packet goes through). Beside
+//! them: `battery` (readings, the low-battery rule), `bluez`, `firmware` (update check without the request),
+//! `presets` and `lighting_memory` (Squire's own files, as text) and `text` (how values are spelled in messages).
 #![warn(missing_docs)]
 
 pub mod allowlist;
+pub mod battery;
+pub mod bluez;
 pub mod capabilities;
+pub mod firmware;
 pub mod hex;
+pub mod lighting_memory;
+pub mod presets;
 pub mod protocol;
 pub mod registry;
 pub mod routes;
+pub mod settings;
+pub mod text;

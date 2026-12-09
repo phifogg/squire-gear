@@ -7974,6 +7974,27 @@
     {"command": "51 31 05 00 01", "read": [], "write": []},
     {"command": "51 36 00 00 01", "read": [], "write": []},
     {"command": "51 29 00 00 ff 00 00", "read": [], "write": []},
-    {"command": "", "read": [], "write": []}
+    {"command": "", "read": [], "write": []},
+    {
+      "command": "51 2c 04 02 3e 64 00 00 02 02 00 ff 00 00 64 00 00 ff",
+      "read": [],
+      "write": [],
+      "owner": {"falchion-rx-lp": "kb_lighting"}
+    },
+    {
+      "command": "51 2c 04 02 3e 64 00 00 02 02 01 ff 00 00 64 00 00 ff",
+      "read": [],
+      "write": ["falchion-rx-lp"],
+      "owner": {"falchion-rx-lp": "kb_lighting"},
+      "echo": {"falchion-rx-lp": 4}
+    },
+    {"command": "51 2c 04 01 00 ff 00 00", "read": [], "write": [], "owner": {"falchion-rx-lp": "kb_lighting"}},
+    {
+      "command": "51 2c 04 01 01 ff 00 00",
+      "read": [],
+      "write": ["falchion-rx-lp"],
+      "owner": {"falchion-rx-lp": "kb_lighting"},
+      "echo": {"falchion-rx-lp": 4}
+    }
   ]
 }
