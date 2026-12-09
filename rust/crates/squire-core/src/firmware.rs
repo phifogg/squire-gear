@@ -9,9 +9,10 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Map, Value};
 
 use crate::registry::{Device, FirmwareSource, Registry};
+use crate::settings::Settings;
 
 /// The manifest endpoint.
 pub const GEARLINK: &str = "https://gearlink.asus.com/api/v1/firmware-update-tools/manifests";
@@ -161,6 +162,62 @@ pub struct Installed {
     pub firmware: Option<String>,
     /// The receiver's, read through it.
     pub receiver_firmware: Option<String>,
+}
+
+impl From<&Settings> for Installed {
+    fn from(settings: &Settings) -> Self {
+        let (firmware, receiver_firmware) = match settings {
+            Settings::Mouse(s) => (&s.firmware, &s.receiver_firmware),
+            Settings::Keyboard(s) => (&s.firmware, &s.receiver_firmware),
+        };
+        Installed {
+            firmware: firmware.clone(),
+            receiver_firmware: receiver_firmware.clone(),
+        }
+    }
+}
+
+/// One check: the installed versions of every model with a source (`read_installed(model id)`, the settings reads,
+/// read-only), then one request for the Gear Link pids (`fetch`: its answer as JSON). A failed request is an error.
+pub fn check(
+    registry: &Registry,
+    read_installed: &mut dyn FnMut(&str) -> Installed,
+    fetch: &dyn Fn(&[u16]) -> Result<Value, String>,
+) -> Result<Vec<Check>, String> {
+    let installed: BTreeMap<String, Installed> = registry
+        .devices()
+        .iter()
+        .filter(|d| d.firmware_updates().is_some())
+        .map(|d| (d.id().to_owned(), read_installed(d.id())))
+        .collect();
+    let published = parse_gearlink(&fetch(&gearlink_pids(registry))?)?;
+    Ok(compare(registry, &installed, &published))
+}
+
+/// The daily check is on in firmware.json's data (off by default: it is a web request).
+pub fn daily(state: &Map<String, Value>) -> bool {
+    state.get("daily") == Some(&Value::Bool(true))
+}
+
+/// Record one check in firmware.json's data `state` (`checks`: `None` when it failed): the attempt always, the
+/// result only when it read an installed version (else the next try waits an hour, not a day). Returns the updates
+/// to notify: once per device and published version, marked in `notified`. The caller writes the file back.
+pub fn record(state: &mut Map<String, Value>, now: f64, checks: Option<&[Check]>) -> Vec<Check> {
+    state.insert("attempted".into(), json!(now));
+    let Some(checks) = checks else {
+        return Vec::new();
+    };
+    if succeeded(checks) {
+        state.insert("checked".into(), json!(now));
+        state.insert("checks".into(), json!(checks));
+    }
+    let mut notified: BTreeMap<String, Option<String>> = state
+        .get("notified")
+        .and_then(|n| serde_json::from_value(n.clone()).ok())
+        .unwrap_or_default();
+    let fresh: Vec<Check> = new_notices(checks, &mut notified).into_iter().cloned().collect();
+    state.insert("notified".into(), json!(notified));
+    fresh
 }
 
 /// The checks for every model with a source, in devices.json's order: the device, then its receiver.

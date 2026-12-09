@@ -67,10 +67,10 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    squire-ffi + uniffi-bindgen (spike A: Swift bindings; scripts/build-macos-lib.sh, run by Xcode,
                    writes macos/Generated/),
                    hid-spike (spike B: battery reads via own IOKit or the hidapi crate, `--backend --repeat N`),
-                   squire-io (phase 4, the OS: hidraw, hidapi on macOS, device lock, busctl, DMI, state_dir);
-                   squire-cli (binary `squire`: reads, --list, --debug, --json, --swiftbar, --settings,
-                   --keyboard-settings, --repeat N; --set-* only with --dry-run until phase 5; spike C packs it per
-                   architecture: packaging/nfpm-spike.yaml, .github/workflows/packages-spike.yml);
+                   squire-io (phase 4, the OS: hidraw, hidapi on macOS, device lock, busctl, DMI, state_dir +
+                   state files, notify, net = the firmware request via ureq + rustls/ring);
+                   squire-cli (binary `squire`: every squire.py flag since phase 5, plus --repeat N; spike C packs
+                   it per architecture: packaging/nfpm-spike.yaml, .github/workflows/packages-spike.yml);
                    rust-toolchain.toml = the pinned release and MSRV (test_version.py keeps rust-version equal),
                    deny.toml = allowed licences
 docs/              rust-core.md (plan for one Rust core, phases + open decisions), screenshots/
@@ -314,7 +314,8 @@ check for the Keris + its Omni); details in git history and PRs.
       kernel driver (OpenRGB's domain), not planned. No tray entry, not on macOS
 - [ ] Maybe "check for updates" against GitHub releases
 - [ ] Project licence: decide whether MIT stays or GPL / Apache-2.0 fits better (owner, open since 2026-12-08).
-      Dependencies today: MIT / Apache-2.0 / Unicode-3.0 / Zlib, MPL-2.0 for uniffi only (rust/deny.toml)
+      Dependencies today: MIT / Apache-2.0 / Unicode-3.0 / Zlib / ISC / BSD-3-Clause, MPL-2.0 for uniffi only,
+      CDLA-Permissive-2.0 for webpki-root-certs only (rust/deny.toml)
 - [ ] Linux: KDE Plasma, Waybar/Polybar module using `--json`; rpm not tested on Fedora. App Center's "Manage"
       lists snaps and .debs opened in it, not apt-installed packages; its own AppStream reader ignores
       /usr/share/metainfo (checked 2026-12-05), so icon, licence and publisher need a repository (PPA)

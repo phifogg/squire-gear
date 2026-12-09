@@ -20,3 +20,18 @@ pub fn state_dir() -> PathBuf {
         home.join("Library").join("Application Support").join("squire-gear")
     }
 }
+
+/// The text of a file in the state folder; `None` if it is missing or unreadable (callers treat both as "no file").
+pub fn read_state_file(name: &str) -> Option<String> {
+    std::fs::read_to_string(state_dir().join(name)).ok()
+}
+
+/// Write a file in the state folder, creating the folder first. Written to a temporary file and renamed, so a
+/// reader (the tray, the window) never sees half a file.
+pub fn write_state_file(name: &str, text: &str) -> std::io::Result<()> {
+    let dir = state_dir();
+    std::fs::create_dir_all(&dir)?;
+    let tmp = dir.join(format!("{name}.tmp"));
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, dir.join(name))
+}

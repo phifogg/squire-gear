@@ -1,14 +1,30 @@
-//! `--set-...`: one write per call, built by its capability. Until phase 5 only as `--dry-run`: the bytes it would
-//! send for every route, or (when they depend on a read: lift-off, surface, DPI) after the reads they need.
+//! `--set-...`: one write per call, built by its capability and run by the session: awake check, the reads it
+//! depends on, the write, read back, and the save only with `--save` and only on a match. `--dry-run` prints the
+//! bytes and sends nothing but those reads. Also the key presets (`--kb-presets`, `--save-kb-preset`,
+//! `--delete-kb-preset`), which change only Squire's own file.
 
-use squire_core::capabilities::kb_lighting::LightingOptions;
+use squire_core::capabilities::kb_lighting::{LightingOptions, LightingValue};
 use squire_core::capabilities::{Change, DeviceCapabilities, Refused};
-use squire_core::presets::keyboard_keys_spec;
+use squire_core::lighting_memory::remember;
+use squire_core::presets::{builtin_key_presets, delete_key_preset, key_presets, keyboard_keys_spec, save_key_preset};
 use squire_core::registry::Kind;
 use squire_core::session::{Sessions, WriteResult};
 use squire_core::text;
 
 use crate::{output, Args};
+
+/// The remembered lighting per profile (the keyboard cannot report colour or brightness).
+const LIGHTING_FILE: &str = "keyboard-lighting.json";
+/// The key presets.
+const PRESETS_FILE: &str = "keyboard-keys.json";
+
+/// What the result of a write needs besides the change: the lighting value to remember once saved, or the note
+/// that per-key colours cannot be read back.
+enum Followup {
+    Nothing,
+    Lighting(Box<LightingValue>),
+    Keys,
+}
 
 /// `int(text)` for a count of minutes or a percentage: digits only, else -1 (refused by the capability).
 fn digits(text: &str) -> i64 {
@@ -19,12 +35,12 @@ fn digits(text: &str) -> i64 {
     }
 }
 
-/// The edit `args` asks for and the model it goes to, or `None` without a `--set-...`.
+/// The edit `args` asks for, the model it goes to and what its result needs, or `None` without a `--set-...`.
 fn change(
     args: &Args,
     sessions: &Sessions,
     device_of: &dyn Fn(Kind) -> Result<String, String>,
-) -> Result<Option<(Change, String)>, Refused> {
+) -> Result<Option<(Change, String, Followup)>, Refused> {
     let model = |kind| device_of(kind).map_err(Refused);
     let caps = |device: &str| -> Result<&DeviceCapabilities, Refused> {
         sessions
@@ -37,8 +53,8 @@ fn change(
     let keyboard = model(Kind::Keyboard)?;
     let m = caps(&mouse)?;
     let k = caps(&keyboard)?;
-    let on_mouse = |c: Change| Ok(Some((c, mouse.clone())));
-    let on_keyboard = |c: Change| Ok(Some((c, keyboard.clone())));
+    let on_mouse = |c: Change| Ok(Some((c, mouse.clone(), Followup::Nothing)));
+    let on_keyboard = |c: Change| Ok(Some((c, keyboard.clone(), Followup::Nothing)));
     if let Some(zone) = &args.set_led {
         let color = args.color.as_deref().unwrap_or("#ffffff");
         let leds = m.led_zones().ok_or_else(|| missing("LED zones"))?;
@@ -94,7 +110,11 @@ fn change(
             background,
         };
         let value = lighting.value(effect, args.brightness, &options)?;
-        return on_keyboard(lighting.change(&value)?);
+        return Ok(Some((
+            lighting.change(&value)?,
+            keyboard.clone(),
+            Followup::Lighting(Box::new(value)),
+        )));
     }
     if let Some(spec) = &args.set_kb_keys {
         if args.save {
@@ -103,9 +123,9 @@ fn change(
             ));
         }
         let per_key = k.per_key().ok_or_else(|| missing("per-key colours"))?;
-        let file = std::fs::read_to_string(squire_io::state::state_dir().join("keyboard-keys.json")).ok();
+        let file = squire_io::state::read_state_file(PRESETS_FILE);
         let colours = keyboard_keys_spec(spec, per_key, None, file.as_deref())?;
-        return on_keyboard(per_key.change(&colours));
+        return Ok(Some((per_key.change(&colours), keyboard.clone(), Followup::Keys)));
     }
     if let Some(off) = &args.set_kb_sleep {
         let sleep = k.kb_sleep().ok_or_else(|| missing("sleep setting"))?;
@@ -199,30 +219,31 @@ pub fn run(
         eprintln!("refused: one write per call");
         return Ok(Some(2));
     }
-    if !args.dry_run {
-        eprintln!("refused: the Rust squire sends no writes yet (phase 5); add --dry-run to see the bytes");
-        return Ok(Some(2));
-    }
     let refused = |error: Refused| {
         eprintln!("refused: {error}");
         Ok(Some(2))
     };
-    let (change, device) = match change(args, sessions, device_of) {
+    let (change, device, followup) = match change(args, sessions, device_of) {
         Ok(Some(found)) => found,
         Ok(None) => return Ok(None),
         Err(error) => return refused(error),
     };
-    let result = if change.fixed_commands().is_some() {
+    let result = if args.dry_run && change.fixed_commands().is_some() {
         // the packets need no read: no device is opened
         sessions.write_verified(&NoDevice, &change, &device, args.save, true)
     } else {
         let transport = squire_io::system()?;
-        sessions.write_verified(transport.as_ref(), &change, &device, args.save, true)
+        sessions.write_verified(transport.as_ref(), &change, &device, args.save, args.dry_run)
     };
-    let result = match result {
+    let mut result = match result {
         Ok(result) => result,
         Err(error) => return refused(error),
     };
+    match followup {
+        Followup::Lighting(value) => lighting_written(&mut result, &value),
+        Followup::Keys => keys_written(&mut result),
+        Followup::Nothing => {}
+    }
     let keyboard = device_of(Kind::Keyboard).is_ok_and(|k| k == device);
     print_result(&result, args, keyboard);
     if args.save && result.status == "ok" && !result.saved {
@@ -233,6 +254,110 @@ pub fn run(
     } else {
         1
     }))
+}
+
+/// After a lighting write: once saved, remember the value for the profile read back (the keyboard cannot report
+/// colour or brightness), and say that only the effect was read back.
+fn lighting_written(result: &mut WriteResult, value: &LightingValue) {
+    if result.status != "ok" {
+        return;
+    }
+    let profile = result
+        .after
+        .as_ref()
+        .and_then(|a| a.get("profile"))
+        .and_then(|p| p.as_i64());
+    if let (true, Some(profile)) = (result.saved, profile.filter(|p| *p != 0)) {
+        let file = squire_io::state::read_state_file(LIGHTING_FILE);
+        if let Err(error) =
+            squire_io::state::write_state_file(LIGHTING_FILE, &remember(file.as_deref(), profile, value))
+        {
+            let path = squire_io::state::state_dir().join(LIGHTING_FILE);
+            eprintln!(
+                "squire: could not remember the keyboard lighting: {}",
+                squire_io::os_error_text(&error, &path.to_string_lossy())
+            );
+        }
+    }
+    if result.message.is_empty() {
+        result.message = "effect read back; colour and brightness cannot be read from the keyboard".into();
+    }
+}
+
+/// After per-key colours: what can be said about them (nothing is readable but the effect).
+fn keys_written(result: &mut WriteResult) {
+    if result.status == "ok" {
+        let effect = result.after.as_ref().and_then(|a| a.get("light_mode")).cloned();
+        result.message = format!(
+            "sent; effect now reads {}; key colours cannot be read back; lost at off/on",
+            text::repr(&effect.unwrap_or(serde_json::Value::Null))
+        );
+    }
+}
+
+/// `--kb-presets`, `--save-kb-preset NAME` (with `--set-kb-keys`), `--delete-kb-preset NAME`: Squire's preset file
+/// only, nothing is sent. `None` without one of them, else the exit code.
+pub fn presets(
+    args: &Args,
+    sessions: &Sessions,
+    device_of: &dyn Fn(Kind) -> Result<String, String>,
+) -> Result<Option<u8>, String> {
+    if !args.kb_presets && args.save_kb_preset.is_none() && args.delete_kb_preset.is_none() {
+        return Ok(None);
+    }
+    let keyboard = device_of(Kind::Keyboard)?;
+    let per_key = sessions
+        .allowlist()
+        .capabilities(&keyboard)
+        .and_then(DeviceCapabilities::per_key)
+        .ok_or("this model has no per-key colours")?;
+    let file = squire_io::state::read_state_file(PRESETS_FILE);
+    let write = |text: &str| {
+        squire_io::state::write_state_file(PRESETS_FILE, text).map_err(|e| {
+            let path = squire_io::state::state_dir().join(PRESETS_FILE);
+            Refused(squire_io::os_error_text(&e, &path.to_string_lossy()))
+        })
+    };
+    let outcome: Result<(), Refused> = (|| {
+        if let Some(name) = &args.save_kb_preset {
+            let spec = args.set_kb_keys.as_deref().filter(|s| !s.starts_with('@'));
+            let spec = spec.ok_or_else(|| Refused("--save-kb-preset needs --set-kb-keys KEY=RRGGBB,...".into()))?;
+            let keys: std::collections::BTreeMap<u8, String> = per_key
+                .keys_value(spec)?
+                .into_iter()
+                .map(|(k, [r, g, b])| (k, format!("#{r:02x}{g:02x}{b:02x}")))
+                .collect();
+            write(&save_key_preset(file.as_deref(), name, &keys, per_key)?)?;
+            println!(
+                "saved key preset {} ({} keys); nothing sent",
+                text::quote(name),
+                keys.len()
+            );
+        } else if let Some(name) = &args.delete_kb_preset {
+            let rest = delete_key_preset(file.as_deref(), name, per_key)
+                .ok_or_else(|| Refused(format!("no key preset {}", text::quote(name))))?;
+            write(&rest)?;
+            println!("deleted key preset {}", text::quote(name));
+        } else {
+            // the file's order: names without regard to case
+            let mut stored: Vec<_> = key_presets(file.as_deref(), per_key).into_iter().collect();
+            stored.sort_by_key(|(name, _)| name.to_lowercase());
+            for (name, keys) in stored {
+                println!("  {name}  ({} keys)", keys.len());
+            }
+            for (name, _) in builtin_key_presets(per_key, None) {
+                println!("  {name}  (Squire default)");
+            }
+        }
+        Ok(())
+    })();
+    match outcome {
+        Ok(()) => Ok(Some(0)),
+        Err(error) => {
+            eprintln!("refused: {error}");
+            Ok(Some(2))
+        }
+    }
 }
 
 /// A transport that finds nothing (a dry run with fixed packets never asks it).
