@@ -1,7 +1,7 @@
 # Rust core: plan
 
-Status: planning (started 2026-12-08). Nothing here is built yet. The decision of 2026-11-13 ("not now") is
-reopened by this plan; each phase below still needs the owner's go.
+Status: phase 0 done (2026-12-08), phase 1 in review (branch rust-phase-1). The decision of 2026-11-13 ("not
+now") is reopened by this plan; each phase below still needs the owner's go.
 
 ## Why
 The core exists twice: Python `squirelib/` (~3.9k lines, Linux tray + window, CLI, SwiftBar) and Swift
@@ -56,7 +56,8 @@ Model = data, Capabilities = code).
     CLAUDE.md the line enforces.
   - Each test has a one-line `///` saying what it guards; each refused case in a list says why it is refused.
   - Example: rust/crates/squire-core/src/capabilities/power.rs.
-- Dependencies: few, permissive licences only (cargo-deny in CI), plus MPL-2.0 for the uniffi crates (by name, owner
+- Dependencies: reuse existing crates rather than writing our own (owner 2026-12-08), permissive licences only
+  (cargo-deny in CI: MIT, Apache-2.0, Unicode-3.0, Zlib), plus MPL-2.0 for the uniffi crates (by name, owner
   2026-12-08); no GPL crates, no code from G-Helper / OpenRGB.
 
 ## Golden snapshots (the parity harness)
@@ -85,18 +86,20 @@ deliberate behaviour change = re-export + reviewed diff in the same PR.
 ## Phases
 Each phase lists what it does and when it is done.
 
-### Phase 0: skeleton and spikes
+### Phase 0: skeleton and spikes (done 2026-12-08)
 - One product version for Python, Swift, Rust and the Linux metainfo (done: test_version.py,
   tools/bump-version.sh).
 - `rust/` workspace, CI job (`cargo fmt --check`, `clippy -D warnings`, `cargo test`, `cargo doc`, cargo-deny) on
   Linux and macOS next to the Python and Swift jobs. MSRV fixed in `rust-toolchain.toml` (1.100.1, the stable
-  release of 2026-11-27; written, first CI run pending).
+  release of 2026-11-27; green on Linux and macOS since PR #43).
 - Golden exporter + first snapshots committed; Python tests check them too (done: tools/export_golden.py,
   tests/golden/, test_golden.py).
 - Spike A: uniffi library linked into the Xcode app (universal static lib / XCFramework, one call returning a
   string). Spike B: IOKit from Rust (objc2 / io-kit-sys) vs the hidapi crate: which one keeps the "fresh device
   per query" rule and survives `--repeat 60`. Spike C: nfpm .deb for amd64 + arm64 from CI (cross or native runner).
-- Done when: CI green with an empty core, the three spikes written up here with a decision.
+- Done when: CI green with an empty core, the three spikes written up here with a decision. Met: all three
+  decided (below), CI green on every spike PR (main's run after #46 lost its macOS runners to GitHub capacity and
+  was re-run).
 
 #### Spike A: uniffi in the Xcode app (2026-12-08, branch spike-a-uniffi)
 What was built: `crates/squire-ffi` (uniffi 0.33, proc macros, no UDL) exports `core_version() -> String`;
@@ -222,6 +225,41 @@ becomes a problem.
 - Framing, echo search (`"echo"` lengths), `ff aa` handling, allowlist (confirmed prefix + capability `allows()`,
   longest prefix wins), report ID per Target.
 - Done when: golden allowlist + framing snapshots match; registry tests ported.
+
+#### Phase 1 results (2026-12-08, branch rust-phase-1)
+What was built in `crates/squire-core`:
+- `registry/`: `check` (the checker on the untyped JSON, every problem at once with its path, same messages as
+  Python's, values shown as there: `'1b04'`, `None`, `True`) and the typed model (`Registry`, `Device`, `Route`,
+  `Command`, `Receiver`, `FirmwareUpdates`; every struct `deny_unknown_fields`; hex strings become numbers while
+  loading). `Registry::bundled()` builds devices.json into the library; receiver routes are resolved and sorted at
+  load. `echo_length`, `reads`, `confirmed_write_prefixes`, `by_kind` (an error unless exactly one).
+- `protocol`: `frame`, `find_echo`, `is_error` (`ff aa`; at `[1]` only after this route's report ID).
+- `routes`: `Target`, `build_targets` (receiver first, then cable).
+- `capabilities/`: one module per capability with its devices.json parameters (typed) and the byte check of its
+  writes (`allows`, plus `reply_expected` for per-key); `DeviceCapabilities` = confirmed prefix + owner's `allows`,
+  longest prefix wins, save command. Builders, parsers and Changes stay phase 2 (power already has them).
+- `allowlist`: `Allowlist::packet`, the one place packets are built (confirmed reads, writes only with
+  `write = true`, report ID of the device's own routes), with Python's refusal messages.
+Tests: `tests/golden.rs` checks allowlist.json (1,549 commands: read / write per model, owner, echo, ack; confirmed
+prefixes, save command) and framing.json (4 targets, packets per length, 20 refusals with message, 43 echo / error
+replies); `tests/registry.rs` ports test_devices.py's checker and model tests (plus: unknown keys refused, file order
+of capabilities, the gate). A deliberately broken byte check fails the golden test (checked).
+Findings:
+- Differential check, not committed: 4,917 broken variants of devices.json (every key deleted, set to null / a
+  wrong type / an out-of-range value) through both checkers. 4,868 give the same problems; 47 crash Python's
+  checker (Rust lists problems instead); 2 differ: `true` as a range limit, which Python's `isinstance(True, int)`
+  accepts and then reports every gradient / key id as outside "2..True" (Rust reports the one real problem).
+  The others match exactly, problem order included.
+- Key order: serde_json's `preserve_order` keeps devices.json's key order, so a device's capabilities stay in
+  file order (prefix ties and "first capability with a save" as in Python) and problems come in Python's order. It
+  pulls in `indexmap` and `foldhash` (Zlib); Zlib is allowed in deny.toml since (owner, 2026-12-08: reuse existing
+  crates where the licence is permissive).
+- Stricter than Python, on purpose: an unknown key anywhere is refused (the Python checker ignores most), and
+  building a capability fails with a message where Python would raise a KeyError / StopIteration (a write command
+  named in code, `angle_snapping`, `active_stage`, missing; a per-key command without `reply`; an effect write on a
+  model without a "single" colour mode is refused, not a crash).
+- Golden gap: no snapshot command has a gradient stop at position 0 (allowing it went unnoticed by the test); the
+  Rust check refuses it like Python. Worth a near miss in tools/export_golden.py with phase 2.
 
 ### Phase 2: capabilities
 - The 14 capabilities (battery, profile, led_zones, dpi, polling, sensor, surface, power, kb_profile, kb_layout,

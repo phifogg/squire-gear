@@ -7,7 +7,9 @@ all-features = true
 yanked = "deny"
 
 [licenses]
-allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
+# Zlib: permissive (no copyleft, no notice needed in binaries); allowed by the owner 2026-12-08 so existing crates can be
+# reused (first one: foldhash, via serde_json's preserve_order).
+allow = ["MIT", "Apache-2.0", "Unicode-3.0", "Zlib"]
 confidence-threshold = 0.9
 
 [bans]

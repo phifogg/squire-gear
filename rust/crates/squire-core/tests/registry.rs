@@ -1,0 +1,573 @@
+//! devices.json: the checker accepts the real file and refuses broken ones; the model, the targets and the
+//! allowlist come from it.
+
+use serde_json::{json, Value};
+use squire_core::allowlist::Allowlist;
+use squire_core::capabilities::DeviceCapabilities;
+use squire_core::hex;
+use squire_core::registry::{check, Connection, Kind, Registry, BUNDLED};
+use squire_core::routes::build_targets;
+
+const KB: &str = "falchion-rx-lp";
+const MS: &str = "keris-ii-origin";
+
+fn data() -> Value {
+    serde_json::from_str(BUNDLED).unwrap()
+}
+
+fn device<'a>(data: &'a mut Value, kind: &str) -> &'a mut Value {
+    data["devices"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|d| d["kind"] == kind)
+        .unwrap()
+}
+
+fn command<'a>(data: &'a mut Value, kind: &str, name: &str) -> &'a mut Value {
+    device(data, kind)["commands"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|c| c["name"] == name)
+        .unwrap()
+}
+
+fn caps<'a>(data: &'a mut Value, kind: &str, name: &str) -> &'a mut Value {
+    &mut device(data, kind)["capabilities"][name]
+}
+
+fn h(text: &str) -> Vec<u8> {
+    hex::parse(text).unwrap()
+}
+
+#[track_caller]
+fn assert_problem(data: &Value, fragment: &str) {
+    let problems = check(data);
+    assert!(
+        problems.iter().any(|p| p.contains(fragment)),
+        "{fragment:?} not in {problems:?}"
+    );
+}
+
+/// Applies `edit` to a copy of the real file and expects a problem containing `fragment`.
+#[track_caller]
+fn broken(edit: impl FnOnce(&mut Value), fragment: &str) {
+    let mut d = data();
+    edit(&mut d);
+    assert_problem(&d, fragment);
+}
+
+// --- checker ----------------------------------------------------------------------------------------------------
+
+/// The real file passes, and its models load in file order.
+#[test]
+fn devices_json_is_valid() {
+    assert_eq!(check(&data()), Vec::<String>::new());
+    let registry = Registry::bundled().unwrap();
+    let ids: Vec<&str> = registry.devices().iter().map(|d| d.id()).collect();
+    assert_eq!(ids, [KB, MS]);
+}
+
+/// Loading reports every problem at once, not only the first.
+#[test]
+fn load_lists_every_problem() {
+    let mut d = data();
+    d["vendor_id"] = json!("B05");
+    device(&mut d, "mouse")["kind"] = json!("trackball");
+    let error = Registry::from_value(d).unwrap_err();
+    assert_eq!(error.problems.len(), 2, "{:?}", error.problems);
+    assert!(error.to_string().starts_with("devices.json: "));
+}
+
+/// An unknown key is refused by the typed model even where the checker does not look.
+#[test]
+fn unknown_keys_are_refused() {
+    let mut d = data();
+    command(&mut d, "mouse", "battery")["timeout"] = json!(5);
+    assert_eq!(check(&d), Vec::<String>::new(), "the checker does not know every key");
+    let error = Registry::from_value(d).unwrap_err();
+    assert!(error.problems[0].contains("timeout"), "{:?}", error.problems);
+}
+
+/// firmware_updates: a known source, the device's own cable pid, a known receiver, nothing else.
+#[test]
+fn firmware_updates() {
+    let registry = Registry::bundled().unwrap();
+    let updates = registry.by_id(MS).unwrap().firmware_updates().unwrap();
+    assert_eq!((updates.pid(), updates.receiver()), (0x1c0c, Some("rog-omni")));
+    for (key, value, fragment) in [
+        ("source", "armoury-crate", "is not one of ('gearlink',)"),
+        ("pid", "1b04", "is not this device's cable pid"),
+        ("receiver", "rog-booster", "no receiver 'rog-booster'"),
+        ("url", "https://example.org", "unknown key 'url'"),
+    ] {
+        broken(|d| device(d, "mouse")["firmware_updates"][key] = json!(value), fragment);
+    }
+}
+
+/// An echo length longer than the read it belongs to, or below 2.
+#[test]
+fn echo_must_fit() {
+    broken(
+        |d| command(d, "mouse", "led_wheel")["echo"] = json!(4),
+        "longer than the read",
+    );
+    broken(
+        |d| command(d, "keyboard", "lighting")["echo"] = json!(1),
+        "outside 2..63",
+    );
+}
+
+/// A string or a bool is not a number, and the path names the field.
+#[test]
+fn wrong_types() {
+    broken(
+        |d| caps(d, "mouse", "dpi")["stages"] = json!("4"),
+        "dpi.stages: '4' is not int",
+    );
+    broken(
+        |d| caps(d, "mouse", "dpi")["stages"] = json!(true),
+        "dpi.stages: True is not int",
+    );
+    broken(
+        |d| caps(d, "keyboard", "battery")["percent"] = json!([10, "5"]),
+        "percent[1]",
+    );
+}
+
+/// Hex fields have exactly one spelling.
+#[test]
+fn hex_formats() {
+    broken(
+        |d| device(d, "keyboard")["routes"][1]["pid"] = json!("0x1b04"),
+        "routes[1].pid",
+    );
+    broken(|d| command(d, "mouse", "battery")["bytes"] = json!("1207"), "bytes");
+}
+
+/// Ranges, step multiples, gradient stops, key ids and reply offsets that do not fit.
+#[test]
+fn ranges() {
+    broken(|d| caps(d, "mouse", "dpi")["min"] = json!(125), "multiples of step");
+    broken(
+        |d| caps(d, "keyboard", "kb_lighting")["gradients"][0]["stops"] = json!([[14, "ff0029"]]),
+        "1 stops, not 2..7",
+    );
+    broken(
+        |d| caps(d, "keyboard", "kb_lighting")["gradients"][2]["stops"][1][0] = json!(10),
+        "positions must rise",
+    );
+    broken(
+        |d| caps(d, "keyboard", "per_key")["layouts"]["iso"][0][0] = json!("00"),
+        "key id 00 is outside the 15 columns",
+    );
+    broken(
+        |d| caps(d, "mouse", "profile")["firmware"]["omni"] = json!(62),
+        "profile.firmware.omni",
+    );
+    broken(
+        |d| caps(d, "mouse", "profile")["firmware"]["bluetooth"] = json!(4),
+        "unknown connection 'bluetooth'",
+    );
+    broken(
+        |d| caps(d, "keyboard", "kb_profile")["profile_base"] = json!(2),
+        "kb_profile.profile_base",
+    );
+    broken(
+        |d| caps(d, "mouse", "dpi")["offsets"]["dpi_xy"] = json!(49),
+        "dpi.offsets.dpi_xy",
+    );
+    broken(
+        |d| caps(d, "mouse", "sensor")["offsets"]["debounce_ms"] = json!(14),
+        "unknown offset 'debounce_ms'",
+    );
+    broken(
+        |d| {
+            caps(d, "mouse", "surface")["offsets"]
+                .as_object_mut()
+                .unwrap()
+                .remove("params");
+        },
+        "missing 'params'",
+    );
+}
+
+/// Pids, model ids, reads and surface ids are unique.
+#[test]
+fn unique_pids_ids_and_commands() {
+    broken(
+        |d| device(d, "mouse")["routes"][1]["pid"] = json!("1b04"),
+        "duplicate pid '1b04'",
+    );
+    broken(|d| device(d, "mouse")["id"] = json!(KB), "duplicate id");
+    broken(
+        |d| {
+            let again = json!({"name": "again", "bytes": "12 07", "status": "confirmed", "approved": "2026-11-27"});
+            device(d, "mouse")["commands"].as_array_mut().unwrap().push(again);
+        },
+        "duplicate read '12 07'",
+    );
+    broken(
+        |d| caps(d, "mouse", "surface")["surfaces"][1]["id"] = json!("00"),
+        "duplicate id '00'",
+    );
+}
+
+/// Removing any key of any capability is a problem.
+#[test]
+fn every_capability_has_its_parameters() {
+    let real = data();
+    for kind in ["keyboard", "mouse"] {
+        let d = real["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["kind"] == kind)
+            .unwrap();
+        for (name, cap) in d["capabilities"].as_object().unwrap() {
+            for key in cap.as_object().unwrap().keys() {
+                let mut d = data();
+                caps(&mut d, kind, name).as_object_mut().unwrap().remove(key);
+                assert_ne!(check(&d), Vec::<String>::new(), "{kind} {name} without {key}");
+            }
+        }
+    }
+}
+
+/// An unknown capability, and a device without a battery.
+#[test]
+fn unknown_capability_and_no_battery() {
+    broken(
+        |d| device(d, "mouse")["capabilities"]["teleport"] = json!({}),
+        "unknown capability 'teleport'",
+    );
+    broken(
+        |d| {
+            device(d, "mouse")["capabilities"]
+                .as_object_mut()
+                .unwrap()
+                .remove("battery");
+        },
+        "needs 'battery'",
+    );
+}
+
+/// Names that point elsewhere must exist and be of the right shape.
+#[test]
+fn references() {
+    broken(
+        |d| device(d, "mouse")["routes"][0]["receiver"] = json!("other-dongle"),
+        "no receiver 'other-dongle'",
+    );
+    broken(
+        |d| caps(d, "mouse", "led_zones")["write"] = json!("led_logo"),
+        "command 'led_logo' is not a write",
+    );
+    broken(
+        |d| caps(d, "keyboard", "kb_lighting")["directions"][0]["effect"] = json!("lava"),
+        "no effect 'lava'",
+    );
+}
+
+/// A read is a get request (12 xx); a write never is.
+#[test]
+fn reads_are_get_requests_and_writes_are_not() {
+    broken(
+        |d| command(d, "keyboard", "layout")["bytes"] = json!("50 02"),
+        "get request",
+    );
+    broken(
+        |d| command(d, "keyboard", "save")["prefixes"] = json!(["12 01"]),
+        "not a write",
+    );
+}
+
+/// A confirmed command carries its approval date, and the status is one of two.
+#[test]
+fn confirmed_commands_need_an_approval_date() {
+    broken(
+        |d| {
+            command(d, "mouse", "led").as_object_mut().unwrap().remove("approved");
+        },
+        "missing 'approved'",
+    );
+    broken(
+        |d| command(d, "mouse", "led")["status"] = json!("maybe"),
+        "'maybe' is not one of ('confirmed', 'unconfirmed')",
+    );
+}
+
+/// The checker does not stop at a top level that is not an object.
+#[test]
+fn top_level() {
+    assert_eq!(check(&json!([])), ["top level is not an object"]);
+    assert_problem(&json!({"schema": 2}), "Squire reads schema 1");
+}
+
+// --- model ------------------------------------------------------------------------------------------------------
+
+/// How much of a command its reply echoes: whole reads, 2 bytes of a write, 4 for lighting.
+#[test]
+fn echo_lengths() {
+    let registry = Registry::bundled().unwrap();
+    let (kb, mouse) = (registry.by_id(KB).unwrap(), registry.by_id(MS).unwrap());
+    let lengths = |cmds: &[&str]| cmds.iter().map(|c| mouse.echo_length(&h(c))).collect::<Vec<_>>();
+    assert_eq!(
+        lengths(&["12 07", "12 00", "12 04 02", "12 03 01", "12 06"]),
+        [2, 2, 3, 3, 2]
+    );
+    assert_eq!(
+        lengths(&["51 28 01 00 00 64 ff 00 00", "51 31 04 00 03", "50 03"]),
+        [2, 2, 2]
+    );
+    assert_eq!(
+        kb.echo_length(&h("51 2c 04 02 3e 64 00 00 02")),
+        4,
+        "lighting: effect + chunk index"
+    );
+    assert_eq!(kb.echo_length(&h("51 38 00 00 02")), 2);
+    assert_eq!(kb.echo_length(&h("12 12")), 2);
+}
+
+/// An unconfirmed read is not on the read list, an unconfirmed write prefix not on the write list.
+#[test]
+fn unconfirmed_commands_are_not_sent() {
+    let mut d = data();
+    command(&mut d, "mouse", "liftoff")["status"] = json!("unconfirmed");
+    command(&mut d, "mouse", "polling")["status"] = json!("unconfirmed");
+    let registry = Registry::from_value(d).unwrap();
+    let mouse = registry.by_kind(Kind::Mouse).unwrap();
+    let names = |confirmed_only| {
+        mouse
+            .reads(confirmed_only)
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect::<Vec<_>>()
+    };
+    assert!(!names(true).contains(&"liftoff"));
+    assert!(names(false).contains(&"liftoff"));
+    assert!(!mouse.confirmed_write_prefixes().contains(&h("51 31 04")));
+}
+
+/// The same bytes are refused once the model no longer marks their prefix confirmed; the rest is unaffected.
+#[test]
+fn write_must_have_a_confirmed_prefix() {
+    let polling_500 = h("51 31 04 00 02");
+    let real = Registry::bundled().unwrap();
+    assert!(DeviceCapabilities::new(real.by_id(MS).unwrap())
+        .unwrap()
+        .is_allowed_write(&polling_500));
+    let mut d = data();
+    command(&mut d, "mouse", "polling")["status"] = json!("unconfirmed");
+    let registry = Registry::from_value(d).unwrap();
+    let caps = DeviceCapabilities::new(registry.by_id(MS).unwrap()).unwrap();
+    assert!(!caps.is_allowed_write(&polling_500));
+    assert!(caps.is_allowed_write(&h("51 31 06 00 01")), "angle snapping on");
+}
+
+/// Every confirmed prefix belongs to a capability, and writes go to the capability with the longest prefix.
+#[test]
+fn allowlist_is_the_capabilities() {
+    let registry = Registry::bundled().unwrap();
+    for device in registry.devices() {
+        let caps = DeviceCapabilities::new(device).unwrap();
+        for prefix in caps.confirmed_prefixes() {
+            assert!(
+                caps.owner_of(prefix).is_some(),
+                "{} {}",
+                device.id(),
+                hex::format(prefix)
+            );
+        }
+    }
+    let mouse = DeviceCapabilities::new(registry.by_id(MS).unwrap()).unwrap();
+    let keyboard = DeviceCapabilities::new(registry.by_id(KB).unwrap()).unwrap();
+    let owner = |command: &str| mouse.owner_of(&h(command)).map(|c| c.name());
+    assert_eq!(owner("51 31 04 00 02"), Some("polling"));
+    assert_eq!(
+        owner("51 31 01 00 0f 00 ff 00 00"),
+        Some("dpi"),
+        "stage 2: 800 DPI, red"
+    );
+    assert_eq!(owner("51 31 0b 00 05 00"), Some("sensor"), "angle tuning +5");
+    assert!(keyboard.owner_of(&h("51 31 04 00 02")).is_none());
+    assert_eq!(mouse.save_command(), Some(&h("50 03")[..]));
+    assert_eq!(keyboard.save_command(), Some(&h("50 55")[..]));
+}
+
+/// Never the profile switch (50 02) and never debounce (51 31 05), for any model.
+#[test]
+fn never_switch_profile_or_debounce() {
+    let registry = Registry::bundled().unwrap();
+    for device in registry.devices() {
+        let caps = DeviceCapabilities::new(device).unwrap();
+        let switch = h("50 02");
+        assert!(!caps
+            .confirmed_prefixes()
+            .iter()
+            .any(|p| switch.starts_with(p) || p.starts_with(&switch)));
+        assert!(!caps.is_allowed_write(&switch));
+    }
+    let mouse = DeviceCapabilities::new(registry.by_id(MS).unwrap()).unwrap();
+    assert!(!mouse.is_allowed_write(&h("51 31 05 00 01")));
+}
+
+/// Routes are tried receiver, cable, Bluetooth; a receiver route carries the receiver's pid, interface, lengths.
+#[test]
+fn routes_in_priority_order() {
+    let registry = Registry::bundled().unwrap();
+    let mouse = registry.by_kind(Kind::Mouse).unwrap();
+    let order: Vec<Connection> = mouse.routes().iter().map(|r| r.connection).collect();
+    assert_eq!(order, [Connection::Omni, Connection::Wired, Connection::Bluetooth]);
+    let omni = &mouse.routes()[0];
+    assert_eq!(
+        (omni.pid, omni.interface, omni.report_lengths.clone()),
+        (0x1ace, Some(2), vec![64])
+    );
+}
+
+/// The HID targets: receiver first, then cable, with pid, report ID, battery read, lengths and interface.
+#[test]
+fn targets_unchanged() {
+    let registry = Registry::bundled().unwrap();
+    let targets: Vec<_> = build_targets(&registry)
+        .into_iter()
+        .map(|t| {
+            (
+                t.device,
+                t.kind,
+                t.name,
+                t.pid,
+                t.report_id,
+                hex::format(&t.query),
+                t.report_lengths,
+                t.connection,
+                t.interface,
+            )
+        })
+        .collect();
+    let omni = Connection::Omni;
+    let wired = Connection::Wired;
+    let (kb, ms) = (KB.to_owned(), MS.to_owned());
+    let (falchion, keris) = ("ROG Falchion RX LP".to_owned(), "ROG Keris II Origin".to_owned());
+    assert_eq!(
+        targets,
+        [
+            (
+                kb.clone(),
+                Kind::Keyboard,
+                falchion.clone(),
+                0x1ace,
+                Some(2),
+                "12 01".into(),
+                vec![64],
+                omni,
+                Some(2)
+            ),
+            (
+                ms.clone(),
+                Kind::Mouse,
+                keris.clone(),
+                0x1ace,
+                Some(3),
+                "12 07".into(),
+                vec![64],
+                omni,
+                Some(2)
+            ),
+            (
+                kb,
+                Kind::Keyboard,
+                falchion,
+                0x1b04,
+                None,
+                "12 01".into(),
+                vec![65],
+                wired,
+                Some(1)
+            ),
+            (
+                ms,
+                Kind::Mouse,
+                keris,
+                0x1c0c,
+                None,
+                "12 07".into(),
+                vec![65, 64],
+                wired,
+                Some(0)
+            ),
+        ]
+    );
+}
+
+/// The Bluetooth routes carry their own pids (BlueZ and IOKit find the devices by them).
+#[test]
+fn bluetooth_pids() {
+    let registry = Registry::bundled().unwrap();
+    let pids: Vec<(u16, &str)> = registry
+        .devices()
+        .iter()
+        .filter_map(|d| Some((d.route(Connection::Bluetooth)?.pid, d.id())))
+        .collect();
+    assert_eq!(pids, [(0x1b08, KB), (0x1c0f, MS)]);
+}
+
+/// A kind with two models has no "the" model.
+#[test]
+fn by_kind_needs_exactly_one() {
+    let mut d = data();
+    let mut second = device(&mut d, "mouse").clone();
+    second["id"] = json!("keris-ii-ace");
+    // the copy needs its own pids to pass the checker
+    second["routes"] = json!([{"connection": "wired", "pid": "1c10", "interface": 0, "report_lengths": [65]}]);
+    second.as_object_mut().unwrap().remove("firmware_updates");
+    d["devices"].as_array_mut().unwrap().push(second);
+    let registry = Registry::from_value(d).unwrap();
+    assert!(registry.by_kind(Kind::Mouse).is_err());
+    assert!(registry.by_kind(Kind::Keyboard).is_ok());
+}
+
+// --- the gate ---------------------------------------------------------------------------------------------------
+
+/// A read sent as a write and a write sent as a read are both refused; a mouse write never reaches the keyboard.
+#[test]
+fn reads_and_writes_do_not_cross() {
+    let registry = Registry::bundled().unwrap();
+    let gate = Allowlist::new(&registry, &build_targets(&registry)).unwrap();
+    let led = h("51 28 00 00 00 64 ff 00 00 00 00 00");
+    assert!(gate.packet(MS, Some(3), &led, 64, true).is_ok());
+    assert!(
+        gate.packet(MS, Some(3), &led, 64, false).is_err(),
+        "a write on the read path"
+    );
+    assert!(
+        gate.packet(MS, Some(3), &h("12 07"), 64, true).is_err(),
+        "a read on the write path"
+    );
+    assert!(
+        gate.packet(KB, Some(2), &led, 64, true).is_err(),
+        "a mouse write to the keyboard"
+    );
+    assert_eq!(
+        gate.packet("nope", None, &h("12 07"), 65, false).unwrap_err().0,
+        "unknown device 'nope'"
+    );
+}
+
+/// Capabilities keep the order of the file (it decides prefix ties and which save command counts).
+#[test]
+fn capabilities_in_file_order() {
+    let registry = Registry::bundled().unwrap();
+    for device in registry.devices() {
+        let names: Vec<&str> = device.capabilities().iter().map(|c| c.name()).collect();
+        let mut positions: Vec<usize> = names
+            .iter()
+            .map(|n| BUNDLED.find(&format!("\"{n}\": {{")).unwrap())
+            .collect();
+        let in_text = positions.clone();
+        positions.sort();
+        assert_eq!(in_text, positions, "{}: {names:?}", device.id());
+    }
+}
