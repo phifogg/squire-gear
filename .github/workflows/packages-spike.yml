@@ -25,10 +25,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # glibc builds on the oldest supported Ubuntu (22.04, glibc 2.35): built on a newer one, the binary asks for
+        # that glibc's versions (std's process spawning: pidfd_spawnp, GLIBC_2.39), and the arm64 loader refuses it
+        # on Debian 12 / Ubuntu 22.04. musl is static and builds anywhere.
         include:
-          - { variant: gnu-amd64-native, arch: amd64, runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
-          - { variant: gnu-arm64-native, arch: arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
-          - { variant: gnu-arm64-cross, arch: arm64, runner: ubuntu-24.04, target: aarch64-unknown-linux-gnu, cross: true }
+          - { variant: gnu-amd64-native, arch: amd64, runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { variant: gnu-arm64-native, arch: arm64, runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { variant: gnu-arm64-cross, arch: arm64, runner: ubuntu-22.04, target: aarch64-unknown-linux-gnu, cross: true }
           - { variant: musl-amd64-native, arch: amd64, runner: ubuntu-24.04, target: x86_64-unknown-linux-musl }
           - { variant: musl-arm64-native, arch: arm64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
     runs-on: ${{ matrix.runner }}

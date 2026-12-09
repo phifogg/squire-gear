@@ -59,7 +59,7 @@ macos/             SwiftPM package + XcodeGen app project (project.yml)
 tools/             bump-version.sh (sets the version in every place test_version.py checks), export_golden.py
                    (writes tests/golden/*.json: the Python core's answers the Rust core must give; test_golden.py
                    keeps them equal, so a behaviour change = re-export + reviewed diff in the same PR)
-rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phases 1-3, no real I/O yet: registry +
+rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phases 1-3, no I/O: registry +
                    checker, protocol, routes, allowlist gate, capabilities with builders / parsers / Change, settings,
                    battery + low-battery rule, bluez, firmware, presets, lighting_memory, transport (traits + Clock),
                    session (Sessions: query, read_*, write_verified, best_reading); tests/ read tests/golden,
@@ -67,8 +67,10 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    squire-ffi + uniffi-bindgen (spike A: Swift bindings; scripts/build-macos-lib.sh, run by Xcode,
                    writes macos/Generated/),
                    hid-spike (spike B: battery reads via own IOKit or the hidapi crate, `--backend --repeat N`),
-                   squire-cli (binary `squire`, only --version so far; spike C packs it per architecture:
-                   packaging/nfpm-spike.yaml, .github/workflows/packages-spike.yml);
+                   squire-io (phase 4, the OS: hidraw, hidapi on macOS, device lock, busctl, DMI, state_dir);
+                   squire-cli (binary `squire`: reads, --list, --debug, --json, --swiftbar, --settings,
+                   --keyboard-settings, --repeat N; --set-* only with --dry-run until phase 5; spike C packs it per
+                   architecture: packaging/nfpm-spike.yaml, .github/workflows/packages-spike.yml);
                    rust-toolchain.toml = the pinned release and MSRV (test_version.py keeps rust-version equal),
                    deny.toml = allowed licences
 docs/              rust-core.md (plan for one Rust core, phases + open decisions), screenshots/
