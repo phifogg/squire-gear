@@ -2,7 +2,7 @@
 //! of its reads; a field stays `None` (or empty) while its read is missing or holds a value the model does not
 //! define. Field names are the ones `--settings --json` prints.
 
-use std::collections::BTreeMap;
+use indexmap::IndexMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -20,11 +20,9 @@ pub struct Led {
 /// The mouse's settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MouseSettings {
-    /// Display name of the model (not printed in the JSON).
-    #[serde(skip)]
+    /// Display name of the model.
     pub name: String,
     /// The connection the reads went over (`omni`, `wired`): decides which firmware offsets apply.
-    #[serde(skip)]
     pub connection: String,
     /// ok | asleep | no-response | no-access | error | not-found.
     pub status: String,
@@ -59,9 +57,9 @@ pub struct MouseSettings {
     /// The surface's 3 parameter bytes as hex; `None` without a surface.
     pub surface_params: Option<String>,
     /// LED zone name -> what it shows.
-    pub leds: BTreeMap<String, Led>,
+    pub leds: IndexMap<String, Led>,
     /// LED zone name -> the speed byte as read (no effect seen on the models known).
-    pub led_speed_raw: BTreeMap<String, u8>,
+    pub led_speed_raw: IndexMap<String, u8>,
     /// Minutes until power-off; `None` with status ok = never (or a code the model does not define).
     pub power_off_minutes: Option<u8>,
     /// Low-battery warning level in %.
@@ -70,19 +68,16 @@ pub struct MouseSettings {
     pub firmware: Option<String>,
     /// The receiver's firmware (receiver route only).
     pub receiver_firmware: Option<String>,
-    /// Read name -> reply hex, for captures (not printed in the JSON).
-    #[serde(skip)]
-    pub raw: BTreeMap<String, String>,
+    /// Read name -> reply hex (or the status of a read that failed), in the order read.
+    pub raw: IndexMap<String, String>,
 }
 
 /// The keyboard's settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeyboardSettings {
-    /// Display name of the model (not printed in the JSON).
-    #[serde(skip)]
+    /// Display name of the model.
     pub name: String,
     /// The connection the reads went over (`omni`, `wired`).
-    #[serde(skip)]
     pub connection: String,
     /// ok | asleep | no-response | no-access | error | not-found.
     pub status: String,
@@ -104,9 +99,8 @@ pub struct KeyboardSettings {
     pub firmware: Option<String>,
     /// The receiver's firmware (receiver route only).
     pub receiver_firmware: Option<String>,
-    /// Read name -> reply hex, for captures (not printed in the JSON).
-    #[serde(skip)]
-    pub raw: BTreeMap<String, String>,
+    /// Read name -> reply hex (or the status of a read that failed), in the order read.
+    pub raw: IndexMap<String, String>,
 }
 
 impl MouseSettings {
@@ -131,13 +125,13 @@ impl MouseSettings {
             liftoff: None,
             surface_id: None,
             surface_params: None,
-            leds: BTreeMap::new(),
-            led_speed_raw: BTreeMap::new(),
+            leds: IndexMap::new(),
+            led_speed_raw: IndexMap::new(),
             power_off_minutes: None,
             low_warning: None,
             firmware: None,
             receiver_firmware: None,
-            raw: BTreeMap::new(),
+            raw: IndexMap::new(),
         }
     }
 }
@@ -158,13 +152,14 @@ impl KeyboardSettings {
             low_warning: None,
             firmware: None,
             receiver_firmware: None,
-            raw: BTreeMap::new(),
+            raw: IndexMap::new(),
         }
     }
 }
 
 /// The settings of one device, of whichever kind.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)] // one value per read: its size does not matter, boxing would only add noise
 pub enum Settings {
     /// A mouse's.
     Mouse(MouseSettings),
@@ -213,6 +208,18 @@ impl Settings {
         }
         .unwrap_or_default()
     }
+
+    /// The settings values alone, without the fields that only label them (name, connection) or hold raw replies:
+    /// the shape of the golden snapshots (tests/golden/parses.json).
+    pub fn values_json(&self) -> serde_json::Value {
+        let mut value = self.to_json();
+        if let Some(map) = value.as_object_mut() {
+            for key in ["name", "connection", "raw"] {
+                map.shift_remove(key);
+            }
+        }
+        value
+    }
 }
 
 /// "Low battery" for people: "20 %", "never" (0) or "–" (unknown).
@@ -250,7 +257,7 @@ impl Settings {
     }
 
     /// Read name -> reply hex (or the status of a read that failed), for captures.
-    pub fn raw(&self) -> &BTreeMap<String, String> {
+    pub fn raw(&self) -> &IndexMap<String, String> {
         match self {
             Settings::Mouse(s) => &s.raw,
             Settings::Keyboard(s) => &s.raw,
@@ -258,7 +265,7 @@ impl Settings {
     }
 
     /// The raw replies, to fill.
-    pub fn raw_mut(&mut self) -> &mut BTreeMap<String, String> {
+    pub fn raw_mut(&mut self) -> &mut IndexMap<String, String> {
         match self {
             Settings::Mouse(s) => &mut s.raw,
             Settings::Keyboard(s) => &mut s.raw,
