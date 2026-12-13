@@ -515,6 +515,28 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
   - Mouse on Bluetooth only, nothing on USB (same day): 3 polls per core, identical (bluetooth, 56 %, no charging
     flag or warning level, as GATT gives neither); the merge ran in Rust for `-core rust`.
   - Open: a device asleep with `-core rust`; the menu bar app over a day with `core rust`.
+- Step 2, settings reads (2026-12-13): `Core.read_mouse_settings` / `read_keyboard_settings` return records
+  mirroring squire-core's settings (LED zones as a list in read order, `raw` keyed by the devices.json read
+  names, the battery read as `battery`, as the Swift pages expect). `CoreSwitch.readMouseSettings` /
+  `readKeyboardSettings` feed the settings window's pages and the firmware check's installed versions. Apply
+  still writes through the Swift core and reads back there.
+  - Tests: both devices through a fake Omni answering with protocol.json's settings captures; every `expect`
+    value arrives in the record, `raw` holds each reply from the echo on; the wrong kind is an error, no device a
+    `not-found` status.
+  - `Squire --compare-settings [N]` (development aid): each device read with both cores in one process, the Swift
+    structs compared field by field. No device attached: both `not-found`, identical. `--demo --screenshot`:
+    still byte-identical to main for both cores.
+  - Both devices on the Omni (owner's Mac, same day): `--compare-settings 5`, all 10 reads `ok` and identical. The
+    reads were far from defaults (mouse: 4 DPI stages, three different LED zones, surface 0b with its parameters,
+    high lift-off; keyboard: starry night, CH-DE ISO, both firmware versions).
+  - Mouse on the cable, nothing else (same day): `--compare-settings 3`, all `ok` (wired) and identical; the
+    keyboard `not-found` in both.
+  - Keyboard on the cable, nothing else (same day): 38 rounds, every parsed field identical; 2 rounds differed
+    only in `raw["battery"]`'s voltage bytes (one: Swift `00 00`, Rust `09 0f` read a moment later). The keyboard
+    changes them between reads while charging: each core alone, over 40 and 80 reads, saw only nonzero, varying
+    values (`1c 0f`, `22 0f`), so the two back-to-back reads of the comparison can differ there. Not a core
+    difference; neither core puts the voltage in the settings.
+  - Open: the settings window used with `core rust`.
 
 ### Phase 7: Linux on the Rust core
 - Decision point (owner): **A** PyO3 module: squirelib becomes a thin shim over `squire_core`, the GTK 3 tray and

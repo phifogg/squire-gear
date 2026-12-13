@@ -8,8 +8,9 @@ import SquireHID
 ///     defaults write io.github.phifogg.squire core rust     # Rust core
 ///     defaults delete io.github.phifogg.squire core         # back to the Swift core (the default)
 ///
-/// Step 1 covers the battery reads (menu bar poll and the settings window's sidebar) and the Bluetooth merge;
-/// settings reads, Apply, notifications and the firmware check still run on the Swift core.
+/// Moved so far: the battery reads (menu bar poll, the settings window's sidebar) with the Bluetooth merge, and the
+/// settings reads (the settings window's pages, the firmware check's installed versions). Apply and the
+/// low-battery notices still run on the Swift core.
 enum CoreSwitch {
     static let key = "core"
 
@@ -38,6 +39,37 @@ enum CoreSwitch {
         } catch {
             NSLog("Squire: Rust battery read failed: \(error)")
             return []
+        }
+    }
+
+    /// The settings of mouse model `id`, as the settings window shows them. Blocks: call it off the main thread.
+    static func readMouseSettings(_ id: String) -> MouseSettings {
+        usesRust ? rustMouseSettings(id) : HIDReader().readMouseSettings(device: id).settings
+    }
+
+    /// The settings of keyboard model `id`. Blocks: call it off the main thread.
+    static func readKeyboardSettings(_ id: String) -> KeyboardSettings {
+        usesRust ? rustKeyboardSettings(id) : HIDReader().readKeyboardSettings(device: id).settings
+    }
+
+    /// The Rust core's read whatever the switch says (`--compare-settings`).
+    static func rustMouseSettings(_ id: String) -> MouseSettings {
+        guard let rust else { return MouseSettings(status: .error) }
+        do {
+            return MouseSettings(try rust.readMouseSettings(device: id))
+        } catch {
+            NSLog("Squire: Rust mouse settings read failed: \(error)")
+            return MouseSettings(status: .error)
+        }
+    }
+
+    static func rustKeyboardSettings(_ id: String) -> KeyboardSettings {
+        guard let rust else { return KeyboardSettings(status: .error) }
+        do {
+            return KeyboardSettings(try rust.readKeyboardSettings(device: id))
+        } catch {
+            NSLog("Squire: Rust keyboard settings read failed: \(error)")
+            return KeyboardSettings(status: .error)
         }
     }
 
@@ -75,5 +107,67 @@ extension BatteryReading {
         self.init(device: b.device, name: b.name, kind: b.kind.rawValue, connection: b.connection.rawValue,
                   percent: b.percent.flatMap(UInt8.init(exactly:)), charging: b.charging, status: b.status.rawValue,
                   lowWarning: b.lowWarning.flatMap(UInt8.init(exactly:)), raw: b.raw)
+    }
+}
+
+extension MouseSettings {
+    /// A Rust read. Spellings the app does not know (an LED zone, a colour) are left out; an unknown status is
+    /// an error.
+    init(_ r: MouseSettingsReading) {
+        self.init(name: r.name, connection: Battery.Connection(rawValue: r.connection),
+                  status: Status(rawValue: r.status) ?? .error)
+        profile = r.profile.map(Int.init)
+        dpiStage = r.dpiStage.map(Int.init)
+        dpiStageCount = r.dpiStageCount.map(Int.init)
+        dpi = r.dpi.map { $0.map(Int.init) }
+        dpiXY = r.dpiXy.map { $0.map(Int.init) }
+        dpiColors = r.dpiColors.compactMap { RGB(hex: $0) }
+        pollingHz = r.pollingHz.map(Int.init)
+        pollingRaw = r.pollingRaw
+        debounceIndex = r.debounceIndex.map(Int.init)
+        debounceMs = r.debounceMs.map(Int.init)
+        angleSnapping = r.angleSnapping
+        angleTuning = r.angleTuning.map(Int.init)
+        liftoff = r.liftoff
+        surfaceID = r.surfaceId
+        surfaceParams = r.surfaceParams.map { $0.split(separator: " ").compactMap { UInt8($0, radix: 16) } }
+        for led in r.leds {
+            guard let zone = LEDZone(rawValue: led.zone), let color = RGB(hex: led.color) else { continue }
+            leds[zone] = LEDState(mode: LEDMode(rustName: led.mode), brightness: Int(led.brightness), color: color)
+        }
+        powerOffMinutes = r.powerOffMinutes.map(Int.init)
+        lowWarning = r.lowWarning.map(Int.init)
+        firmware = r.firmware
+        receiverFirmware = r.receiverFirmware
+        raw = r.raw
+    }
+}
+
+extension KeyboardSettings {
+    /// A Rust read; an unknown status is an error.
+    init(_ r: KeyboardSettingsReading) {
+        self.init(name: r.name, connection: Battery.Connection(rawValue: r.connection),
+                  status: Status(rawValue: r.status) ?? .error)
+        profile = r.profile.map(Int.init)
+        lightMode = r.lightMode
+        layoutID = r.layoutId.map(Int.init)
+        layout = r.layout
+        iso = r.iso
+        sleepMinutes = r.sleepMinutes.map(Int.init)
+        lowWarning = r.lowWarning.map(Int.init)
+        firmware = r.firmware
+        receiverFirmware = r.receiverFirmware
+        raw = r.raw
+    }
+}
+
+extension LEDMode {
+    /// A mode name as the Rust core spells it: a named mode, or `0x..` for a byte the model does not name.
+    init(rustName name: String) {
+        if let mode = LEDMode(name: name) {
+            self = mode
+        } else {
+            self = .unknown(name.hasPrefix("0x") ? UInt8(name.dropFirst(2), radix: 16) ?? 0 : 0)
+        }
     }
 }

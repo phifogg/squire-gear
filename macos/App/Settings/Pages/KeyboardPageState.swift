@@ -38,7 +38,7 @@ final class KeyboardPageState: ObservableObject {
 
     /// Read off the main thread (IOKit pumps a run loop for up to a second).
     nonisolated static func read(_ id: String) -> KeyboardSettings {
-        HIDReader().readKeyboardSettings(device: id).settings
+        CoreSwitch.readKeyboardSettings(id)
     }
 
     func load(_ settings: KeyboardSettings, battery: Battery?, demo: Bool) {

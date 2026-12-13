@@ -118,14 +118,13 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
         let models = DeviceModels.bundled
         pollQueue.async {
             var installed: [String: Firmware.Installed] = [:]
-            let reader = HIDReader()
             for model in models.devices where model.firmwareUpdates != nil {
                 switch model.batteryKind {
                 case .mouse:
-                    let s = reader.readMouseSettings(device: model.id).settings
+                    let s = CoreSwitch.readMouseSettings(model.id)
                     installed[model.id] = Firmware.Installed(firmware: s.firmware, receiverFirmware: s.receiverFirmware)
                 case .keyboard:
-                    let s = reader.readKeyboardSettings(device: model.id).settings
+                    let s = CoreSwitch.readKeyboardSettings(model.id)
                     installed[model.id] = Firmware.Installed(firmware: s.firmware, receiverFirmware: s.receiverFirmware)
                 case nil:
                     break
