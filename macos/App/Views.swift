@@ -104,6 +104,7 @@ struct PopoverView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Debug").font(.caption).bold().foregroundStyle(.secondary)
                     Text("Notifications: \(store.notificationStatus)").font(.caption).foregroundStyle(.secondary)
+                    Text("Core: \(CoreSwitch.label)").font(.caption).foregroundStyle(.secondary)
                     HStack {
                         Button("Send test notification") { store.sendTestNotification() }
                         Button("Reset state") { store.resetNotificationState() }

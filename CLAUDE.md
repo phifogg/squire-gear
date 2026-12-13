@@ -48,7 +48,7 @@ macos/             SwiftPM package + XcodeGen app project (project.yml)
                        Bluetooth, LowBattery, Firmware, CandidateSearch (Swift Testing, read protocol.json)
   Sources/SquireHID    IOKitTransport, HIDReader (sessions), BluetoothReader (CoreBluetooth, GATT 2A19 only), DeviceLock
   Sources/squire-probe CLI diagnostics (--repeat N, --settings, --keyboard-settings, --bluetooth; read-only)
-  App/                 SwiftUI MenuBarExtra app; Settings/ = the settings window like linux/settings/: SettingsWindow
+  App/                 SwiftUI MenuBarExtra app; CoreSwitch.swift = which core reads (Swift / Rust, phase 6); Settings/ = the settings window like linux/settings/: SettingsWindow
                        (controller, sidebar, status pages, apply bar), SettingsStore (pages, batteries and the
                        device shown keyed by model id), Pages/ (Mouse, Keyboard: view + page state per model id,
                        built from that model's capabilities),
@@ -88,6 +88,8 @@ cd macos && swift run squire-probe [--settings|--keyboard-settings|--bluetooth|-
 Squire.app/Contents/MacOS/Squire --demo --settings          # window with protocol.json captures, sends nothing
 Squire.app/Contents/MacOS/Squire --demo --screenshot PATH [ZONE] [edit] [linked]  # PNG and quit (no sidebar in it)
 Squire.app/Contents/MacOS/Squire --demo --settings --plain   # plain stage (no drawing) for every model
+Squire.app/Contents/MacOS/Squire [-core rust] --read-batteries [N]   # N battery polls, Swift or Rust core (phase 6)
+defaults write io.github.phifogg.squire core rust   # hidden switch: the app reads with the Rust core (delete = Swift)
 ./install.sh ~/SwiftBar                        # install / update the SwiftBar plugin (macOS)
 "$HOME/Library/Application Support/squire-gear/venv/bin/python" ".../squire.py" --list   # macOS: venv, not system python
 # Linux (system python3, no hidapi):

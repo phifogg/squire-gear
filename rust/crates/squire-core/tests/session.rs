@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -175,11 +175,11 @@ impl HidDevice for Scripted {
 
 /// A clock that only notes how long it was asked to wait.
 #[derive(Clone, Default)]
-struct NoWait(Rc<RefCell<Vec<Duration>>>);
+struct NoWait(Arc<Mutex<Vec<Duration>>>);
 
 impl Clock for NoWait {
     fn sleep(&self, duration: Duration) {
-        self.0.borrow_mut().push(duration);
+        self.0.lock().unwrap().push(duration);
     }
 }
 
@@ -1449,7 +1449,7 @@ fn a_refused_chunk_stops_before_the_rest_also_after_one_repeat() {
         "chunk 51 2c 05 02: refused (ff aa), also after one repeat; nothing saved"
     );
     assert_eq!(result.sent.len(), 2); // both tries are listed
-    assert_eq!(*clock.0.borrow(), [CHUNK_REPEAT_PAUSE]);
+    assert_eq!(*clock.0.lock().unwrap(), [CHUNK_REPEAT_PAUSE]);
 }
 
 #[test]
