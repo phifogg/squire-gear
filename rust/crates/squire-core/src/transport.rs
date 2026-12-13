@@ -91,8 +91,9 @@ pub fn enumerate_paths(
     paths
 }
 
-/// Waits between tries; tests pass one that does not wait.
-pub trait Clock {
+/// Waits between tries; tests pass one that does not wait. `Send + Sync`, so sessions can be shared between
+/// threads (the Mac app reads from a background queue).
+pub trait Clock: Send + Sync {
     /// Wait this long.
     fn sleep(&self, duration: std::time::Duration);
 }

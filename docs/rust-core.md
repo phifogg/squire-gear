@@ -1,6 +1,6 @@
 # Rust core: plan
 
-Status: phases 0-4 done (2026-12-09), phase 5 in review (branch rust-phase-5). The decision of 2026-11-13 ("not
+Status: phases 0-5 done (2026-12-09), phase 6 in progress (branch rust-phase-6). The decision of 2026-11-13 ("not
 now") is reopened by this plan; each phase below still needs the owner's go.
 
 ## Why
@@ -488,6 +488,33 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
   stay. squire-probe retired in favour of the Rust CLI. build-release.sh and project.yml build the universal lib.
 - Done when: `--demo --screenshot` images identical before/after, the app tested on the owner's Mac (batteries,
   every page, Apply), Swift tests reduced to UI-side logic.
+
+#### Phase 6 progress (branch rust-phase-6)
+- Hidden switch (owner's choice, 2026-12-13): `defaults write io.github.phifogg.squire core rust` puts the reads
+  already moved on the Rust core, `defaults delete io.github.phifogg.squire core` goes back to Swift (the default
+  until the owner flips it). Read at every poll; `-core rust` on the command line sets it for one run. The app's
+  `CoreSwitch` is the only place that picks; phase 8 removes it together with the Swift core.
+- Step 1, batteries (2026-12-13): squire-ffi exports `Core` (`read_batteries`, `merge_bluetooth`, `device_ids`) and
+  the `BatteryReading` record. `read_batteries` opens a fresh hidapi transport per call and takes the device
+  lock, so `Core` holds no device between calls and is shared by the menu bar poll and the settings window
+  (`Clock` is now `Send + Sync` for that). CoreBluetooth stays in Swift; its levels go through `merge_bluetooth`.
+  The Linux-only status `no-access` becomes `.error` in Swift. Still on the Swift core: settings reads, Apply,
+  low-battery notices (UserDefaults state), the firmware check.
+  - Tests: squire-ffi reads both devices through a fake Omni answering with protocol.json's captures; merge and
+    conversion round trip.
+  - `--demo --screenshot` (mouse, keyboard, keyboard edit, wheel): byte-identical for main, the Swift core and
+    `-core rust`.
+  - `Squire [-core rust] --read-batteries [N]` (development aid): the menu bar poll (`CoreSwitch.poll`: HID, then
+    Bluetooth for a device without a value, merged) N times on a background queue, printed. On the owner's Mac (2026-12-13, both devices on the Omni, debug build): 60 polls per core in
+    one process, no crash, all 120 `ok` and line for line identical (keyboard 38 %, mouse 55 %, warning 20 %);
+    Swift 5.9 s, Rust 4.1 s. `squire --repeat 60`: 60/60 ok.
+  - Mouse on the cable, Omni unplugged (same day): 3 polls per core, identical (wired, 55 %, charging, warning
+    20 %); the keyboard absent from both.
+  - Keyboard on the cable, nothing else attached (same day): 3 polls per core, identical (wired, 38 %, charging,
+    warning 20 %).
+  - Mouse on Bluetooth only, nothing on USB (same day): 3 polls per core, identical (bluetooth, 56 %, no charging
+    flag or warning level, as GATT gives neither); the merge ran in Rust for `-core rust`.
+  - Open: a device asleep with `-core rust`; the menu bar app over a day with `core rust`.
 
 ### Phase 7: Linux on the Rust core
 - Decision point (owner): **A** PyO3 module: squirelib becomes a thin shim over `squire_core`, the GTK 3 tray and

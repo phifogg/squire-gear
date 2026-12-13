@@ -61,16 +61,10 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
     func refresh() {
         guard !isRefreshing else { return }
         isRefreshing = true
-        // IOKit reads pump a run loop for up to ~1 s: keep them off the main thread.
+        // Device reads block for up to ~1 s (either core): keep them off the main thread.
         let bluetooth = self.bluetooth
         pollQueue.async {
-            let hid = HIDReader().read().batteries
-            // Bluetooth only for a device without a value from the Omni or the cable.
-            let missing = DeviceModels.bundled.ids.filter { device in
-                hid.first { $0.device == device }?.percent == nil
-            }
-            let ble = missing.isEmpty ? [] : bluetooth.read().batteries
-            let batteries = Bluetooth.merge(hid: hid, bluetooth: ble)
+            let batteries = CoreSwitch.poll(bluetooth: bluetooth)
             DispatchQueue.main.async { self.apply(batteries) }
         }
     }
