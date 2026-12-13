@@ -11,7 +11,12 @@ use std::sync::Arc;
 use squire_core::battery::Battery;
 use squire_core::registry::Registry;
 use squire_core::session::{best_reading, Sessions};
+use squire_core::settings::Settings;
 use squire_core::transport::Transport;
+
+mod settings;
+
+pub use settings::{KeyboardSettingsReading, LedReading, MouseSettingsReading};
 
 uniffi::setup_scaffolding!();
 
@@ -139,12 +144,47 @@ impl Core {
             .map(BatteryReading::from)
             .collect()
     }
+
+    /// Every confirmed read of mouse model `device` (active profile only), parsed. Takes the device lock and blocks
+    /// for the length of the reads; a device not found or asleep comes back with that status, not as an error.
+    pub fn read_mouse_settings(&self, device: String) -> Result<MouseSettingsReading, CoreError> {
+        let transport = squire_io::system().map_err(failed)?;
+        self.read_mouse_settings_with(transport.as_ref(), &device)
+    }
+
+    /// Every confirmed read of keyboard model `device` (active profile only), parsed; as `read_mouse_settings`.
+    pub fn read_keyboard_settings(&self, device: String) -> Result<KeyboardSettingsReading, CoreError> {
+        let transport = squire_io::system().map_err(failed)?;
+        self.read_keyboard_settings_with(transport.as_ref(), &device)
+    }
 }
 
 impl Core {
     fn read_batteries_with(&self, transport: &dyn Transport) -> Result<Vec<BatteryReading>, CoreError> {
         let batteries = self.sessions.read_batteries(transport).map_err(failed)?;
         Ok(batteries.into_iter().map(BatteryReading::from).collect())
+    }
+
+    fn read_mouse_settings_with(
+        &self,
+        transport: &dyn Transport,
+        device: &str,
+    ) -> Result<MouseSettingsReading, CoreError> {
+        match self.sessions.read_settings(transport, device).map_err(failed)? {
+            Settings::Mouse(s) => Ok(s.into()),
+            Settings::Keyboard(_) => Err(failed(format!("{device} is not a mouse"))),
+        }
+    }
+
+    fn read_keyboard_settings_with(
+        &self,
+        transport: &dyn Transport,
+        device: &str,
+    ) -> Result<KeyboardSettingsReading, CoreError> {
+        match self.sessions.read_settings(transport, device).map_err(failed)? {
+            Settings::Keyboard(s) => Ok(s.into()),
+            Settings::Mouse(_) => Err(failed(format!("{device} is not a keyboard"))),
+        }
     }
 }
 
@@ -154,7 +194,7 @@ mod tests {
     use std::collections::VecDeque;
     use std::num::NonZeroU32;
 
-    use serde_json::Value;
+    use serde_json::{json, Value};
     use squire_core::hex;
     use squire_core::transport::{DeviceInfo, HidDevice, OpenError, DRAIN_TIMEOUT_MS};
 
@@ -167,10 +207,20 @@ mod tests {
         assert!(!core_version().is_empty());
     }
 
-    /// The Omni's vendor interface, answering each query with the capture for its report ID.
+    /// The Omni's vendor interface: a packet is answered with the first capture echoing its report ID and its
+    /// first three command bytes.
     struct Omni {
-        replies: Vec<(u8, Vec<u8>)>,
+        replies: Vec<Vec<u8>>,
         sent: RefCell<Vec<Vec<u8>>>,
+    }
+
+    impl Omni {
+        fn new(replies: Vec<Vec<u8>>) -> Self {
+            Omni {
+                replies,
+                sent: RefCell::new(Vec::new()),
+            }
+        }
     }
 
     struct OmniDev<'a> {
@@ -185,8 +235,9 @@ mod tests {
                 .omni
                 .replies
                 .iter()
-                .filter(|(rid, _)| *rid == data[0])
-                .map(|(_, r)| r.clone())
+                .find(|r| r[..4] == data[..4])
+                .cloned()
+                .into_iter()
                 .collect();
             Ok(data.len())
         }
@@ -221,22 +272,69 @@ mod tests {
         }
     }
 
-    /// The first Omni battery capture of `device` (keyboard | mouse) in protocol.json: (report ID, reply, expect).
-    fn capture(device: &str) -> (u8, Vec<u8>, Value) {
-        let protocol: Value =
-            serde_json::from_str(include_str!("../../../../protocol.json")).expect("protocol.json parses");
+    fn protocol() -> Value {
+        serde_json::from_str(include_str!("../../../../protocol.json")).expect("protocol.json parses")
+    }
+
+    /// The first Omni battery capture of `device` (keyboard | mouse) in protocol.json: (reply, expect).
+    fn capture(device: &str) -> (Vec<u8>, Value) {
+        let protocol = protocol();
         let v = protocol["vectors"]
             .as_array()
             .unwrap()
             .iter()
             .find(|v| v["device"] == device && v["connection"] == "omni")
             .unwrap();
-        let rid = u8::try_from(v["report_id"].as_u64().unwrap()).unwrap();
-        (
-            rid,
-            hex::parse(v["reply"].as_str().unwrap()).unwrap(),
-            v["expect"].clone(),
-        )
+        (hex::parse(v["reply"].as_str().unwrap()).unwrap(), v["expect"].clone())
+    }
+
+    /// The settings captures of one protocol.json section: (read name, reply, expect), the first per read name.
+    fn settings_captures(section: &str) -> Vec<(String, Vec<u8>, Value)> {
+        let protocol = protocol();
+        let mut out: Vec<(String, Vec<u8>, Value)> = Vec::new();
+        for c in protocol[section]["captures"].as_array().unwrap() {
+            let name = c["command"].as_str().unwrap().to_owned();
+            if out.iter().all(|(n, _, _)| *n != name) {
+                out.push((
+                    name,
+                    hex::parse(c["reply"].as_str().unwrap()).unwrap(),
+                    c["expect"].clone(),
+                ));
+            }
+        }
+        out
+    }
+
+    /// A mouse reading with its LED zones as top-level keys, the shape of protocol.json's `expect`.
+    fn mouse_json(m: &MouseSettingsReading) -> Value {
+        let mut v = json!({
+            "profile": m.profile, "dpi_stage": m.dpi_stage, "dpi_stage_count": m.dpi_stage_count,
+            "firmware": m.firmware, "receiver_firmware": m.receiver_firmware, "polling_hz": m.polling_hz,
+            "debounce_ms": m.debounce_ms, "angle_snapping": m.angle_snapping, "angle_tuning": m.angle_tuning,
+            "dpi": m.dpi, "dpi_colors": m.dpi_colors, "liftoff": m.liftoff, "surface_id": m.surface_id,
+            "surface_params": m.surface_params, "low_warning": m.low_warning,
+        });
+        for led in &m.leds {
+            v[&led.zone] = json!({"mode": led.mode, "brightness": led.brightness, "color": led.color});
+        }
+        v
+    }
+
+    fn keyboard_json(k: &KeyboardSettingsReading) -> Value {
+        json!({
+            "profile": k.profile, "light_mode": k.light_mode, "layout_id": k.layout_id, "layout": k.layout,
+            "iso": k.iso, "firmware": k.firmware, "receiver_firmware": k.receiver_firmware,
+            "sleep_minutes": k.sleep_minutes, "low_warning": k.low_warning,
+        })
+    }
+
+    /// Every `expect` value of `captures` is in `got`.
+    fn assert_expects(got: &Value, captures: &[(String, Vec<u8>, Value)]) {
+        for (read, _, expect) in captures {
+            for (key, want) in expect.as_object().unwrap() {
+                assert_eq!(&got[key], want, "{read}: {key}");
+            }
+        }
     }
 
     fn reading(device: &str, connection: &str, percent: Option<u8>, status: &str) -> BatteryReading {
@@ -257,12 +355,9 @@ mod tests {
     #[test]
     fn reads_both_batteries_through_the_omni() {
         let core = Core::new().unwrap();
-        let (kb_rid, kb_reply, kb_expect) = capture("keyboard");
-        let (ms_rid, ms_reply, ms_expect) = capture("mouse");
-        let omni = Omni {
-            replies: vec![(kb_rid, kb_reply), (ms_rid, ms_reply)],
-            sent: RefCell::new(Vec::new()),
-        };
+        let (kb_reply, kb_expect) = capture("keyboard");
+        let (ms_reply, ms_expect) = capture("mouse");
+        let omni = Omni::new(vec![kb_reply, ms_reply]);
         let read = core.read_batteries_with(&omni).unwrap();
         let ids: Vec<&str> = read.iter().map(|b| b.device.as_str()).collect();
         assert_eq!(ids, core.device_ids());
@@ -316,7 +411,67 @@ mod tests {
         );
     }
 
+    /// The mouse on the Omni, every read answered with its capture: each value protocol.json expects arrives, and
+    /// `raw` holds every read under its devices.json name, the battery read included.
+    #[test]
+    fn reads_the_mouse_settings_through_the_omni() {
+        let core = Core::new().unwrap();
+        let device = &core.device_ids()[1];
+        let captures = settings_captures("mouse_settings");
+        let (battery, battery_expect) = capture("mouse");
+        let mut replies: Vec<Vec<u8>> = captures.iter().map(|c| c.1.clone()).collect();
+        replies.push(battery);
+        let m = core.read_mouse_settings_with(&Omni::new(replies), device).unwrap();
+        assert_eq!((m.status.as_str(), m.connection.as_str()), ("ok", "omni"));
+        assert_expects(&mouse_json(&m), &captures);
+        assert_eq!(m.low_warning.map(u64::from), battery_expect["low_warning"].as_u64());
+        let zones: Vec<&str> = m.leds.iter().map(|l| l.zone.as_str()).collect();
+        assert_eq!(zones, ["logo", "wheel", "side"], "in the order read");
+        for (read, reply, _) in &captures {
+            assert_eq!(m.raw[read], hex::format(&reply[1..]), "{read}");
+        }
+        assert!(m.raw["battery"].starts_with("12 07"));
+    }
+
+    /// The keyboard on the Omni: its profile and layout reads as captured, sleep and warning from the battery read.
+    #[test]
+    fn reads_the_keyboard_settings_through_the_omni() {
+        let core = Core::new().unwrap();
+        let device = &core.device_ids()[0];
+        let captures = settings_captures("keyboard_settings");
+        let (battery, _) = capture("keyboard");
+        let mut replies: Vec<Vec<u8>> = captures.iter().map(|c| c.1.clone()).collect();
+        replies.push(battery);
+        let k = core.read_keyboard_settings_with(&Omni::new(replies), device).unwrap();
+        assert_eq!((k.status.as_str(), k.connection.as_str()), ("ok", "omni"));
+        assert_expects(&keyboard_json(&k), &captures);
+        assert_eq!((k.sleep_minutes, k.low_warning), (Some(3), Some(20)));
+        assert!(k.raw["battery"].starts_with("12 01"));
+    }
+
+    /// Asking for the wrong kind is an error; a device not found is a status.
+    #[test]
+    fn settings_of_the_wrong_kind_or_of_no_device() {
+        let core = Core::new().unwrap();
+        let ids = core.device_ids();
+        let omni = Omni::new(Vec::new());
+        assert!(core.read_mouse_settings_with(&omni, &ids[0]).is_err());
+        assert!(core.read_keyboard_settings_with(&omni, &ids[1]).is_err());
+        struct Empty;
+        impl Transport for Empty {
+            fn enumerate(&self, _: u16, _: u16) -> Vec<DeviceInfo> {
+                Vec::new()
+            }
+            fn open(&self, _: &str) -> Result<Box<dyn HidDevice + '_>, OpenError> {
+                unreachable!("nothing is listed")
+            }
+        }
+        let m = core.read_mouse_settings_with(&Empty, &ids[1]).unwrap();
+        assert_eq!((m.status.as_str(), m.connection.as_str()), ("not-found", ""));
+    }
+
     /// A reading survives the trip to Swift and back unchanged.
+
     #[test]
     fn readings_convert_both_ways() {
         let mut r = reading("keris-ii-origin", "wired", Some(42), "ok");

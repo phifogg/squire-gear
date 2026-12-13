@@ -33,7 +33,7 @@ final class MousePageState: ObservableObject {
     var name: String { model.name }
 
     /// Read off the main thread (IOKit pumps a run loop for up to a second).
-    nonisolated static func read(_ id: String) -> MouseSettings { HIDReader().readMouseSettings(device: id).settings }
+    nonisolated static func read(_ id: String) -> MouseSettings { CoreSwitch.readMouseSettings(id) }
 
     func load(_ settings: MouseSettings, battery: Battery?) {
         self.settings = settings

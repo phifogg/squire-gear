@@ -1,6 +1,5 @@
 import SwiftUI
 import SquireCore
-import SquireHID
 
 @main
 struct SquireApp: App {
@@ -12,28 +11,7 @@ struct SquireApp: App {
             print("Rust core \(coreVersion())")
             exit(0)
         }
-        // Development aid (phase 6): `--read-batteries [N]` runs the menu bar poll (HID, then Bluetooth for a device
-        // without a value) N times (default 1) with the core CoreSwitch picks (`-core rust` for this run only), on a
-        // background queue, prints each poll, then quits. Sends only what the menu bar poll sends.
-        if let i = CommandLine.arguments.firstIndex(of: "--read-batteries") {
-            let args = CommandLine.arguments
-            let count = i + 1 < args.count ? Int(args[i + 1]) ?? 1 : 1
-            print("Core: \(CoreSwitch.label)")
-            let done = DispatchSemaphore(value: 0)
-            let bluetooth = BluetoothReader()
-            DispatchQueue.global(qos: .utility).async {
-                for n in 1...max(count, 1) {
-                    let line = CoreSwitch.poll(bluetooth: bluetooth).map { b in
-                        "\(b.device) \(b.connection.rawValue) \(b.percent.map { "\($0) %" } ?? "-") "
-                            + "charging=\(b.charging) status=\(b.status.rawValue) warn=\(b.lowWarning.map(String.init) ?? "-")"
-                    }
-                    print("\(n)/\(count): " + line.joined(separator: ", "))
-                }
-                done.signal()
-            }
-            done.wait()
-            exit(0)
-        }
+        CoreChecks.runIfAsked()   // development aids (phase 6): --read-batteries, --compare-settings
         BatteryStore.shared.start()   // poll from launch, not only when the popover opens
         Self.handleLaunchArguments()
     }
