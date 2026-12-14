@@ -596,6 +596,16 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
     captured URL.
   - `Squire --compare-firmware` (development aid, no device; two requests): both cores' answers identical
     (1c0c: device 1.00.10, receiver 7.00.07, tool 1.00.06).
+- Menu bar run with `-core rust` (2026-12-14): the app crashed on its second poll (60 s), every time, in
+  CoreFoundation (`__CFCheckCFInfoPACSignature` in `CFRunLoopAddSource`, from `IOHIDDeviceScheduleWithRunLoop`
+  under hidapi's `hid_enumerate`). hidapi keeps one IOHIDManager per process, scheduled on the run loop of the
+  thread that started it, and schedules every device a listing adds there; the app started it on the poll
+  queue's pooled worker thread. Fix in squire-io: hidapi starts once on a thread of its own that lives as long
+  as the process and never runs its run loop (`start_once`), the situation of the CLI's main thread. Under lldb:
+  crash at 61 s before, 6 minutes / 6 polls clean after. Not reproduced outside the app (plain threads and a
+  dispatch queue in a test process ran clean), so there is no automated regression test.
+  - Also seen: `SMAppService.mainApp.status` (the popover's "Launch at login" toggle) blocks the main thread
+    while SwiftUI builds the menu; once for over a minute (no icon). Swift-side, older than phase 6; open.
 
 ### Phase 7: Linux on the Rust core
 - Decision point (owner): **A** PyO3 module: squirelib becomes a thin shim over `squire_core`, the GTK 3 tray and

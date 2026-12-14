@@ -9,6 +9,9 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::CString;
 use std::num::NonZeroU32;
+use std::sync::mpsc;
+use std::sync::OnceLock;
+use std::thread;
 
 use hidapi::HidApi;
 use squire_core::transport::{DeviceInfo, HidDevice, OpenError, Transport};
@@ -24,6 +27,7 @@ pub struct HidApiTransport {
 impl HidApiTransport {
     /// Start hidapi.
     pub fn new() -> Result<Self, String> {
+        start_once()?;
         // every lookup enumerates one vendor/product pair itself, so the full scan at start is skipped
         HidApi::disable_device_discovery();
         let api = HidApi::new().map_err(|e| format!("hidapi: {e}"))?;
@@ -50,6 +54,33 @@ impl HidApiTransport {
             })
             .collect()
     }
+}
+
+/// Starts hidapi the first time on a thread of its own that lives as long as the process.
+///
+/// hidapi keeps one process-wide IOHIDManager, scheduled on the run loop of the thread that first starts it, and
+/// schedules every device a later listing adds on that same run loop. Started on a pooled thread (a dispatch queue
+/// in the app), that run loop goes away with the thread and the next listing crashes in CoreFoundation. A thread
+/// that never exits and never runs its run loop keeps it valid, as the main thread of a command-line program does.
+fn start_once() -> Result<(), String> {
+    static STARTED: OnceLock<Result<(), String>> = OnceLock::new();
+    STARTED
+        .get_or_init(|| {
+            let (tx, rx) = mpsc::channel();
+            thread::Builder::new()
+                .name("squire-hidapi".into())
+                .spawn(move || {
+                    HidApi::disable_device_discovery();
+                    let started = HidApi::new().map(drop).map_err(|e| format!("hidapi: {e}"));
+                    let _ = tx.send(started);
+                    loop {
+                        thread::park();
+                    }
+                })
+                .map_err(|e| format!("hidapi thread: {e}"))?;
+            rx.recv().map_err(|e| format!("hidapi thread: {e}"))?
+        })
+        .clone()
 }
 
 impl Transport for HidApiTransport {
