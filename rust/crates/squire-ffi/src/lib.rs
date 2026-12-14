@@ -9,14 +9,17 @@
 use std::sync::Arc;
 
 use squire_core::battery::Battery;
+use squire_core::hex;
 use squire_core::registry::Registry;
 use squire_core::session::{best_reading, Sessions};
 use squire_core::settings::Settings;
 use squire_core::transport::Transport;
 
 mod settings;
+mod writes;
 
 pub use settings::{KeyboardSettingsReading, LedReading, MouseSettingsReading};
+pub use writes::{Edit, LightingEdit};
 
 uniffi::setup_scaffolding!();
 
@@ -157,6 +160,14 @@ impl Core {
         let transport = squire_io::system().map_err(failed)?;
         self.read_keyboard_settings_with(transport.as_ref(), &device)
     }
+
+    /// The packets `edit` would send to `device` now, in sending order, as hex without the report ID. An edit built
+    /// on the current value reads the device first (its settings reads; nothing is written). An error for a value
+    /// the model refuses or a packet its write allowlist does not take.
+    pub fn plan_write(&self, device: String, edit: Edit) -> Result<Vec<String>, CoreError> {
+        let transport = squire_io::system().map_err(failed)?;
+        self.plan_write_with(transport.as_ref(), &device, &edit)
+    }
 }
 
 impl Core {
@@ -186,16 +197,41 @@ impl Core {
             Settings::Mouse(_) => Err(failed(format!("{device} is not a keyboard"))),
         }
     }
+
+    fn plan_write_with(&self, transport: &dyn Transport, device: &str, edit: &Edit) -> Result<Vec<String>, CoreError> {
+        let caps = self
+            .sessions
+            .allowlist()
+            .capabilities(device)
+            .ok_or_else(|| failed(format!("unknown device {device}")))?;
+        let change = edit.change(caps).map_err(failed)?;
+        let commands = match change.fixed_commands() {
+            Some(commands) => commands.to_vec(),
+            None => {
+                let settings = self.sessions.read_settings(transport, device).map_err(failed)?;
+                if settings.status() != "ok" {
+                    return Err(failed(format!("{device}: {}", settings.status())));
+                }
+                change.commands(&change.extract(&settings)).map_err(failed)?
+            }
+        };
+        if let Some(c) = commands.iter().find(|c| !caps.is_allowed_write(c)) {
+            return Err(failed(format!(
+                "not on the {device} write allowlist: {}",
+                hex::format(c)
+            )));
+        }
+        Ok(commands.iter().map(|c| hex::format(c)).collect())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
-    use std::collections::VecDeque;
+    use std::collections::{HashMap, VecDeque};
     use std::num::NonZeroU32;
 
     use serde_json::{json, Value};
-    use squire_core::hex;
     use squire_core::transport::{DeviceInfo, HidDevice, OpenError, DRAIN_TIMEOUT_MS};
 
     use super::*;
@@ -468,6 +504,169 @@ mod tests {
         }
         let m = core.read_mouse_settings_with(&Empty, &ids[1]).unwrap();
         assert_eq!((m.status.as_str(), m.connection.as_str()), ("not-found", ""));
+    }
+
+    /// A transport that must not be touched: edits whose packets do not depend on a read.
+    struct NoDevice;
+
+    impl Transport for NoDevice {
+        fn enumerate(&self, _: u16, _: u16) -> Vec<DeviceInfo> {
+            panic!("a fixed edit must not look for a device")
+        }
+        fn open(&self, _: &str) -> Result<Box<dyn HidDevice + '_>, OpenError> {
+            panic!("a fixed edit must not open a device")
+        }
+    }
+
+    fn golden(device: &str, capability: &str, builder: &str) -> Vec<Value> {
+        let all: Value = serde_json::from_str(include_str!("../../../../tests/golden/builders.json")).unwrap();
+        all[device][capability][builder].as_array().unwrap().clone()
+    }
+
+    fn int(v: &Value) -> i64 {
+        v.as_i64().unwrap()
+    }
+
+    fn text(v: &Value) -> Option<String> {
+        v.as_str().map(str::to_owned)
+    }
+
+    /// The packets planned for each case match the golden ones; a refused case is refused. Every case is fixed.
+    fn check_fixed(device: &str, cases: &[Value], edit: impl Fn(&Value) -> Edit) -> usize {
+        let core = Core::new().unwrap();
+        for case in cases {
+            let planned = core.plan_write_with(&NoDevice, device, &edit(case));
+            match case.get("packets") {
+                Some(packets) => assert_eq!(json!(planned.unwrap()), *packets, "{case}"),
+                None => assert!(planned.is_err(), "{case}: should be refused"),
+            }
+        }
+        cases.len()
+    }
+
+    /// Every edit whose packets need no read gives the golden packets for the same values, without a device.
+    #[test]
+    fn fixed_edits_plan_the_golden_packets() {
+        let (ms, kb) = ("keris-ii-origin", "falchion-rx-lp");
+        let mut n = 0;
+        n += check_fixed(ms, &golden(ms, "led_zones", "command"), |c| {
+            let a = &c["args"];
+            Edit::Led {
+                zone: text(&a[0]).unwrap(),
+                mode: text(&a[1]).unwrap(),
+                brightness: int(&a[2]),
+                color: text(&a[3]).unwrap(),
+            }
+        });
+        n += check_fixed(ms, &golden(ms, "power", "command"), |c| Edit::Power {
+            off_minutes: c["args"][0].as_i64(),
+            low_warning: int(&c["args"][1]),
+        });
+        n += check_fixed(ms, &golden(ms, "polling", "command"), |c| Edit::Polling {
+            hz: int(&c["args"][0]),
+        });
+        n += check_fixed(ms, &golden(ms, "sensor", "snapping_command"), |c| Edit::AngleSnapping {
+            on: c["args"][0].as_bool().unwrap(),
+        });
+        n += check_fixed(ms, &golden(ms, "sensor", "tuning_command"), |c| Edit::AngleTuning {
+            degrees: int(&c["args"][0]),
+        });
+        n += check_fixed(kb, &golden(kb, "kb_sleep", "command"), |c| Edit::KbSleep {
+            minutes: c["args"][0].as_i64(),
+        });
+        n += check_fixed(kb, &golden(kb, "kb_warning", "command"), |c| Edit::KbWarning {
+            percent: int(&c["args"][0]),
+        });
+        n += check_fixed(kb, &golden(kb, "kb_lighting", "value+packets"), |c| {
+            let k = &c["kwargs"];
+            Edit::KbLighting {
+                light: LightingEdit {
+                    effect: text(&k["effect"]).unwrap(),
+                    brightness: k["brightness"].as_i64().unwrap_or(100),
+                    color: text(&k["color"]),
+                    speed: text(&k["speed"]),
+                    gradient: text(&k["gradient"]),
+                    direction: text(&k["direction"]),
+                    thickness: text(&k["thickness"]),
+                    mode: text(&k["mode"]),
+                    color2: text(&k["color2"]),
+                    background: text(&k["background"]),
+                },
+            }
+        });
+        assert!(n > 300, "{n} cases");
+    }
+
+    /// Per-key colours: key id -> `#rrggbb` becomes the golden packet; a key outside the matrix is refused.
+    #[test]
+    fn per_key_edits_plan_the_golden_packet() {
+        let core = Core::new().unwrap();
+        let kb = "falchion-rx-lp";
+        let one = golden(kb, "per_key", "packets")
+            .into_iter()
+            .find(|c| c["keys"] == "one key")
+            .unwrap();
+        let edit = Edit::KbKeys {
+            colours: HashMap::from([(0x01, "#123456".to_owned())]),
+        };
+        assert_eq!(
+            json!(core.plan_write_with(&NoDevice, kb, &edit).unwrap()),
+            one["packets"]
+        );
+        let outside = Edit::KbKeys {
+            colours: HashMap::from([(0x00, "#123456".to_owned())]),
+        };
+        assert!(core.plan_write_with(&NoDevice, kb, &outside).is_err());
+    }
+
+    /// Edits built on the value read just before: the mouse on the Omni answers with protocol.json's captures, and
+    /// each plan uses what it read (the stage's colour, the surface, the lift-off).
+    #[test]
+    fn built_edits_use_the_value_read_before() {
+        let core = Core::new().unwrap();
+        let ms = &core.device_ids()[1];
+        let (battery, _) = capture("mouse");
+        let mut replies: Vec<Vec<u8>> = settings_captures("mouse_settings").into_iter().map(|c| c.1).collect();
+        replies.push(battery);
+        let omni = Omni::new(replies);
+        let plan = |edit: Edit| core.plan_write_with(&omni, ms, &edit);
+        // stage 2 reads 800 dpi in #c100ff; 1600 dpi = (1600 - 50) / 50 = 31 = 0x1f
+        let kept = plan(Edit::Dpi {
+            stage: 2,
+            dpi: 1600,
+            color: None,
+        });
+        assert_eq!(kept.unwrap(), ["51 31 01 00 1f 00 c1 00 ff"]);
+        let chosen = plan(Edit::Dpi {
+            stage: 2,
+            dpi: 1600,
+            color: Some("#00ff00".into()),
+        });
+        assert_eq!(chosen.unwrap(), ["51 31 01 00 1f 00 00 ff 00"]);
+        // no surface is set: lift-off alone, with the model's "no surface" id
+        let liftoff = plan(Edit::Liftoff { liftoff: "high".into() });
+        assert_eq!(liftoff.unwrap(), ["51 35 ff 00 ff 01"]);
+        let surface = golden("keris-ii-origin", "surface", "surface_command")
+            .into_iter()
+            .find(|c| c["args"] == json!([1, "low"]))
+            .unwrap();
+        assert_eq!(json!(plan(Edit::Surface { id: 1 }).unwrap()), surface["packets"]);
+        assert_eq!(plan(Edit::ActiveStage { stage: 2 }).unwrap(), ["51 31 09 00 02"]);
+        assert!(plan(Edit::ActiveStage { stage: 5 }).is_err(), "only stages 1-4");
+    }
+
+    /// A built edit with no device to read from is not planned.
+    #[test]
+    fn built_edits_need_the_device() {
+        let core = Core::new().unwrap();
+        let ms = &core.device_ids()[1];
+        let omni = Omni::new(Vec::new());
+        let dpi = Edit::Dpi {
+            stage: 1,
+            dpi: 800,
+            color: None,
+        };
+        assert!(core.plan_write_with(&omni, ms, &dpi).is_err());
     }
 
     /// A reading survives the trip to Swift and back unchanged.
