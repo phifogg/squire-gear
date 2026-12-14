@@ -145,7 +145,7 @@ final class SettingsStore: ObservableObject {
                 }
             } else {
                 // IOKit reads pump a run loop for up to a second or so: keep them off the main thread.
-                batteries = HIDReader().read().batteries
+                batteries = CoreSwitch.readBatteries()
                 for (id, kind) in kinds {
                     switch kind {
                     case .mouse: mice[id] = MousePageState.read(id)
@@ -162,7 +162,7 @@ final class SettingsStore: ObservableObject {
         hasRead = true
         // Over Bluetooth only the menu bar's reading exists (no settings): show that level in the sidebar.
         let bluetooth = demo ? [] : BatteryStore.shared.batteries.filter { $0.connection == .bluetooth }
-        let merged = Bluetooth.merge(hid: batteries, bluetooth: bluetooth, order: order)
+        let merged = CoreSwitch.merge(hid: batteries, bluetooth: bluetooth, order: order)
         self.batteries = Dictionary(merged.map { ($0.device, $0) }, uniquingKeysWith: { first, _ in first })
         for (id, page) in pages {
             switch page {
