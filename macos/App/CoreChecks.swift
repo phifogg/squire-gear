@@ -7,7 +7,7 @@ import SquireHID
 /// sends anyway (battery poll, settings reads); nothing is written. `--compare-firmware` is the one that goes online.
 enum CoreChecks {
     /// `--read-batteries [N]`: the menu bar poll (HID, then Bluetooth for a device without a value) N times with
-    /// the core CoreSwitch picks (`-core rust` for this run only).
+    /// the core CoreSwitch picks (`-core swift` for the Swift core, this run only).
     /// `--compare-settings [N]`: every device's settings read N times with both cores in turn, field by field.
     /// `--compare-writes`: the packets both cores would send for a set of sample edits of every kind, built on what
     /// each reads from the device now. Only reads are sent.
