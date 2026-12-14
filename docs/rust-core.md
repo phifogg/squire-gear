@@ -502,8 +502,9 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
   low-battery notices (UserDefaults state), the firmware check.
   - Tests: squire-ffi reads both devices through a fake Omni answering with protocol.json's captures; merge and
     conversion round trip.
-  - `--demo --screenshot` (mouse, keyboard, keyboard edit, wheel): byte-identical for main, the Swift core and
-    `-core rust`.
+  - `--demo --screenshot`: byte-identical for main, the Swift core and `-core rust`. Corrected 2026-12-14: the
+    four arguments used (none, `keyboard`, `keyboard edit`, `wheel`) gave only two distinct views, the keyboard
+    page and the mouse's wheel zone (see step 3b).
   - `Squire [-core rust] --read-batteries [N]` (development aid): the menu bar poll (`CoreSwitch.poll`: HID, then
     Bluetooth for a device without a value, merged) N times on a background queue, printed. On the owner's Mac (2026-12-13, both devices on the Omni, debug build): 60 polls per core in
     one process, no crash, all 120 `ok` and line for line identical (keyboard 38 %, mouse 55 %, warning 20 %);
@@ -550,6 +551,21 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
   - Both devices on the Omni (owner's Mac, 2026-12-14): all 41 sample edits plan identical packets in both
     cores, built on what each read (lift-off kept surface 0b and its parameters, surface kept high lift-off, DPI
     stage 1 kept its colour; rainbow / ripple three chunks, quicksand two, 20 keys two per-key packets).
+- Step 3b, Apply (2026-12-14; nothing written to a device yet): `Core.write(device, edit, save)` runs
+  `write_verified` and returns `WriteOutcome` (status, packets sent, saved, message, the settings read back).
+  squire-core's `WriteResult` gained `after_settings` (not in `--json`), and the read-back keeps each reply in
+  `raw` (the keyboard page needs `raw["battery"]` after a sleep or warning change). The pages' Apply loops call
+  `CoreSwitch.writeMouse` / `writeKeyboard`; order, the single save with the last edit, no save for per-key
+  colours and the lighting memory stay in Swift.
+  - Tests: a matching write is read back and saved (`03 51 31 04 00 03`, `03 50 03`); a mismatch is not saved
+    and sends no save; a refused value sends nothing; a silent device writes nothing; a keyboard sleep write
+    keeps the battery reply read back.
+  - Screenshots, retaken at the display's new scale (1x) against a fresh main build: every view identical for
+    both cores, each taken up to three times (the window's focus state now varies between captures). Only three
+    distinct images came out of seven views: the dev aid's sample edits and page switch (scheduled 1.5 s after
+    launch) do not show on main either, so the views are the keyboard page and the mouse's wheel zone.
+  - Open: the owner's go for the first writes through the Rust core (one unsaved round trip per edit kind, one
+    save per device with unchanged values, the keyboard's before any lighting write); Apply in the window.
 
 ### Phase 7: Linux on the Rust core
 - Decision point (owner): **A** PyO3 module: squirelib becomes a thin shim over `squire_core`, the GTK 3 tray and

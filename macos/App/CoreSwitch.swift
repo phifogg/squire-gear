@@ -8,9 +8,10 @@ import SquireHID
 ///     defaults write io.github.phifogg.squire core rust     # Rust core
 ///     defaults delete io.github.phifogg.squire core         # back to the Swift core (the default)
 ///
-/// Moved so far: the battery reads (menu bar poll, the settings window's sidebar) with the Bluetooth merge, and the
-/// settings reads (the settings window's pages, the firmware check's installed versions). Apply and the
-/// low-battery notices still run on the Swift core.
+/// Moved so far: the battery reads (menu bar poll, the settings window's sidebar) with the Bluetooth merge, the
+/// settings reads (the settings window's pages, the firmware check's installed versions) and Apply's writes (one
+/// verified write per edit; the order, the single save and the lighting memory stay in the pages). The low-battery
+/// notices still run on the Swift core.
 enum CoreSwitch {
     static let key = "core"
 
@@ -78,6 +79,45 @@ enum CoreSwitch {
     static func rustPlan(_ id: String, _ edit: Edit) -> Result<[String], Error> {
         guard let rust else { return .failure(CoreError.Failed(message: "Rust core unavailable")) }
         return Result { try rust.planWrite(device: id, edit: edit) }
+    }
+
+    /// One verified write of a mouse edit (Apply). Blocks: call it off the main thread.
+    static func writeMouse(_ change: SettingChange, save: Bool, device: String) -> WriteResult {
+        guard usesRust else { return HIDReader().write(change, save: save, device: device).result }
+        guard let rust else { return WriteResult(status: .error, message: "Rust core unavailable") }
+        do {
+            let out = try rust.write(device: device, edit: Edit(change), save: save)
+            var result = WriteResult(status: WriteResult.Status(rawValue: out.status) ?? .error, sent: out.sent,
+                                     saved: out.saved, message: out.message)
+            if let back = out.mouseAfter.map(MouseSettings.init) {
+                result.readBack = back
+                if case .led(let zone, _) = change { result.after = back.leds[zone] }
+            }
+            return result
+        } catch {
+            return WriteResult(status: .error, message: message(error))
+        }
+    }
+
+    /// One verified write of a keyboard edit (Apply). Blocks: call it off the main thread.
+    static func writeKeyboard(_ change: KeyboardChange, save: Bool, device: String) -> KeyboardWriteResult {
+        guard usesRust else { return HIDReader().writeKeyboard(change, save: save, device: device).result }
+        guard let rust else { return KeyboardWriteResult(status: .error, message: "Rust core unavailable") }
+        do {
+            let out = try rust.write(device: device, edit: Edit(change), save: save)
+            var result = KeyboardWriteResult(status: WriteResult.Status(rawValue: out.status) ?? .error, sent: out.sent,
+                                             saved: out.saved, message: out.message)
+            result.after = out.keyboardAfter.map(KeyboardSettings.init)
+            return result
+        } catch {
+            return KeyboardWriteResult(status: .error, message: message(error))
+        }
+    }
+
+    /// The reason a Rust call failed, without the error type around it.
+    private static func message(_ error: Error) -> String {
+        if case CoreError.Failed(let message) = error { return message }
+        return "\(error)"
     }
 
     /// One menu bar poll: HID first; Bluetooth only for a device without a value from the Omni or the cable.

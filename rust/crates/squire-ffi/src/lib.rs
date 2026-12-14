@@ -19,7 +19,7 @@ mod settings;
 mod writes;
 
 pub use settings::{KeyboardSettingsReading, LedReading, MouseSettingsReading};
-pub use writes::{Edit, LightingEdit};
+pub use writes::{Edit, LightingEdit, WriteOutcome};
 
 uniffi::setup_scaffolding!();
 
@@ -168,6 +168,15 @@ impl Core {
         let transport = squire_io::system().map_err(failed)?;
         self.plan_write_with(transport.as_ref(), &device, &edit)
     }
+
+    /// Write `edit` to `device` the verified way: awake check, the reads it depends on, the write (each chunk echoed
+    /// or acknowledged before the next), read back, and with `save` the save, only if the read-back matched. Takes
+    /// the device lock and blocks. A device asleep or a mismatch is a status; an error only for an edit refused
+    /// before anything is sent.
+    pub fn write(&self, device: String, edit: Edit, save: bool) -> Result<WriteOutcome, CoreError> {
+        let transport = squire_io::system().map_err(failed)?;
+        self.write_with(transport.as_ref(), &device, &edit, save)
+    }
 }
 
 impl Core {
@@ -223,6 +232,26 @@ impl Core {
         }
         Ok(commands.iter().map(|c| hex::format(c)).collect())
     }
+
+    fn write_with(
+        &self,
+        transport: &dyn Transport,
+        device: &str,
+        edit: &Edit,
+        save: bool,
+    ) -> Result<WriteOutcome, CoreError> {
+        let caps = self
+            .sessions
+            .allowlist()
+            .capabilities(device)
+            .ok_or_else(|| failed(format!("unknown device {device}")))?;
+        let change = edit.change(caps).map_err(failed)?;
+        let result = self
+            .sessions
+            .write_verified(transport, &change, device, save, false)
+            .map_err(failed)?;
+        Ok(result.into())
+    }
 }
 
 #[cfg(test)]
@@ -243,8 +272,12 @@ mod tests {
         assert!(!core_version().is_empty());
     }
 
+    /// Writes and saves, which the fake Omni echoes when no capture answers them.
+    const WRITES: [u8; 2] = [0x51, 0x50];
+
     /// The Omni's vendor interface: a packet is answered with the first capture echoing its report ID and its
-    /// first three command bytes.
+    /// first three command bytes; a write or save without one is echoed (the device takes it, its reads stay as
+    /// captured).
     struct Omni {
         replies: Vec<Vec<u8>>,
         sent: RefCell<Vec<Vec<u8>>>,
@@ -273,6 +306,7 @@ mod tests {
                 .iter()
                 .find(|r| r[..4] == data[..4])
                 .cloned()
+                .or_else(|| WRITES.contains(&data[1]).then(|| data.to_vec()))
                 .into_iter()
                 .collect();
             Ok(data.len())
@@ -667,6 +701,72 @@ mod tests {
             color: None,
         };
         assert!(core.plan_write_with(&omni, ms, &dpi).is_err());
+    }
+
+    /// The mouse on the Omni with its captures, taking every write.
+    fn mouse_omni() -> Omni {
+        let (battery, _) = capture("mouse");
+        let mut replies: Vec<Vec<u8>> = settings_captures("mouse_settings").into_iter().map(|c| c.1).collect();
+        replies.push(battery);
+        Omni::new(replies)
+    }
+
+    /// A write whose read-back shows the new value is ok and saved, and the settings read back come with it.
+    #[test]
+    fn a_matching_write_is_saved_and_read_back() {
+        let core = Core::new().unwrap();
+        let ms = &core.device_ids()[1];
+        let omni = mouse_omni();
+        let out = core.write_with(&omni, ms, &Edit::Polling { hz: 1000 }, true).unwrap();
+        assert_eq!((out.status.as_str(), out.saved), ("ok", true), "{}", out.message);
+        assert_eq!(out.sent, ["03 51 31 04 00 03", "03 50 03"]);
+        let after = out.mouse_after.expect("read back");
+        assert_eq!(after.polling_hz, Some(1000));
+        assert!(out.keyboard_after.is_none());
+    }
+
+    /// A read-back that differs is a mismatch: nothing is saved, and the save is not sent.
+    #[test]
+    fn a_mismatch_is_not_saved() {
+        let core = Core::new().unwrap();
+        let ms = &core.device_ids()[1];
+        let omni = mouse_omni();
+        let out = core.write_with(&omni, ms, &Edit::Polling { hz: 125 }, true).unwrap();
+        assert_eq!((out.status.as_str(), out.saved), ("mismatch", false));
+        assert_eq!(out.sent, ["03 51 31 04 00 00"]);
+        assert!(omni.sent.borrow().iter().all(|p| p[1] != 0x50), "no save sent");
+    }
+
+    /// A keyboard write reads back the reply it depends on, kept in `raw` under the read's name, as the keyboard
+    /// page needs it after a sleep or warning change.
+    #[test]
+    fn a_keyboard_write_keeps_the_reply_read_back() {
+        let core = Core::new().unwrap();
+        let kb = &core.device_ids()[0];
+        let (battery, _) = capture("keyboard");
+        let omni = Omni::new(vec![battery.clone()]);
+        let out = core
+            .write_with(&omni, kb, &Edit::KbSleep { minutes: Some(3) }, false)
+            .unwrap();
+        assert_eq!((out.status.as_str(), out.saved), ("ok", false), "{}", out.message);
+        let after = out.keyboard_after.expect("read back");
+        assert_eq!(after.sleep_minutes, Some(3));
+        assert_eq!(after.raw["battery"], hex::format(&battery[1..]));
+    }
+
+    /// A refused value sends nothing at all; a device that does not answer is a status, not an error.
+    #[test]
+    fn refused_or_unanswered_writes() {
+        let core = Core::new().unwrap();
+        let ms = &core.device_ids()[1];
+        let omni = mouse_omni();
+        assert!(core.write_with(&omni, ms, &Edit::Polling { hz: 300 }, false).is_err());
+        assert!(omni.sent.borrow().is_empty());
+        let silent = Omni::new(Vec::new());
+        let out = core.write_with(&silent, ms, &Edit::Polling { hz: 1000 }, true).unwrap();
+        assert_ne!(out.status, "ok");
+        assert!(!out.saved);
+        assert!(silent.sent.borrow().iter().all(|p| p[1] != 0x51), "nothing written");
     }
 
     /// A reading survives the trip to Swift and back unchanged.
