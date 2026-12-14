@@ -9,15 +9,18 @@
 use std::sync::Arc;
 
 use squire_core::battery::{check_low_battery, Battery, Notified};
+use squire_core::firmware::gearlink_pids;
 use squire_core::hex;
 use squire_core::registry::Registry;
 use squire_core::session::{best_reading, Sessions};
 use squire_core::settings::Settings;
 use squire_core::transport::Transport;
 
+mod firmware;
 mod settings;
 mod writes;
 
+pub use firmware::PublishedFirmware;
 pub use settings::{KeyboardSettingsReading, LedReading, MouseSettingsReading};
 pub use writes::{Edit, LightingEdit, WriteOutcome};
 
@@ -167,6 +170,15 @@ impl Core {
             .iter()
             .map(|d| d.id().to_owned())
             .collect()
+    }
+
+    /// What ASUS publishes for every model that names Gear Link as its update source, sorted by cable pid: one
+    /// HTTPS request carrying those pids and nothing else. No such model: no request, an empty list. Blocks for up
+    /// to the request's timeout.
+    pub fn fetch_firmware(&self) -> Result<Vec<PublishedFirmware>, CoreError> {
+        let pids = gearlink_pids(self.sessions.registry());
+        let body = squire_io::net::fetch_gearlink(&pids).map_err(failed)?;
+        firmware::published(&body).map_err(failed)
     }
 
     /// The battery of every device found over HID (receiver, then cable), in model order; a device not found has
@@ -382,6 +394,32 @@ mod tests {
 
     fn protocol() -> Value {
         serde_json::from_str(include_str!("../../../../protocol.json")).expect("protocol.json parses")
+    }
+
+    /// Gear Link's captured answer arrives as one record for the mouse's cable pid; the core's pid list is the
+    /// one that capture was asked for.
+    #[test]
+    fn published_firmware_from_the_captured_answer() {
+        let gearlink = &protocol()["firmware"]["gearlink"];
+        let found = firmware::published(&gearlink["answer"]).unwrap();
+        assert_eq!(
+            found,
+            vec![PublishedFirmware {
+                pid: 0x1c0c,
+                device: Some("1.00.10".into()),
+                receiver: Some("7.00.07".into()),
+                tool: Some("1.00.06".into()),
+                tool_name: Some("ROG KERIS II ORIGIN Firmware Update Tool v1.0.0.6.zip".into()),
+                published: Some("Mon, 15 Jun 2026 07:28:41 GMT".into()),
+            }]
+        );
+        let pids = gearlink_pids(&Registry::bundled().unwrap());
+        assert_eq!(
+            squire_core::firmware::gearlink_url(&pids),
+            gearlink["url"].as_str().unwrap()
+        );
+        assert!(firmware::published(&serde_json::json!({"pid": "7180"})).is_err());
+        assert_eq!(firmware::published(&serde_json::json!([])).unwrap(), vec![]);
     }
 
     /// The first Omni battery capture of `device` (keyboard | mouse) in protocol.json: (reply, expect).

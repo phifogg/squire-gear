@@ -11,7 +11,8 @@ import SquireHID
 /// Moved so far: the battery reads (menu bar poll, the settings window's sidebar) with the Bluetooth merge, the
 /// settings reads (the settings window's pages, the firmware check's installed versions), Apply's writes (one
 /// verified write per edit; the order, the single save and the lighting memory stay in the pages) and the
-/// low-battery rule (which devices to notify; the notified set stays in UserDefaults).
+/// low-battery rule (which devices to notify; the notified set stays in UserDefaults) and the firmware check's
+/// request to Gear Link (comparing and notifying stay in Swift).
 enum CoreSwitch {
     static let key = "core"
 
@@ -157,6 +158,42 @@ enum CoreSwitch {
 
     /// One menu bar poll: HID first; Bluetooth only for a device without a value from the Omni or the cable.
     /// Blocks: call it from one background queue at a time (BluetoothReader's rule).
+    /// What Gear Link publishes for the bundled models, keyed by cable pid: one HTTPS request carrying those pids
+    /// (User-Agent "Squire"), none if no model names Gear Link.
+    static func fetchFirmware() async throws -> [UInt16: Firmware.Published] {
+        usesRust ? try await rustFetchFirmware() : try await swiftFetchFirmware()
+    }
+
+    static func swiftFetchFirmware() async throws -> [UInt16: Firmware.Published] {
+        let pids = Firmware.gearlinkPIDs(DeviceModels.bundled)
+        guard !pids.isEmpty else { return [:] }
+        var request = URLRequest(url: Firmware.gearlinkURL(pids: pids), timeoutInterval: 10)
+        request.setValue("Squire", forHTTPHeaderField: "User-Agent")   // the pid is all that is sent
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            throw URLError(.badServerResponse)
+        }
+        return try Firmware.parseGearlink(data)
+    }
+
+    /// The Rust core's request, made on a background thread (it blocks for up to its timeout).
+    static func rustFetchFirmware() async throws -> [UInt16: Firmware.Published] {
+        guard let rust else { throw CoreFailure(message: "Rust core unavailable") }
+        let found: [PublishedFirmware]
+        do {
+            found = try await Task.detached { try rust.fetchFirmware() }.value
+        } catch {
+            throw CoreFailure(message: message(error))
+        }
+        var published: [UInt16: Firmware.Published] = [:]
+        for p in found {
+            published[p.pid] = Firmware.Published(device: p.device, receiver: p.receiver, tool: p.tool,
+                                                  toolName: p.toolName, published: p.published)
+        }
+        return published
+    }
+
     static func poll(bluetooth: BluetoothReader) -> [Battery] {
         let hid = readBatteries()
         let missing = DeviceModels.bundled.ids.filter { device in hid.first { $0.device == device }?.percent == nil }
@@ -284,6 +321,12 @@ extension Edit {
         case .keys(let keys): self = .kbKeys(colours: keys)
         }
     }
+}
+
+/// A Rust core error with its message as the description the window shows.
+struct CoreFailure: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
 }
 
 /// The Rust core's low-battery rule under a name that does not clash with `CoreSwitch.lowBattery`.

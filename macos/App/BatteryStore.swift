@@ -136,18 +136,7 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
         let now = Date().timeIntervalSince1970
         var state = firmwareState
         do {
-            var published: [UInt16: Firmware.Published] = [:]
-            let pids = Firmware.gearlinkPIDs(models)
-            if !pids.isEmpty {
-                var request = URLRequest(url: Firmware.gearlinkURL(pids: pids), timeoutInterval: 10)
-                request.setValue("Squire", forHTTPHeaderField: "User-Agent")   // the pid is all that is sent
-                request.setValue("application/json", forHTTPHeaderField: "Accept")
-                let (data, response) = try await URLSession.shared.data(for: request)
-                if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                    throw URLError(.badServerResponse)
-                }
-                published = try Firmware.parseGearlink(data)
-            }
+            let published = try await CoreSwitch.fetchFirmware()
             let checks = Firmware.compare(models, installed: installed, published: published)
             let fresh = Firmware.record(checks, in: &state, now: now)
             for check in fresh {

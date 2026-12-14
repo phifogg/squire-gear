@@ -93,6 +93,7 @@ Squire.app/Contents/MacOS/Squire --compare-settings [N]   # settings read with b
 Squire.app/Contents/MacOS/Squire --compare-writes   # packets both cores would send for sample edits (reads only)
 Squire.app/Contents/MacOS/Squire --write-check [--run]   # every write kind via Rust + restore; plan only without --run
 Squire.app/Contents/MacOS/Squire --compare-low-battery   # both cores' low-battery rule over 2040 cases (no device)
+Squire.app/Contents/MacOS/Squire --compare-firmware   # Gear Link request once per core, answers compared (online)
 defaults write io.github.phifogg.squire core rust   # hidden switch: the app reads with the Rust core (delete = Swift)
 ./install.sh ~/SwiftBar                        # install / update the SwiftBar plugin (macOS)
 "$HOME/Library/Application Support/squire-gear/venv/bin/python" ".../squire.py" --list   # macOS: venv, not system python
