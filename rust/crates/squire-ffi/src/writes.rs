@@ -5,6 +5,45 @@ use std::collections::HashMap;
 
 use squire_core::capabilities::kb_lighting::LightingOptions;
 use squire_core::capabilities::{Change, DeviceCapabilities, Refused};
+use squire_core::session::WriteResult;
+use squire_core::settings::Settings;
+
+use crate::settings::{KeyboardSettingsReading, MouseSettingsReading};
+
+/// What a write did.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct WriteOutcome {
+    /// ok | mismatch | asleep | no-response | no-access | not-found | error.
+    pub status: String,
+    /// Every packet sent, as hex with the report ID.
+    pub sent: Vec<String>,
+    /// The save was sent and echoed.
+    pub saved: bool,
+    /// What went wrong, or a remark.
+    pub message: String,
+    /// A mouse's settings as read back (only the fields of the edit's reads are filled).
+    pub mouse_after: Option<MouseSettingsReading>,
+    /// A keyboard's settings as read back (only the fields of the edit's reads are filled).
+    pub keyboard_after: Option<KeyboardSettingsReading>,
+}
+
+impl From<WriteResult> for WriteOutcome {
+    fn from(r: WriteResult) -> Self {
+        let (mouse_after, keyboard_after) = match r.after_settings {
+            Some(Settings::Mouse(m)) => (Some(m.into()), None),
+            Some(Settings::Keyboard(k)) => (None, Some(k.into())),
+            None => (None, None),
+        };
+        WriteOutcome {
+            status: r.status,
+            sent: r.sent,
+            saved: r.saved,
+            message: r.message,
+            mouse_after,
+            keyboard_after,
+        }
+    }
+}
 
 /// A keyboard lighting edit, the fields of the remembered lighting file. A field the effect does not use is `None`.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
