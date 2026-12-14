@@ -575,7 +575,11 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
     active stage, stage count, lift-off (surface kept), surface (lift-off kept). Read afterwards: both devices as
     before the run.
   - Apply in the settings window with `-core rust --settings` (owner, 2026-12-14): working.
-  - Open: writes on the cable.
+  - Keyboard on the cable, mouse on the Omni (2026-12-14, owner's go): 31 writes, all `ok`, the keyboard's ten
+    steps (save, lighting chunks, per-key) over the cable. Read afterwards: both devices at the restored values.
+  - Mouse on the cable, keyboard on the Omni (2026-12-14, owner's go): 31 writes, all `ok`, the mouse's 21 steps
+    (save, every setting and its restore) over the cable. Read afterwards: both devices at the restored values.
+    Every write kind has now passed on the Omni and on the cable.
 - Step 4, low-battery notices (2026-12-14): `low_battery(batteries, notified)` (squire-ffi, no device) runs the
   core's rule and returns the notices (title and body as the app showed them) and the notified set. The set stays
   in the app's UserDefaults (`notificationState`), not in notified.json: sharing it with the CLI would change
