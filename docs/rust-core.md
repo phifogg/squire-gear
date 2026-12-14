@@ -583,6 +583,15 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
   - Tests: once per discharge, not twice while low, asleep keeps the flag, charging resets it, 0 never warns.
   - `Squire --compare-low-battery` (development aid, no device): both rules over every level 0-100 and asleep,
     warning level none / 0 / 10 / 20 / 50, charging, notified or not: 2040 cases, 0 different.
+- Step 5, the firmware check's request (2026-12-14): `Core::fetch_firmware()` asks Gear Link for the bundled
+  models' cable pids through squire-io's `fetch_gearlink` (ureq + rustls, User-Agent "Squire", 10 s) and returns
+  the parsed entries per pid. `BatteryStore` gets them from `CoreSwitch.fetchFirmware()`; reading the installed
+  versions (step 2), comparing, the state and the notices stay as they were. A Rust error reaches the window as
+  its plain message.
+  - Test: protocol.json's captured Gear Link answer gives one record for 1c0c, and the core's pid list builds the
+    captured URL.
+  - `Squire --compare-firmware` (development aid, no device; two requests): both cores' answers identical
+    (1c0c: device 1.00.10, receiver 7.00.07, tool 1.00.06).
 
 ### Phase 7: Linux on the Rust core
 - Decision point (owner): **A** PyO3 module: squirelib becomes a thin shim over `squire_core`, the GTK 3 tray and

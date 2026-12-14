@@ -4,7 +4,7 @@ import SquireHID
 
 /// Development aids for phase 6 (docs/rust-core.md): compare the Swift and the Rust core on the devices attached.
 /// Each runs on a background queue like the app's reads, prints, then quits. They send only the reads the app
-/// sends anyway (battery poll, settings reads); nothing is written.
+/// sends anyway (battery poll, settings reads); nothing is written. `--compare-firmware` is the one that goes online.
 enum CoreChecks {
     /// `--read-batteries [N]`: the menu bar poll (HID, then Bluetooth for a device without a value) N times with
     /// the core CoreSwitch picks (`-core rust` for this run only).
@@ -14,10 +14,12 @@ enum CoreChecks {
     /// `--write-check [--run]`: see CoreWriteCheck; without `--run` reads only.
     /// `--compare-low-battery`: both cores' low-battery rule over every level, warning level, charging flag and
     /// notified state. No device needed.
+    /// `--compare-firmware`: the firmware check's request to Gear Link, once through each core (two requests, the
+    /// cable pids only), answers compared. No device needed.
     static func runIfAsked() {
         let args = CommandLine.arguments
         for flag in ["--read-batteries", "--compare-settings", "--compare-writes", "--write-check",
-                     "--compare-low-battery"] {
+                     "--compare-low-battery", "--compare-firmware"] {
             guard let i = args.firstIndex(of: flag) else { continue }
             let count = max(i + 1 < args.count ? Int(args[i + 1]) ?? 1 : 1, 1)
             let done = DispatchSemaphore(value: 0)
@@ -27,6 +29,7 @@ enum CoreChecks {
                 case "--compare-settings": compareSettings(count)
                 case "--write-check": CoreWriteCheck.run(send: args.contains("--run"))
                 case "--compare-low-battery": compareLowBattery()
+                case "--compare-firmware": compareFirmware()
                 default: compareWrites()
                 }
                 done.signal()
@@ -212,5 +215,38 @@ enum CoreChecks {
             }
         }
         print("Low-battery rule, Swift core vs Rust \(coreVersion()): \(cases) cases, \(different) different")
+    }
+
+    private static func compareFirmware() {
+        func fetch(_ request: @escaping () async throws -> [UInt16: Firmware.Published])
+            -> Result<[UInt16: Firmware.Published], Error> {
+            let done = DispatchSemaphore(value: 0)
+            nonisolated(unsafe) var result: Result<[UInt16: Firmware.Published], Error> = .success([:])
+            Task.detached {
+                do { result = .success(try await request()) } catch { result = .failure(error) }
+                done.signal()
+            }
+            done.wait()
+            return result
+        }
+        let swift = fetch(CoreSwitch.swiftFetchFirmware)
+        let rust = fetch(CoreSwitch.rustFetchFirmware)
+        func show(_ r: Result<[UInt16: Firmware.Published], Error>) -> String {
+            switch r {
+            case .success(let found):
+                return found.keys.sorted().map { pid in
+                    let p = found[pid]!
+                    return String(format: "%04x", pid) + ": device \(p.device ?? "-") receiver \(p.receiver ?? "-") "
+                        + "tool \(p.tool ?? "-") \(p.toolName ?? "-") (\(p.published ?? "-"))"
+                }.joined(separator: "\n  ")
+            case .failure(let error): return "failed: \(error.localizedDescription)"
+            }
+        }
+        print("Swift:\n  \(show(swift))\nRust \(coreVersion()):\n  \(show(rust))")
+        if case .success(let a) = swift, case .success(let b) = rust {
+            print(a == b ? "identical" : "DIFFERENT")
+        } else {
+            print("not compared (a request failed)")
+        }
     }
 }

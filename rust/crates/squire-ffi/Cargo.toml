@@ -15,7 +15,5 @@ crate-type = ["lib", "staticlib"]
 [dependencies]
 squire-core = { path = "../squire-core" }
 squire-io = { path = "../squire-io" }
-uniffi = { version = "0.33", default-features = false, features = ["macro-scaffolding"] }   # no cargo-metadata: only the generator needs it
-
-[dev-dependencies]
 serde_json = "1"
+uniffi = { version = "0.33", default-features = false, features = ["macro-scaffolding"] }   # no cargo-metadata: only the generator needs it
