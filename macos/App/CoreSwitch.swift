@@ -73,6 +73,13 @@ enum CoreSwitch {
         }
     }
 
+    /// The packets the Rust core would send for `edit` to model `id` now, as hex (`--compare-writes`). Reads the
+    /// device for an edit built on the current value; writes nothing.
+    static func rustPlan(_ id: String, _ edit: Edit) -> Result<[String], Error> {
+        guard let rust else { return .failure(CoreError.Failed(message: "Rust core unavailable")) }
+        return Result { try rust.planWrite(device: id, edit: edit) }
+    }
+
     /// One menu bar poll: HID first; Bluetooth only for a device without a value from the Omni or the cable.
     /// Blocks: call it from one background queue at a time (BluetoothReader's rule).
     static func poll(bluetooth: BluetoothReader) -> [Battery] {
@@ -168,6 +175,38 @@ extension LEDMode {
             self = mode
         } else {
             self = .unknown(name.hasPrefix("0x") ? UInt8(name.dropFirst(2), radix: 16) ?? 0 : 0)
+        }
+    }
+}
+
+extension Edit {
+    /// A mouse edit of the settings window, as the Rust core takes it.
+    init(_ change: SettingChange) {
+        switch change {
+        case .led(let zone, let led):
+            self = .led(zone: zone.rawValue, mode: led.mode.name, brightness: Int64(led.brightness), color: led.color.hex)
+        case .power(let p): self = .power(offMinutes: p.offMinutes.map(Int64.init), lowWarning: Int64(p.lowWarning))
+        case .angleSnapping(let on): self = .angleSnapping(on: on)
+        case .angleTuning(let degrees): self = .angleTuning(degrees: Int64(degrees))
+        case .liftoff(let value): self = .liftoff(liftoff: value)
+        case .surface(let id): self = .surface(id: Int64(id))
+        case .polling(let hz): self = .polling(hz: Int64(hz))
+        case .dpi(let stage, let value): self = .dpi(stage: Int64(stage), dpi: Int64(value.dpi), color: value.color.hex)
+        case .activeStage(let stage): self = .activeStage(stage: Int64(stage))
+        case .stageCount(let count): self = .stageCount(count: Int64(count))
+        }
+    }
+
+    /// A keyboard edit of the settings window, as the Rust core takes it.
+    init(_ change: KeyboardChange) {
+        switch change {
+        case .sleep(let minutes): self = .kbSleep(minutes: minutes.map(Int64.init))
+        case .warning(let percent): self = .kbWarning(percent: Int64(percent))
+        case .light(let l):
+            self = .kbLighting(light: LightingEdit(
+                effect: l.effect, brightness: Int64(l.brightness), color: l.color, speed: l.speed, gradient: l.gradient,
+                direction: l.direction, thickness: l.thickness, mode: l.mode, color2: l.color2, background: l.background))
+        case .keys(let keys): self = .kbKeys(colours: keys)
         }
     }
 }

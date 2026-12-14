@@ -90,6 +90,7 @@ Squire.app/Contents/MacOS/Squire --demo --screenshot PATH [ZONE] [edit] [linked]
 Squire.app/Contents/MacOS/Squire --demo --settings --plain   # plain stage (no drawing) for every model
 Squire.app/Contents/MacOS/Squire [-core rust] --read-batteries [N]   # N battery polls, Swift or Rust core (phase 6)
 Squire.app/Contents/MacOS/Squire --compare-settings [N]   # settings read with both cores, compared field by field
+Squire.app/Contents/MacOS/Squire --compare-writes   # packets both cores would send for sample edits (reads only)
 defaults write io.github.phifogg.squire core rust   # hidden switch: the app reads with the Rust core (delete = Swift)
 ./install.sh ~/SwiftBar                        # install / update the SwiftBar plugin (macOS)
 "$HOME/Library/Application Support/squire-gear/venv/bin/python" ".../squire.py" --list   # macOS: venv, not system python

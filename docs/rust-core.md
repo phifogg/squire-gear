@@ -537,6 +537,19 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
     values (`1c 0f`, `22 0f`), so the two back-to-back reads of the comparison can differ there. Not a core
     difference; neither core puts the voltage in the settings.
   - Open: the settings window used with `core rust`.
+- Step 3a, planned packets (2026-12-13; nothing written): squire-ffi `Edit` (one case per edit the window makes:
+  LED zone, power, angle snapping / tuning, lift-off, surface, polling, DPI stage, active stage, stage count,
+  keyboard sleep, warning, lighting, per-key colours), turned into the core's `Change` by the owning capability.
+  `Core.plan_write(device, edit)` returns the packets it would send; an edit built on the current value reads the
+  device first. Swift maps `SettingChange` / `KeyboardChange` onto `Edit` (`CoreSwitch.swift`).
+  - Tests: every golden builder case of the fixed edits (LED, power, polling, sensor, sleep, warning, 184
+    lighting cases) plans the golden packets or is refused, with a transport that fails if touched; per-key; the
+    built edits (DPI keeping the colour read, lift-off without a surface, surface, active stage) on the fake Omni.
+  - `Squire --compare-writes` (development aid): 24 mouse and 17 keyboard sample edits, the packets of both
+    cores side by side. Sends only the settings reads.
+  - Both devices on the Omni (owner's Mac, 2026-12-14): all 41 sample edits plan identical packets in both
+    cores, built on what each read (lift-off kept surface 0b and its parameters, surface kept high lift-off, DPI
+    stage 1 kept its colour; rainbow / ripple three chunks, quicksand two, 20 keys two per-key packets).
 
 ### Phase 7: Linux on the Rust core
 - Decision point (owner): **A** PyO3 module: squirelib becomes a thin shim over `squire_core`, the GTK 3 tray and

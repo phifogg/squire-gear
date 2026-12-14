@@ -9,14 +9,20 @@ enum CoreChecks {
     /// `--read-batteries [N]`: the menu bar poll (HID, then Bluetooth for a device without a value) N times with
     /// the core CoreSwitch picks (`-core rust` for this run only).
     /// `--compare-settings [N]`: every device's settings read N times with both cores in turn, field by field.
+    /// `--compare-writes`: the packets both cores would send for a set of sample edits of every kind, built on what
+    /// each reads from the device now. Only reads are sent.
     static func runIfAsked() {
         let args = CommandLine.arguments
-        for flag in ["--read-batteries", "--compare-settings"] {
+        for flag in ["--read-batteries", "--compare-settings", "--compare-writes"] {
             guard let i = args.firstIndex(of: flag) else { continue }
             let count = max(i + 1 < args.count ? Int(args[i + 1]) ?? 1 : 1, 1)
             let done = DispatchSemaphore(value: 0)
             DispatchQueue.global(qos: .utility).async {
-                flag == "--read-batteries" ? readBatteries(count) : compareSettings(count)
+                switch flag {
+                case "--read-batteries": readBatteries(count)
+                case "--compare-settings": compareSettings(count)
+                default: compareWrites()
+                }
                 done.signal()
             }
             done.wait()
@@ -73,5 +79,104 @@ enum CoreChecks {
                 print("    \(label): swift=\(child.value)  rust=\(other)")
             }
         }
+    }
+
+    // MARK: planned packets
+
+    private static func compareWrites() {
+        print("Planned packets, Swift core vs Rust \(coreVersion()); nothing is written")
+        var same = 0, different = 0
+        func compare(_ id: String, _ title: String, _ swift: Result<[String], Error>, _ rust: Result<[String], Error>) {
+            switch (swift, rust) {
+            case let (.success(a), .success(b)) where a == b:
+                same += 1
+                print("  same     \(title)")
+                a.forEach { print("             \($0)") }
+            case (.failure(let a), .failure(let b)):
+                same += 1
+                print("  refused  \(title)\n             swift: \(a)\n             rust:  \(b)")
+            default:
+                different += 1
+                print("  DIFFERENT \(title)\n             swift: \(describe(swift))\n             rust:  \(describe(rust))")
+            }
+        }
+        for model in DeviceModels.bundled.devices {
+            switch model.batteryKind {
+            case .mouse:
+                guard let caps = MouseCapabilities.of(model.id) else { continue }
+                let s = HIDReader().readMouseSettings(device: model.id).settings
+                print("\(model.id) (\(s.status.rawValue), \(s.connection?.rawValue ?? "-"))")
+                guard s.status == .ok else { continue }
+                for change in mouseSamples(s, caps: caps) {
+                    let swift = Result { try caps.commands(change.change(in: caps), current: s).map { ReplyParser.hex($0.bytes) } }
+                    compare(model.id, "\(change)", swift, CoreSwitch.rustPlan(model.id, Edit(change)))
+                }
+            case .keyboard:
+                guard let caps = KeyboardCapabilities.of(model.id) else { continue }
+                let k = HIDReader().readKeyboardSettings(device: model.id).settings
+                print("\(model.id) (\(k.status.rawValue), \(k.connection?.rawValue ?? "-"))")
+                guard k.status == .ok else { continue }
+                for change in keyboardSamples(caps) {
+                    let swift = Result { try caps.commands(change.change(in: caps), current: k).map { ReplyParser.hex($0.bytes) } }
+                    compare(model.id, "\(change)", swift, CoreSwitch.rustPlan(model.id, Edit(change)))
+                }
+            case nil:
+                break
+            }
+        }
+        print("\(same) alike, \(different) different")
+    }
+
+    private static func describe(_ r: Result<[String], Error>) -> String {
+        switch r {
+        case .success(let packets): return packets.joined(separator: " | ")
+        case .failure(let error): return "refused: \(error)"
+        }
+    }
+
+    /// One edit of every kind, a few values each; DPI keeps the colour read for stage 1.
+    private static func mouseSamples(_ s: MouseSettings, caps: MouseCapabilities) -> [SettingChange] {
+        let colour = s.dpiColors.first ?? RGB(0xff, 0, 0)
+        return [
+            .led(.logo, LEDState(mode: .static, brightness: 50, color: RGB(0xff, 0x88, 0))),
+            .led(.wheel, LEDState(mode: .breathing, brightness: 72, color: RGB(0, 0, 0xff))),
+            .led(.side, LEDState(mode: .react, brightness: 100, color: RGB(0, 0xff, 0))),
+            .led(.logo, LEDState(mode: .colorCycle, brightness: 40, color: RGB(0, 0, 0))),
+            .led(.side, LEDState(mode: .battery, brightness: 60, color: RGB(0, 0, 0))),
+            .led(.wheel, LEDState(mode: .off, brightness: 0, color: RGB(0, 0, 0))),
+            .power(PowerSetting(offMinutes: 5, lowWarning: 20)),
+            .power(PowerSetting(offMinutes: nil, lowWarning: 30)),
+            .angleSnapping(true), .angleSnapping(false), .angleTuning(-10), .angleTuning(15),
+            .polling(125), .polling(1000),
+            .liftoff("low"), .liftoff("high"),
+            .surface(0x01), .surface(Command.noSurface),
+            .dpi(stage: 1, DPIStage(dpi: 900, color: colour)),
+            .dpi(stage: 4, DPIStage(dpi: 42000, color: RGB(0x12, 0x34, 0x56))),
+            .activeStage(2), .activeStage(4), .stageCount(3), .stageCount(4),
+        ]
+    }
+
+    /// Every kind of keyboard edit: sleep, warning, each effect family, off, and per-key colours over two packets.
+    private static func keyboardSamples(_ caps: KeyboardCapabilities) -> [KeyboardChange] {
+        let keys = caps.perKey.keys.sorted().prefix(20)
+        return [
+            .sleep(1), .sleep(10), .sleep(nil), .warning(0), .warning(50),
+            .light(KeyboardLight(effect: "static", brightness: 80, color: "#ff0000")),
+            .light(KeyboardLight(effect: "breathing", brightness: 100, color: "#00ff00", speed: "slow")),
+            .light(KeyboardLight(effect: "color-cycle", brightness: 60, color: nil, speed: "fast")),
+            .light(KeyboardLight(effect: "reactive", brightness: 100, color: "#ffffff", speed: "normal")),
+            .light(KeyboardLight(effect: "starry-night", brightness: 100, color: "#ff0000", speed: "normal",
+                                 mode: "double", color2: "#0000ff", background: "#101010")),
+            .light(KeyboardLight(effect: "raindrop", brightness: 70, color: "#ffffff", speed: "fast", mode: "random")),
+            .light(KeyboardLight(effect: "current", brightness: 100, color: "#00ffff", speed: "slow", mode: "single")),
+            .light(KeyboardLight(effect: "rainbow", brightness: 100, color: nil, speed: "normal", gradient: "sunset",
+                                 direction: "up", thickness: "strong")),
+            .light(KeyboardLight(effect: "ripple", brightness: 100, color: nil, speed: "slow",
+                                 gradient: "14:ff0000,57:00ff00,100:0000ff", direction: "none", thickness: "low")),
+            .light(KeyboardLight(effect: "quicksand", brightness: 100, color: nil, speed: "normal", gradient: "sunset",
+                                 direction: "down", mode: "scale")),
+            .light(KeyboardLight(effect: "off", brightness: 0, color: nil)),
+            .keys(Dictionary(uniqueKeysWithValues: keys.map { ($0, "#ff8800") })),
+        ]
     }
 }
