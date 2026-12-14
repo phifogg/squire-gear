@@ -2,13 +2,14 @@ import Foundation
 import SquireCore
 import SquireHID
 
-/// Which core reads the devices while the app moves to the Rust core (phase 6, docs/rust-core.md). Hidden setting,
-/// read at every poll, so no restart is needed:
+/// Which core reads the devices while the app moves to the Rust core (phase 6, docs/rust-core.md). The Rust core
+/// is the default since 2026-12-14; the Swift core stays as a fallback until it is removed. Hidden setting, read
+/// at every poll, so no restart is needed (`-core swift` on the command line: for one run):
 ///
-///     defaults write io.github.phifogg.squire core rust     # Rust core
-///     defaults delete io.github.phifogg.squire core         # back to the Swift core (the default)
+///     defaults write io.github.phifogg.squire core swift    # back to the Swift core
+///     defaults delete io.github.phifogg.squire core         # Rust core (the default)
 ///
-/// Moved so far: the battery reads (menu bar poll, the settings window's sidebar) with the Bluetooth merge, the
+/// If the Rust core cannot start, the Swift core reads. Moved: the battery reads (menu bar poll, the settings window's sidebar) with the Bluetooth merge, the
 /// settings reads (the settings window's pages, the firmware check's installed versions), Apply's writes (one
 /// verified write per edit; the order, the single save and the lighting memory stay in the pages) and the
 /// low-battery rule (which devices to notify; the notified set stays in UserDefaults) and the firmware check's
@@ -16,7 +17,7 @@ import SquireHID
 enum CoreSwitch {
     static let key = "core"
 
-    static var usesRust: Bool { UserDefaults.standard.string(forKey: key) == "rust" }
+    static var usesRust: Bool { UserDefaults.standard.string(forKey: key) != "swift" && rust != nil }
 
     /// Shown in the popover's hidden debug section.
     static var label: String { usesRust ? "Rust \(coreVersion())" : "Swift" }

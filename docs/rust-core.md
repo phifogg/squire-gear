@@ -608,6 +608,10 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
     while SwiftUI builds the menu; once for over a minute (no icon). Swift-side, older than phase 6. Fixed:
     `LaunchAtLogin` (Views.swift) asks for the status and registers / unregisters on a queue of its own; the
     toggle shows the last answer, refreshed when the popover opens.
+- A day in the menu bar with `-core rust` (owner, 2026-12-14, under lldb): 1 h 25 min, ~85 polls, no crash, no
+  core error, 49 MB, 8 threads, idle between polls; owner saw nothing wrong in the menu, Settings or Apply.
+- Rust is the default core (owner, 2026-12-14): `core` unset = Rust, `defaults write io.github.phifogg.squire
+  core swift` (or `-core swift` for one run) = the Swift core, which also reads if the Rust core cannot start.
 
 ### Phase 7: Linux on the Rust core
 - Decision point (owner): **A** PyO3 module: squirelib becomes a thin shim over `squire_core`, the GTK 3 tray and
