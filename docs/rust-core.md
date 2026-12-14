@@ -564,8 +564,18 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
     both cores, each taken up to three times (the window's focus state now varies between captures). Only three
     distinct images came out of seven views: the dev aid's sample edits and page switch (scheduled 1.5 s after
     launch) do not show on main either, so the views are the keyboard page and the mouse's wheel zone.
-  - Open: the owner's go for the first writes through the Rust core (one unsaved round trip per edit kind, one
-    save per device with unchanged values, the keyboard's before any lighting write); Apply in the window.
+  - `Squire --write-check [--run]` (development aid, `CoreWriteCheck.swift`): every kind of write once through
+    the Rust core, each followed by a write restoring the value read before, neither saved; one save per device
+    rewriting a value it has, the keyboard's before any lighting write; lighting only when the profile's lighting
+    is remembered, so it can be put back. Without `--run`: the plan with the packets, reads only.
+  - On the owner's Mac (2026-12-14, owner's go, both devices on the Omni, debug build): 31 writes, all `ok`; both
+    saves (`50 55`, `50 03`) echoed. Keyboard: sleep, warning, static, rainbow (three chunks) and quicksand (two
+    chunks) without the Omni's chunk repeat, per-key (20 keys, two `c0 81` packets acknowledged), profile 1's
+    starry night restored. Mouse: LED, power-off, angle snapping, angle tuning, polling, DPI value (colour kept),
+    active stage, stage count, lift-off (surface kept), surface (lift-off kept). Read afterwards: both devices as
+    before the run.
+  - Apply in the settings window with `-core rust --settings` (owner, 2026-12-14): working.
+  - Open: writes on the cable.
 
 ### Phase 7: Linux on the Rust core
 - Decision point (owner): **A** PyO3 module: squirelib becomes a thin shim over `squire_core`, the GTK 3 tray and

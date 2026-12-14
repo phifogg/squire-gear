@@ -11,9 +11,10 @@ enum CoreChecks {
     /// `--compare-settings [N]`: every device's settings read N times with both cores in turn, field by field.
     /// `--compare-writes`: the packets both cores would send for a set of sample edits of every kind, built on what
     /// each reads from the device now. Only reads are sent.
+    /// `--write-check [--run]`: see CoreWriteCheck; without `--run` reads only.
     static func runIfAsked() {
         let args = CommandLine.arguments
-        for flag in ["--read-batteries", "--compare-settings", "--compare-writes"] {
+        for flag in ["--read-batteries", "--compare-settings", "--compare-writes", "--write-check"] {
             guard let i = args.firstIndex(of: flag) else { continue }
             let count = max(i + 1 < args.count ? Int(args[i + 1]) ?? 1 : 1, 1)
             let done = DispatchSemaphore(value: 0)
@@ -21,6 +22,7 @@ enum CoreChecks {
                 switch flag {
                 case "--read-batteries": readBatteries(count)
                 case "--compare-settings": compareSettings(count)
+                case "--write-check": CoreWriteCheck.run(send: args.contains("--run"))
                 default: compareWrites()
                 }
                 done.signal()

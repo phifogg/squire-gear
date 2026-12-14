@@ -48,7 +48,7 @@ macos/             SwiftPM package + XcodeGen app project (project.yml)
                        Bluetooth, LowBattery, Firmware, CandidateSearch (Swift Testing, read protocol.json)
   Sources/SquireHID    IOKitTransport, HIDReader (sessions), BluetoothReader (CoreBluetooth, GATT 2A19 only), DeviceLock
   Sources/squire-probe CLI diagnostics (--repeat N, --settings, --keyboard-settings, --bluetooth; read-only)
-  App/                 SwiftUI MenuBarExtra app; CoreSwitch.swift = which core reads (Swift / Rust, phase 6), CoreChecks.swift = its dev aids; Settings/ = the settings window like linux/settings/: SettingsWindow
+  App/                 SwiftUI MenuBarExtra app; CoreSwitch.swift = which core reads (Swift / Rust, phase 6), CoreChecks.swift + CoreWriteCheck.swift = its dev aids; Settings/ = the settings window like linux/settings/: SettingsWindow
                        (controller, sidebar, status pages, apply bar), SettingsStore (pages, batteries and the
                        device shown keyed by model id), Pages/ (Mouse, Keyboard: view + page state per model id,
                        built from that model's capabilities),
@@ -91,6 +91,7 @@ Squire.app/Contents/MacOS/Squire --demo --settings --plain   # plain stage (no d
 Squire.app/Contents/MacOS/Squire [-core rust] --read-batteries [N]   # N battery polls, Swift or Rust core (phase 6)
 Squire.app/Contents/MacOS/Squire --compare-settings [N]   # settings read with both cores, compared field by field
 Squire.app/Contents/MacOS/Squire --compare-writes   # packets both cores would send for sample edits (reads only)
+Squire.app/Contents/MacOS/Squire --write-check [--run]   # every write kind via Rust + restore; plan only without --run
 defaults write io.github.phifogg.squire core rust   # hidden switch: the app reads with the Rust core (delete = Swift)
 ./install.sh ~/SwiftBar                        # install / update the SwiftBar plugin (macOS)
 "$HOME/Library/Application Support/squire-gear/venv/bin/python" ".../squire.py" --list   # macOS: venv, not system python
