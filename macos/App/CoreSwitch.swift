@@ -83,7 +83,12 @@ enum CoreSwitch {
 
     /// One verified write of a mouse edit (Apply). Blocks: call it off the main thread.
     static func writeMouse(_ change: SettingChange, save: Bool, device: String) -> WriteResult {
-        guard usesRust else { return HIDReader().write(change, save: save, device: device).result }
+        usesRust ? rustWriteMouse(change, save: save, device: device)
+            : HIDReader().write(change, save: save, device: device).result
+    }
+
+    /// The Rust core's write whatever the switch says (`--write-check`).
+    static func rustWriteMouse(_ change: SettingChange, save: Bool, device: String) -> WriteResult {
         guard let rust else { return WriteResult(status: .error, message: "Rust core unavailable") }
         do {
             let out = try rust.write(device: device, edit: Edit(change), save: save)
@@ -101,7 +106,12 @@ enum CoreSwitch {
 
     /// One verified write of a keyboard edit (Apply). Blocks: call it off the main thread.
     static func writeKeyboard(_ change: KeyboardChange, save: Bool, device: String) -> KeyboardWriteResult {
-        guard usesRust else { return HIDReader().writeKeyboard(change, save: save, device: device).result }
+        usesRust ? rustWriteKeyboard(change, save: save, device: device)
+            : HIDReader().writeKeyboard(change, save: save, device: device).result
+    }
+
+    /// The Rust core's write whatever the switch says (`--write-check`).
+    static func rustWriteKeyboard(_ change: KeyboardChange, save: Bool, device: String) -> KeyboardWriteResult {
         guard let rust else { return KeyboardWriteResult(status: .error, message: "Rust core unavailable") }
         do {
             let out = try rust.write(device: device, edit: Edit(change), save: save)
