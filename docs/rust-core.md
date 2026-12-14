@@ -576,6 +576,13 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
     before the run.
   - Apply in the settings window with `-core rust --settings` (owner, 2026-12-14): working.
   - Open: writes on the cable.
+- Step 4, low-battery notices (2026-12-14): `low_battery(batteries, notified)` (squire-ffi, no device) runs the
+  core's rule and returns the notices (title and body as the app showed them) and the notified set. The set stays
+  in the app's UserDefaults (`notificationState`), not in notified.json: sharing it with the CLI would change
+  behaviour, the owner's call. `BatteryStore` posts what `CoreSwitch.lowBattery` returns, identifiers unchanged.
+  - Tests: once per discharge, not twice while low, asleep keeps the flag, charging resets it, 0 never warns.
+  - `Squire --compare-low-battery` (development aid, no device): both rules over every level 0-100 and asleep,
+    warning level none / 0 / 10 / 20 / 50, charging, notified or not: 2040 cases, 0 different.
 
 ### Phase 7: Linux on the Rust core
 - Decision point (owner): **A** PyO3 module: squirelib becomes a thin shim over `squire_core`, the GTK 3 tray and

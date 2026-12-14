@@ -12,9 +12,12 @@ enum CoreChecks {
     /// `--compare-writes`: the packets both cores would send for a set of sample edits of every kind, built on what
     /// each reads from the device now. Only reads are sent.
     /// `--write-check [--run]`: see CoreWriteCheck; without `--run` reads only.
+    /// `--compare-low-battery`: both cores' low-battery rule over every level, warning level, charging flag and
+    /// notified state. No device needed.
     static func runIfAsked() {
         let args = CommandLine.arguments
-        for flag in ["--read-batteries", "--compare-settings", "--compare-writes", "--write-check"] {
+        for flag in ["--read-batteries", "--compare-settings", "--compare-writes", "--write-check",
+                     "--compare-low-battery"] {
             guard let i = args.firstIndex(of: flag) else { continue }
             let count = max(i + 1 < args.count ? Int(args[i + 1]) ?? 1 : 1, 1)
             let done = DispatchSemaphore(value: 0)
@@ -23,6 +26,7 @@ enum CoreChecks {
                 case "--read-batteries": readBatteries(count)
                 case "--compare-settings": compareSettings(count)
                 case "--write-check": CoreWriteCheck.run(send: args.contains("--run"))
+                case "--compare-low-battery": compareLowBattery()
                 default: compareWrites()
                 }
                 done.signal()
@@ -180,5 +184,33 @@ enum CoreChecks {
             .light(KeyboardLight(effect: "off", brightness: 0, color: nil)),
             .keys(Dictionary(uniqueKeysWithValues: keys.map { ($0, "#ff8800") })),
         ]
+    }
+
+    // MARK: low battery
+
+    private static func compareLowBattery() {
+        var cases = 0, different = 0
+        for warning in [nil, 0, 10, 20, 50] as [Int?] {
+            for percent in [nil] + Array(0...100) as [Int?] {
+                for charging in [false, true] {
+                    for told in [false, true] {
+                        var b = Battery(device: "keris-ii-origin", kind: .mouse, name: "ROG Keris II Origin",
+                                        connection: .omni, percent: percent, charging: charging,
+                                        status: percent == nil ? .asleep : .ok, lowWarning: warning)
+                        b.raw = ""
+                        let state = NotificationState(notified: told ? ["keris-ii-origin"] : [])
+                        let swift = CoreSwitch.swiftLowBattery([b], state: state)
+                        let rust = CoreSwitch.rustLowBattery([b], state: state)
+                        cases += 1
+                        if swift.notices != rust.notices || swift.state != rust.state {
+                            different += 1
+                            print("DIFFERENT warning=\(warning.map(String.init) ?? "-") percent=\(percent.map(String.init) ?? "-") "
+                                  + "charging=\(charging) notified=\(told)\n  swift: \(swift)\n  rust:  \(rust)")
+                        }
+                    }
+                }
+            }
+        }
+        print("Low-battery rule, Swift core vs Rust \(coreVersion()): \(cases) cases, \(different) different")
     }
 }

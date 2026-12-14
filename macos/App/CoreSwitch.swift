@@ -9,9 +9,9 @@ import SquireHID
 ///     defaults delete io.github.phifogg.squire core         # back to the Swift core (the default)
 ///
 /// Moved so far: the battery reads (menu bar poll, the settings window's sidebar) with the Bluetooth merge, the
-/// settings reads (the settings window's pages, the firmware check's installed versions) and Apply's writes (one
-/// verified write per edit; the order, the single save and the lighting memory stay in the pages). The low-battery
-/// notices still run on the Swift core.
+/// settings reads (the settings window's pages, the firmware check's installed versions), Apply's writes (one
+/// verified write per edit; the order, the single save and the lighting memory stay in the pages) and the
+/// low-battery rule (which devices to notify; the notified set stays in UserDefaults).
 enum CoreSwitch {
     static let key = "core"
 
@@ -128,6 +128,31 @@ enum CoreSwitch {
     private static func message(_ error: Error) -> String {
         if case CoreError.Failed(let message) = error { return message }
         return "\(error)"
+    }
+
+    /// The low-battery notices of one poll and the notified set from now on.
+    static func lowBattery(_ batteries: [Battery], state: NotificationState)
+        -> (notices: [LowBatteryNotice], state: NotificationState) {
+        usesRust ? rustLowBattery(batteries, state: state) : swiftLowBattery(batteries, state: state)
+    }
+
+    /// The Swift core's rule (`--compare-low-battery`).
+    static func swiftLowBattery(_ batteries: [Battery], state: NotificationState)
+        -> (notices: [LowBatteryNotice], state: NotificationState) {
+        let outcome = LowBattery.evaluate(batteries, state: state)
+        let notices = outcome.toNotify.map { b in
+            LowBatteryNotice(device: b.device, title: "\(b.name): battery low",
+                             body: "\(b.percent ?? 0)% left (device warning level "
+                                 + "\(b.lowWarning ?? SquireProtocol.defaultLowWarning)%)")
+        }
+        return (notices, outcome.state)
+    }
+
+    /// The Rust core's rule whatever the switch says (`--compare-low-battery`).
+    static func rustLowBattery(_ batteries: [Battery], state: NotificationState)
+        -> (notices: [LowBatteryNotice], state: NotificationState) {
+        let check = ffiLowBattery(batteries.map(BatteryReading.init), state.notified.sorted())
+        return (check.notices, NotificationState(notified: Set(check.notified)))
     }
 
     /// One menu bar poll: HID first; Bluetooth only for a device without a value from the Omni or the cable.
@@ -259,4 +284,9 @@ extension Edit {
         case .keys(let keys): self = .kbKeys(colours: keys)
         }
     }
+}
+
+/// The Rust core's low-battery rule under a name that does not clash with `CoreSwitch.lowBattery`.
+private func ffiLowBattery(_ batteries: [BatteryReading], _ notified: [String]) -> LowBatteryCheck {
+    lowBattery(batteries: batteries, notified: notified)
 }
