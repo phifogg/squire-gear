@@ -11,6 +11,7 @@ struct SquireApp: App {
             print("Rust core \(coreVersion())")
             exit(0)
         }
+        CoreChecks.runIfAsked()   // development aids (phase 6): --read-batteries, --compare-settings
         BatteryStore.shared.start()   // poll from launch, not only when the popover opens
         Self.handleLaunchArguments()
     }

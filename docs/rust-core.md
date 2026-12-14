@@ -1,6 +1,6 @@
 # Rust core: plan
 
-Status: phases 0-4 done (2026-12-09), phase 5 in review (branch rust-phase-5). The decision of 2026-11-13 ("not
+Status: phases 0-5 done (2026-12-09), phase 6 in progress (branch rust-phase-6). The decision of 2026-11-13 ("not
 now") is reopened by this plan; each phase below still needs the owner's go.
 
 ## Why
@@ -488,6 +488,130 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
   stay. squire-probe retired in favour of the Rust CLI. build-release.sh and project.yml build the universal lib.
 - Done when: `--demo --screenshot` images identical before/after, the app tested on the owner's Mac (batteries,
   every page, Apply), Swift tests reduced to UI-side logic.
+
+#### Phase 6 progress (branch rust-phase-6)
+- Hidden switch (owner's choice, 2026-12-13): `defaults write io.github.phifogg.squire core rust` puts the reads
+  already moved on the Rust core, `defaults delete io.github.phifogg.squire core` goes back to Swift (the default
+  until the owner flips it). Read at every poll; `-core rust` on the command line sets it for one run. The app's
+  `CoreSwitch` is the only place that picks; phase 8 removes it together with the Swift core.
+- Step 1, batteries (2026-12-13): squire-ffi exports `Core` (`read_batteries`, `merge_bluetooth`, `device_ids`) and
+  the `BatteryReading` record. `read_batteries` opens a fresh hidapi transport per call and takes the device
+  lock, so `Core` holds no device between calls and is shared by the menu bar poll and the settings window
+  (`Clock` is now `Send + Sync` for that). CoreBluetooth stays in Swift; its levels go through `merge_bluetooth`.
+  The Linux-only status `no-access` becomes `.error` in Swift. Still on the Swift core: settings reads, Apply,
+  low-battery notices (UserDefaults state), the firmware check.
+  - Tests: squire-ffi reads both devices through a fake Omni answering with protocol.json's captures; merge and
+    conversion round trip.
+  - `--demo --screenshot`: byte-identical for main, the Swift core and `-core rust`. Corrected 2026-12-14: the
+    four arguments used (none, `keyboard`, `keyboard edit`, `wheel`) gave only two distinct views, the keyboard
+    page and the mouse's wheel zone (see step 3b).
+  - `Squire [-core rust] --read-batteries [N]` (development aid): the menu bar poll (`CoreSwitch.poll`: HID, then
+    Bluetooth for a device without a value, merged) N times on a background queue, printed. On the owner's Mac (2026-12-13, both devices on the Omni, debug build): 60 polls per core in
+    one process, no crash, all 120 `ok` and line for line identical (keyboard 38 %, mouse 55 %, warning 20 %);
+    Swift 5.9 s, Rust 4.1 s. `squire --repeat 60`: 60/60 ok.
+  - Mouse on the cable, Omni unplugged (same day): 3 polls per core, identical (wired, 55 %, charging, warning
+    20 %); the keyboard absent from both.
+  - Keyboard on the cable, nothing else attached (same day): 3 polls per core, identical (wired, 38 %, charging,
+    warning 20 %).
+  - Mouse on Bluetooth only, nothing on USB (same day): 3 polls per core, identical (bluetooth, 56 %, no charging
+    flag or warning level, as GATT gives neither); the merge ran in Rust for `-core rust`.
+  - Open: a device asleep with `-core rust`; the menu bar app over a day with `core rust`.
+- Step 2, settings reads (2026-12-13): `Core.read_mouse_settings` / `read_keyboard_settings` return records
+  mirroring squire-core's settings (LED zones as a list in read order, `raw` keyed by the devices.json read
+  names, the battery read as `battery`, as the Swift pages expect). `CoreSwitch.readMouseSettings` /
+  `readKeyboardSettings` feed the settings window's pages and the firmware check's installed versions. Apply
+  still writes through the Swift core and reads back there.
+  - Tests: both devices through a fake Omni answering with protocol.json's settings captures; every `expect`
+    value arrives in the record, `raw` holds each reply from the echo on; the wrong kind is an error, no device a
+    `not-found` status.
+  - `Squire --compare-settings [N]` (development aid): each device read with both cores in one process, the Swift
+    structs compared field by field. No device attached: both `not-found`, identical. `--demo --screenshot`:
+    still byte-identical to main for both cores.
+  - Both devices on the Omni (owner's Mac, same day): `--compare-settings 5`, all 10 reads `ok` and identical. The
+    reads were far from defaults (mouse: 4 DPI stages, three different LED zones, surface 0b with its parameters,
+    high lift-off; keyboard: starry night, CH-DE ISO, both firmware versions).
+  - Mouse on the cable, nothing else (same day): `--compare-settings 3`, all `ok` (wired) and identical; the
+    keyboard `not-found` in both.
+  - Keyboard on the cable, nothing else (same day): 38 rounds, every parsed field identical; 2 rounds differed
+    only in `raw["battery"]`'s voltage bytes (one: Swift `00 00`, Rust `09 0f` read a moment later). The keyboard
+    changes them between reads while charging: each core alone, over 40 and 80 reads, saw only nonzero, varying
+    values (`1c 0f`, `22 0f`), so the two back-to-back reads of the comparison can differ there. Not a core
+    difference; neither core puts the voltage in the settings.
+  - Open: the settings window used with `core rust`.
+- Step 3a, planned packets (2026-12-13; nothing written): squire-ffi `Edit` (one case per edit the window makes:
+  LED zone, power, angle snapping / tuning, lift-off, surface, polling, DPI stage, active stage, stage count,
+  keyboard sleep, warning, lighting, per-key colours), turned into the core's `Change` by the owning capability.
+  `Core.plan_write(device, edit)` returns the packets it would send; an edit built on the current value reads the
+  device first. Swift maps `SettingChange` / `KeyboardChange` onto `Edit` (`CoreSwitch.swift`).
+  - Tests: every golden builder case of the fixed edits (LED, power, polling, sensor, sleep, warning, 184
+    lighting cases) plans the golden packets or is refused, with a transport that fails if touched; per-key; the
+    built edits (DPI keeping the colour read, lift-off without a surface, surface, active stage) on the fake Omni.
+  - `Squire --compare-writes` (development aid): 24 mouse and 17 keyboard sample edits, the packets of both
+    cores side by side. Sends only the settings reads.
+  - Both devices on the Omni (owner's Mac, 2026-12-14): all 41 sample edits plan identical packets in both
+    cores, built on what each read (lift-off kept surface 0b and its parameters, surface kept high lift-off, DPI
+    stage 1 kept its colour; rainbow / ripple three chunks, quicksand two, 20 keys two per-key packets).
+- Step 3b, Apply (2026-12-14; nothing written to a device yet): `Core.write(device, edit, save)` runs
+  `write_verified` and returns `WriteOutcome` (status, packets sent, saved, message, the settings read back).
+  squire-core's `WriteResult` gained `after_settings` (not in `--json`), and the read-back keeps each reply in
+  `raw` (the keyboard page needs `raw["battery"]` after a sleep or warning change). The pages' Apply loops call
+  `CoreSwitch.writeMouse` / `writeKeyboard`; order, the single save with the last edit, no save for per-key
+  colours and the lighting memory stay in Swift.
+  - Tests: a matching write is read back and saved (`03 51 31 04 00 03`, `03 50 03`); a mismatch is not saved
+    and sends no save; a refused value sends nothing; a silent device writes nothing; a keyboard sleep write
+    keeps the battery reply read back.
+  - Screenshots, retaken at the display's new scale (1x) against a fresh main build: every view identical for
+    both cores, each taken up to three times (the window's focus state now varies between captures). Only three
+    distinct images came out of seven views: the dev aid's sample edits and page switch (scheduled 1.5 s after
+    launch) do not show on main either, so the views are the keyboard page and the mouse's wheel zone.
+  - `Squire --write-check [--run]` (development aid, `CoreWriteCheck.swift`): every kind of write once through
+    the Rust core, each followed by a write restoring the value read before, neither saved; one save per device
+    rewriting a value it has, the keyboard's before any lighting write; lighting only when the profile's lighting
+    is remembered, so it can be put back. Without `--run`: the plan with the packets, reads only.
+  - On the owner's Mac (2026-12-14, owner's go, both devices on the Omni, debug build): 31 writes, all `ok`; both
+    saves (`50 55`, `50 03`) echoed. Keyboard: sleep, warning, static, rainbow (three chunks) and quicksand (two
+    chunks) without the Omni's chunk repeat, per-key (20 keys, two `c0 81` packets acknowledged), profile 1's
+    starry night restored. Mouse: LED, power-off, angle snapping, angle tuning, polling, DPI value (colour kept),
+    active stage, stage count, lift-off (surface kept), surface (lift-off kept). Read afterwards: both devices as
+    before the run.
+  - Apply in the settings window with `-core rust --settings` (owner, 2026-12-14): working.
+  - Keyboard on the cable, mouse on the Omni (2026-12-14, owner's go): 31 writes, all `ok`, the keyboard's ten
+    steps (save, lighting chunks, per-key) over the cable. Read afterwards: both devices at the restored values.
+  - Mouse on the cable, keyboard on the Omni (2026-12-14, owner's go): 31 writes, all `ok`, the mouse's 21 steps
+    (save, every setting and its restore) over the cable. Read afterwards: both devices at the restored values.
+    Every write kind has now passed on the Omni and on the cable.
+- Step 4, low-battery notices (2026-12-14): `low_battery(batteries, notified)` (squire-ffi, no device) runs the
+  core's rule and returns the notices (title and body as the app showed them) and the notified set. The set stays
+  in the app's UserDefaults (`notificationState`), not in notified.json: sharing it with the CLI would change
+  behaviour, the owner's call. `BatteryStore` posts what `CoreSwitch.lowBattery` returns, identifiers unchanged.
+  - Tests: once per discharge, not twice while low, asleep keeps the flag, charging resets it, 0 never warns.
+  - `Squire --compare-low-battery` (development aid, no device): both rules over every level 0-100 and asleep,
+    warning level none / 0 / 10 / 20 / 50, charging, notified or not: 2040 cases, 0 different.
+- Step 5, the firmware check's request (2026-12-14): `Core::fetch_firmware()` asks Gear Link for the bundled
+  models' cable pids through squire-io's `fetch_gearlink` (ureq + rustls, User-Agent "Squire", 10 s) and returns
+  the parsed entries per pid. `BatteryStore` gets them from `CoreSwitch.fetchFirmware()`; reading the installed
+  versions (step 2), comparing, the state and the notices stay as they were. A Rust error reaches the window as
+  its plain message.
+  - Test: protocol.json's captured Gear Link answer gives one record for 1c0c, and the core's pid list builds the
+    captured URL.
+  - `Squire --compare-firmware` (development aid, no device; two requests): both cores' answers identical
+    (1c0c: device 1.00.10, receiver 7.00.07, tool 1.00.06).
+- Menu bar run with `-core rust` (2026-12-14): the app crashed on its second poll (60 s), every time, in
+  CoreFoundation (`__CFCheckCFInfoPACSignature` in `CFRunLoopAddSource`, from `IOHIDDeviceScheduleWithRunLoop`
+  under hidapi's `hid_enumerate`). hidapi keeps one IOHIDManager per process, scheduled on the run loop of the
+  thread that started it, and schedules every device a listing adds there; the app started it on the poll
+  queue's pooled worker thread. Fix in squire-io: hidapi starts once on a thread of its own that lives as long
+  as the process and never runs its run loop (`start_once`), the situation of the CLI's main thread. Under lldb:
+  crash at 61 s before, 6 minutes / 6 polls clean after. Not reproduced outside the app (plain threads and a
+  dispatch queue in a test process ran clean), so there is no automated regression test.
+  - Also seen: `SMAppService.mainApp.status` (the popover's "Launch at login" toggle) blocks the main thread
+    while SwiftUI builds the menu; once for over a minute (no icon). Swift-side, older than phase 6. Fixed:
+    `LaunchAtLogin` (Views.swift) asks for the status and registers / unregisters on a queue of its own; the
+    toggle shows the last answer, refreshed when the popover opens.
+- A day in the menu bar with `-core rust` (owner, 2026-12-14, under lldb): 1 h 25 min, ~85 polls, no crash, no
+  core error, 49 MB, 8 threads, idle between polls; owner saw nothing wrong in the menu, Settings or Apply.
+- Rust is the default core (owner, 2026-12-14): `core` unset = Rust, `defaults write io.github.phifogg.squire
+  core swift` (or `-core swift` for one run) = the Swift core, which also reads if the Rust core cannot start.
 
 ### Phase 7: Linux on the Rust core
 - Decision point (owner): **A** PyO3 module: squirelib becomes a thin shim over `squire_core`, the GTK 3 tray and
