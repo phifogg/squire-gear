@@ -74,12 +74,9 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
         lastUpdate = Date()
         self.batteries = batteries
         guard UserDefaults.standard.bool(forKey: Self.notifyKey) else { return }
-        let outcome = LowBattery.evaluate(batteries, state: notificationState)
-        for battery in outcome.toNotify {
-            let level = battery.lowWarning ?? SquireProtocol.defaultLowWarning
-            post(title: "\(battery.name): battery low",
-                 body: "\(battery.percent ?? 0)% left (device warning level \(level)%)",
-                 identifier: "low-\(battery.device)")
+        let outcome = CoreSwitch.lowBattery(batteries, state: notificationState)
+        for notice in outcome.notices {
+            post(title: notice.title, body: notice.body, identifier: "low-\(notice.device)")
         }
         saveState(outcome.state)
     }

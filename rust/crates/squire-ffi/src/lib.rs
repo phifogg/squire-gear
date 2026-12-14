@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use squire_core::battery::Battery;
+use squire_core::battery::{check_low_battery, Battery, Notified};
 use squire_core::hex;
 use squire_core::registry::Registry;
 use squire_core::session::{best_reading, Sessions};
@@ -49,6 +49,44 @@ impl std::error::Error for CoreError {}
 fn failed(message: impl ToString) -> CoreError {
     CoreError::Failed {
         message: message.to_string(),
+    }
+}
+
+/// A low-battery notice to show.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LowBatteryNotice {
+    /// Model id.
+    pub device: String,
+    pub title: String,
+    pub body: String,
+}
+
+/// The notices of one poll and the devices notified from now on.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LowBatteryCheck {
+    pub notices: Vec<LowBatteryNotice>,
+    /// Model ids, sorted.
+    pub notified: Vec<String>,
+}
+
+/// Notify once per device when its battery falls to the device's own warning level; `notified` holds the devices
+/// already told (kept by the app between polls). The flag resets when a device charges or recovers above its level;
+/// a device without a value (asleep) keeps it.
+#[uniffi::export]
+pub fn low_battery(batteries: Vec<BatteryReading>, notified: Vec<String>) -> LowBatteryCheck {
+    let batteries: Vec<Battery> = batteries.into_iter().map(Battery::from).collect();
+    let mut state: Notified = notified.into_iter().map(|d| (d, true)).collect();
+    let notices = check_low_battery(&batteries, &mut state)
+        .into_iter()
+        .map(|n| LowBatteryNotice {
+            device: n.device,
+            title: n.title,
+            body: n.body,
+        })
+        .collect();
+    LowBatteryCheck {
+        notices,
+        notified: state.into_iter().filter(|(_, told)| *told).map(|(d, _)| d).collect(),
     }
 }
 
@@ -767,6 +805,46 @@ mod tests {
         assert_ne!(out.status, "ok");
         assert!(!out.saved);
         assert!(silent.sent.borrow().iter().all(|p| p[1] != 0x51), "nothing written");
+    }
+
+    /// Once per device at its own level: told on the way down, not again while low, again after charging; asleep
+    /// keeps the flag; a level of 0 never warns.
+    #[test]
+    fn low_battery_notifies_once_per_discharge() {
+        let mut mouse = reading("keris-ii-origin", "omni", Some(21), "ok");
+        mouse.name = "ROG Keris II Origin".into();
+        mouse.low_warning = Some(20);
+        let poll = |percent: Option<u8>, charging: bool, notified: Vec<String>| {
+            let mut b = mouse.clone();
+            b.percent = percent;
+            b.charging = charging;
+            low_battery(vec![b], notified)
+        };
+        let above = poll(Some(21), false, Vec::new());
+        assert!(above.notices.is_empty() && above.notified.is_empty());
+        let low = poll(Some(20), false, Vec::new());
+        assert_eq!(
+            low.notices,
+            [LowBatteryNotice {
+                device: "keris-ii-origin".into(),
+                title: "ROG Keris II Origin: battery low".into(),
+                body: "20% left (device warning level 20%)".into(),
+            }]
+        );
+        assert_eq!(low.notified, ["keris-ii-origin"]);
+        let again = poll(Some(15), false, low.notified.clone());
+        assert!(again.notices.is_empty(), "not twice");
+        let asleep = poll(None, false, low.notified.clone());
+        assert_eq!(asleep.notified, ["keris-ii-origin"], "asleep keeps the flag");
+        let charging = poll(Some(15), true, low.notified.clone());
+        assert!(charging.notified.is_empty(), "charging resets it");
+        let mut never = mouse.clone();
+        never.percent = Some(5);
+        never.low_warning = Some(0);
+        assert!(
+            low_battery(vec![never], Vec::new()).notices.is_empty(),
+            "0 = never warn"
+        );
     }
 
     /// A reading survives the trip to Swift and back unchanged.
