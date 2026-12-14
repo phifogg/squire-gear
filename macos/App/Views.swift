@@ -73,7 +73,7 @@ struct PopoverView: View {
     @ObservedObject var store: BatteryStore
     @AppStorage(BatteryStore.notifyKey) private var notifyWhenLow = true
     @AppStorage(BatteryStore.showPercentagesKey) private var showPercentages = true
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @ObservedObject private var launchAtLogin = LaunchAtLogin.shared
     // Hidden: hold Option while clicking the menu bar item to show the debug section.
     @State private var showDebug = NSEvent.modifierFlags.contains(.option)
     @State private var flagsMonitor: Any?
@@ -91,14 +91,8 @@ struct PopoverView: View {
             Divider()
             Toggle("Notify when low", isOn: $notifyWhenLow)
             Toggle("Show percentages in menu bar", isOn: $showPercentages)
-            Toggle("Launch at login", isOn: $launchAtLogin)
-                .onChange(of: launchAtLogin) { enabled in
-                    do {
-                        if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                    } catch {
-                        launchAtLogin = SMAppService.mainApp.status == .enabled
-                    }
-                }
+            Toggle("Launch at login", isOn: Binding(get: { launchAtLogin.enabled }, set: { launchAtLogin.set($0) }))
+                .disabled(launchAtLogin.isBusy)
             if showDebug {
                 Divider()
                 VStack(alignment: .leading, spacing: 6) {
@@ -123,6 +117,7 @@ struct PopoverView: View {
         .frame(width: 280)
         .onAppear {
             showDebug = NSEvent.modifierFlags.contains(.option)
+            launchAtLogin.refresh()
             store.refreshNotificationStatus()
             flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
                 if event.modifierFlags.contains(.option) { showDebug = true }
@@ -132,6 +127,46 @@ struct PopoverView: View {
         .onDisappear {
             if let flagsMonitor { NSEvent.removeMonitor(flagsMonitor) }
             flagsMonitor = nil
+        }
+    }
+}
+
+/// The "Launch at login" switch. `SMAppService` asks a system service and can block for a long time (over a
+/// minute was seen), so every call runs off the main thread; the toggle shows the last answer.
+@MainActor
+final class LaunchAtLogin: ObservableObject {
+    static let shared = LaunchAtLogin()
+
+    @Published private(set) var enabled = false
+    /// A register / unregister is under way.
+    @Published private(set) var isBusy = false
+
+    private let queue = DispatchQueue(label: "io.github.phifogg.squire.login-item")
+
+    private init() { refresh() }
+
+    func refresh() {
+        queue.async {
+            let enabled = SMAppService.mainApp.status == .enabled
+            Task { @MainActor in self.enabled = enabled }
+        }
+    }
+
+    func set(_ enabled: Bool) {
+        guard !isBusy, enabled != self.enabled else { return }
+        isBusy = true
+        self.enabled = enabled
+        queue.async {
+            do {
+                if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            } catch {
+                NSLog("Squire: launch at login: \(error)")
+            }
+            let now = SMAppService.mainApp.status == .enabled
+            Task { @MainActor in
+                self.enabled = now
+                self.isBusy = false
+            }
         }
     }
 }

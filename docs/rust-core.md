@@ -605,7 +605,9 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
   crash at 61 s before, 6 minutes / 6 polls clean after. Not reproduced outside the app (plain threads and a
   dispatch queue in a test process ran clean), so there is no automated regression test.
   - Also seen: `SMAppService.mainApp.status` (the popover's "Launch at login" toggle) blocks the main thread
-    while SwiftUI builds the menu; once for over a minute (no icon). Swift-side, older than phase 6; open.
+    while SwiftUI builds the menu; once for over a minute (no icon). Swift-side, older than phase 6. Fixed:
+    `LaunchAtLogin` (Views.swift) asks for the status and registers / unregisters on a queue of its own; the
+    toggle shows the last answer, refreshed when the popover opens.
 
 ### Phase 7: Linux on the Rust core
 - Decision point (owner): **A** PyO3 module: squirelib becomes a thin shim over `squire_core`, the GTK 3 tray and
