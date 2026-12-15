@@ -1,6 +1,5 @@
 import Foundation
 import SquireCore
-import SquireHID
 
 /// The state of one keyboard model's page (like linux/settings/pages/keyboard.py KeyboardPage): its capabilities, what
 /// was read, the zone shown and the edits not sent yet. The keyboard reports its effect but not its colour or
@@ -38,7 +37,7 @@ final class KeyboardPageState: ObservableObject {
 
     /// Read off the main thread (IOKit pumps a run loop for up to a second).
     nonisolated static func read(_ id: String) -> KeyboardSettings {
-        HIDReader().readKeyboardSettings(device: id).settings
+        CoreSwitch.readKeyboardSettings(id)
     }
 
     func load(_ settings: KeyboardSettings, battery: Battery?, demo: Bool) {
@@ -158,7 +157,7 @@ final class KeyboardPageState: ObservableObject {
         for change in work {
             let result = demo
                 ? KeyboardWriteResult(status: .ok, saved: change.isSaved, message: "demo")   // nothing is sent
-                : HIDReader().writeKeyboard(change, save: change == savedWork.last, device: device).result
+                : CoreSwitch.writeKeyboard(change, save: change == savedWork.last, device: device)
             results.append((change, result))
             if result.status != .ok { break }
         }

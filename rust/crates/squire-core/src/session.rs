@@ -51,6 +51,10 @@ pub struct WriteResult {
     pub saved: bool,
     /// What went wrong, or a remark.
     pub message: String,
+    /// The settings as read back (only the fields of the edit's reads are filled; `None`: not read back). For a UI
+    /// that shows the device as it is now; not part of `--json`.
+    #[serde(skip)]
+    pub after_settings: Option<Settings>,
 }
 
 impl WriteResult {
@@ -62,6 +66,7 @@ impl WriteResult {
             after: None,
             saved: false,
             message: String::new(),
+            after_settings: None,
         }
     }
 }
@@ -471,6 +476,19 @@ impl Sessions {
 
     /// The edited value as the device shows it now, or `None` if a read failed.
     fn read_value(&self, dev: &mut dyn HidDevice, target: &Target, change: &Change) -> Result<Option<Value>, Refused> {
+        Ok(self
+            .read_change(dev, target, change)?
+            .map(|settings| change.extract(&settings)))
+    }
+
+    /// The settings the edit's reads show now (each reply kept in `raw` under its read name), or `None` if a read
+    /// failed.
+    fn read_change(
+        &self,
+        dev: &mut dyn HidDevice,
+        target: &Target,
+        change: &Change,
+    ) -> Result<Option<Settings>, Refused> {
         let model = self.model(&target.device)?;
         let caps = self.caps(&target.device)?;
         let mut settings = Settings::new(model.kind(), "", target.connection.as_str());
@@ -482,9 +500,10 @@ impl Sessions {
             if ex.status != Status::Ok {
                 return Ok(None);
             }
+            settings.raw_mut().insert(name.clone(), hex::format(ex.payload()));
             caps.parse(&mut settings, name, ex.payload());
         }
-        Ok(Some(change.extract(&settings)))
+        Ok(Some(settings))
     }
 
     /// One try: awake check, read, write, read back, save.
@@ -577,7 +596,8 @@ impl Sessions {
                 return Ok(Attempt::Done(true, Box::new(result)));
             }
         }
-        result.after = self.read_value(dev, target, change)?;
+        result.after_settings = self.read_change(dev, target, change)?;
+        result.after = result.after_settings.as_ref().map(|s| change.extract(s));
         let after = result.after.clone().unwrap_or(Value::Null);
         let before = result.before.clone().unwrap_or(Value::Null);
         result.status = if change.matches(&after, &before) {

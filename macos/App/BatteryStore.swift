@@ -61,16 +61,10 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
     func refresh() {
         guard !isRefreshing else { return }
         isRefreshing = true
-        // IOKit reads pump a run loop for up to ~1 s: keep them off the main thread.
+        // Device reads block for up to ~1 s (either core): keep them off the main thread.
         let bluetooth = self.bluetooth
         pollQueue.async {
-            let hid = HIDReader().read().batteries
-            // Bluetooth only for a device without a value from the Omni or the cable.
-            let missing = DeviceModels.bundled.ids.filter { device in
-                hid.first { $0.device == device }?.percent == nil
-            }
-            let ble = missing.isEmpty ? [] : bluetooth.read().batteries
-            let batteries = Bluetooth.merge(hid: hid, bluetooth: ble)
+            let batteries = CoreSwitch.poll(bluetooth: bluetooth)
             DispatchQueue.main.async { self.apply(batteries) }
         }
     }
@@ -80,12 +74,9 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
         lastUpdate = Date()
         self.batteries = batteries
         guard UserDefaults.standard.bool(forKey: Self.notifyKey) else { return }
-        let outcome = LowBattery.evaluate(batteries, state: notificationState)
-        for battery in outcome.toNotify {
-            let level = battery.lowWarning ?? SquireProtocol.defaultLowWarning
-            post(title: "\(battery.name): battery low",
-                 body: "\(battery.percent ?? 0)% left (device warning level \(level)%)",
-                 identifier: "low-\(battery.device)")
+        let outcome = CoreSwitch.lowBattery(batteries, state: notificationState)
+        for notice in outcome.notices {
+            post(title: notice.title, body: notice.body, identifier: "low-\(notice.device)")
         }
         saveState(outcome.state)
     }
@@ -124,14 +115,13 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
         let models = DeviceModels.bundled
         pollQueue.async {
             var installed: [String: Firmware.Installed] = [:]
-            let reader = HIDReader()
             for model in models.devices where model.firmwareUpdates != nil {
                 switch model.batteryKind {
                 case .mouse:
-                    let s = reader.readMouseSettings(device: model.id).settings
+                    let s = CoreSwitch.readMouseSettings(model.id)
                     installed[model.id] = Firmware.Installed(firmware: s.firmware, receiverFirmware: s.receiverFirmware)
                 case .keyboard:
-                    let s = reader.readKeyboardSettings(device: model.id).settings
+                    let s = CoreSwitch.readKeyboardSettings(model.id)
                     installed[model.id] = Firmware.Installed(firmware: s.firmware, receiverFirmware: s.receiverFirmware)
                 case nil:
                     break
@@ -146,18 +136,7 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
         let now = Date().timeIntervalSince1970
         var state = firmwareState
         do {
-            var published: [UInt16: Firmware.Published] = [:]
-            let pids = Firmware.gearlinkPIDs(models)
-            if !pids.isEmpty {
-                var request = URLRequest(url: Firmware.gearlinkURL(pids: pids), timeoutInterval: 10)
-                request.setValue("Squire", forHTTPHeaderField: "User-Agent")   // the pid is all that is sent
-                request.setValue("application/json", forHTTPHeaderField: "Accept")
-                let (data, response) = try await URLSession.shared.data(for: request)
-                if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                    throw URLError(.badServerResponse)
-                }
-                published = try Firmware.parseGearlink(data)
-            }
+            let published = try await CoreSwitch.fetchFirmware()
             let checks = Firmware.compare(models, installed: installed, published: published)
             let fresh = Firmware.record(checks, in: &state, now: now)
             for check in fresh {
