@@ -57,8 +57,10 @@ class Sensor(Capability):
 
     def snapping_change(self, on: bool) -> Change:
         return Change(self.snapping_command(on), (READ,), lambda s: {"angle_snapping": s.angle_snapping},
-                      lambda after, _: after == {"angle_snapping": bool(on)})
+                      lambda after, _: after == {"angle_snapping": bool(on)},
+                      edit={"kind": "angle_snapping", "on": bool(on)})
 
     def tuning_change(self, degrees: int) -> Change:
         return Change(self.tuning_command(degrees), (READ,), lambda s: {"angle_tuning": s.angle_tuning},
-                      lambda after, _: after == {"angle_tuning": degrees})
+                      lambda after, _: after == {"angle_tuning": degrees},
+                      edit={"kind": "angle_tuning", "degrees": degrees})

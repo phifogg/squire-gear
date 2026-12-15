@@ -84,7 +84,7 @@ class Surface(Capability):
         def matches(after, before):
             return bool(after and before) and after == {**before, "liftoff": liftoff}
         return Change(lambda before: self.liftoff_command(liftoff, before["surface_id"], before["surface_params"]),
-                      (self.read_name,), self._extract, matches)
+                      (self.read_name,), self._extract, matches, edit={"kind": "liftoff", "liftoff": liftoff})
 
     def surface_change(self, surface_id: int) -> Change:
         """Pick a preset surface or no_surface. Keeps the lift-off read from 12 06 just before (Armoury Crate resets
@@ -101,4 +101,4 @@ class Surface(Capability):
         def matches(after, before):
             return bool(after and before) and after == {"liftoff": before["liftoff"], "surface_id": surface_id,
                                                         "surface_params": self.surface_params[surface_id]}
-        return Change(build, (self.read_name,), self._extract, matches)
+        return Change(build, (self.read_name,), self._extract, matches, edit={"kind": "surface", "id": surface_id})

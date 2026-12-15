@@ -412,7 +412,7 @@ class Window(Adw.ApplicationWindow):
         def worker():
             fresh, error = [], None
             try:
-                _, fresh = firmware.run(core.DEVICES.devices, receivers, core.SESSIONS.read_settings, time.time())
+                _, fresh = firmware.run(core.DEVICES.devices, receivers, core.read_settings, time.time())
             except Exception as e:  # network, server or device: show it on the page
                 error = f"Check failed: {e}"
             GLib.idle_add(self.firmware_done, fresh, error)

@@ -30,8 +30,11 @@ squirelib/         registry.py (loads + checks devices.json, stdlib only; `pytho
                    firmware.py (update check against Gear Link; the only module that talks to a server),
                    board.py (ASUS motherboard name + BIOS from Linux DMI /sys/class/dmi/id: display only, in --list
                    and the window; None off Linux or for another vendor);
+                   rust.py (the switch to the Rust core: squire_rust of this version answers reads, Apply and the
+                   firmware request; SQUIRE_CORE=python or no module = the Python core; a fake hid always Python);
                    state.py: state_dir(), SQUIRE_STATE_DIR overrides it (every test module sets it to a temp folder)
-test_*.py          unit tests, no hardware (fake HID device; test_devices.py: checker, installers copy every file)
+test_*.py          unit tests, no hardware (fake HID device; test_devices.py: checker, installers copy every file);
+                   they set SQUIRE_CORE=python, except test_rust_core.py (switch, routing, edit parity with Rust)
 install.sh         macOS: venv + hidapi into ~/Library/Application Support/squire-gear, SwiftBar plugin
                    squire-gear.5m.sh; on Linux hands over to linux/install.sh
 linux/             squire_tray.py (AppIndicator + GTK 3: one indicator = one menu, never split per device; label
@@ -40,7 +43,8 @@ linux/             squire_tray.py (AppIndicator + GTK 3: one indicator = one men
                    class per kind, board.py = the read-only motherboard page; editors/ = one per capability;
                    drawings/ = SVG per model id; widgets.py; only widgets.py and window.py import GTK at import time,
                    a test checks it), install.sh,
-                   70-squire-gear.rules, build-packages.sh + packaging/nfpm.yaml (one config for .deb + .rpm, arch all)
+                   70-squire-gear.rules, build-packages.sh + packaging/nfpm.yaml (one config for .deb + .rpm, per arch:
+                   the Rust CLI and squire_rust.abi3.so)
 macos/             SwiftPM package + XcodeGen app project (project.yml)
   Sources/SquireCore   pure logic: DeviceModels (bundled Resources/devices.json, a copy kept equal by tests),
                        Capabilities/ (mirrors squirelib/capabilities), Routes, Protocol, Commands (allowlist),
@@ -69,6 +73,9 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    hid-spike (spike B: battery reads via own IOKit or the hidapi crate, `--backend --repeat N`),
                    squire-io (phase 4, the OS: hidraw, hidapi on macOS, device lock, busctl, DMI, state_dir +
                    state files, notify, net = the firmware request via ureq + rustls/ring);
+                   squire-py (phase 7: Python module squire_rust for the Linux tray + window, PyO3 abi3, binding
+                   behind feature `python`; scripts/build-linux-py.sh; JSON with squirelib's dataclass fields;
+                   squire-core `edit` = the serde Edit both bindings use);
                    squire-cli (binary `squire`: every squire.py flag since phase 5, plus --repeat N; shipped as
                    /usr/bin/squire in the per-architecture Linux packages and as Squire.app/Contents/Helpers/squire,
                    built by scripts/build-macos-cli.sh); [profile.release] strips binaries;
@@ -80,6 +87,8 @@ docs/              rust-core.md (plan for one Rust core, phases + open decisions
 ## Commands
 ```sh
 python3 -m unittest -v                         # Python tests, no hardware
+rust/scripts/build-linux-py.sh                 # Linux: squire_rust.abi3.so next to squirelib (tray + window use it)
+SQUIRE_CORE=python python3 linux/squire_tray.py --debug   # the Python core for one run (--debug names the core)
 python3 tools/export_golden.py                 # after a deliberate behaviour change: rewrite tests/golden/
 cd macos && swift test                         # Swift core tests (macOS only)
 cd rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test   # Rust core (CI: also
@@ -156,8 +165,9 @@ No split of SquireCore into separate SwiftPM targets: a Rust core is planned (do
   started from a VS Code terminal GNOME shows the VS Code icon, test from the app grid.
 - Rust (planning since 2026-12-08, docs/rust-core.md): one Rust core + CLI replacing squirelib and SquireCore /
   SquireHID, tested against devices.json, protocol.json and golden snapshots exported from Python; UIs stay native
-  (uniffi into the Swift app; Linux via PyO3 or gtk4-rs + ksni, owner decides). Each phase needs the owner's go;
-  until then the Python and Swift cores are the product.
+  (uniffi into the Swift app; Linux via PyO3 now, gtk4-rs + ksni later: owner, 2026-12-15). Each phase needs the
+  owner's go. The Mac app runs on Rust by default (phase 6); Linux tray + window on squire_rust (phase 7); the
+  Python and Swift cores stay until phase 8 (fallbacks, SwiftBar, tests).
 - Windows (decided 2026-11-13: no app): G-Helper covers it. At most a CLI port as capture/compare tool; an app only
   together with Rust.
 - Icon: shield with a blade (`swift scripts/make-icon.swift` in `macos/`). No ASUS/ROG marks, fonts or artwork.

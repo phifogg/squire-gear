@@ -128,8 +128,8 @@ cd squire-gear/macos
 ```
 
 Linux packages (.deb and .rpm from one [nfpm](https://nfpm.goreleaser.com) config,
-`linux/packaging/nfpm.yaml`, for this machine's architecture; `squire` is built from `rust/`, so
-it needs [rustup](https://rustup.rs)):
+`linux/packaging/nfpm.yaml`, for this machine's architecture; `squire` and the tray and window's
+core are built from `rust/`, so it needs [rustup](https://rustup.rs)):
 
 ```sh
 linux/build-packages.sh             # writes linux/dist/*.deb and *.rpm with .sha256 files
@@ -180,7 +180,10 @@ cd squire-gear
 ```
 
 The installer copies Squire to `~/.local/share/squire-gear/`, adds a **Squire** launcher to the
-app grid and the command `~/.local/bin/squire`, and starts the app. It asks before it uses `sudo`
+app grid and the command `~/.local/bin/squire`, and starts the app. With
+[rustup](https://rustup.rs) installed it also builds the Rust core the top bar app and the
+settings window run on, as the packages do; without it they use the Python core, which does the
+same. It asks before it uses `sudo`
 for one thing: the udev rule `/etc/udev/rules.d/70-squire-gear.rules`, which lets the logged-in
 user read the vendor interfaces of the Omni receiver and the wired devices without root. The
 keyboard and mouse input interfaces stay untouched.
@@ -299,7 +302,8 @@ captures above. G-Helper is GPL-3.0; this project uses only those protocol facts
 No hardware needed:
 
 ```sh
-python3 -m unittest -v        # Python core and Linux tray app
+python3 -m unittest -v        # Python core and Linux tray app (and the Rust core's Python module,
+                              # if rust/scripts/build-linux-py.sh built it)
 cd macos && swift test        # Swift core, reads the same protocol.json
 ```
 

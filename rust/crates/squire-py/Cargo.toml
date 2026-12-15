@@ -1,0 +1,26 @@
+[package]
+name = "squire-py"
+description = "Python module squire_rust (PyO3) for the Linux tray and settings window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+# cdylib: the Python extension module squire_rust.abi3.so (scripts/build-linux-py.sh); lib: for cargo test.
+name = "squire_rust"
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+squire-core = { path = "../squire-core" }
+squire-io = { path = "../squire-io" }
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+# abi3-py310: one module for every Python from 3.10 on (the packages depend on python3 >= 3.10)
+pyo3 = { version = "0.30", features = ["abi3-py310"], optional = true }
+
+[features]
+# The Python module itself (rust/scripts/build-linux-py.sh, linux/build-packages.sh, release.yml turn it on). Off,
+# the crate is the calls behind it, so `cargo test` needs no libpython to link against.
+python = ["dep:pyo3"]

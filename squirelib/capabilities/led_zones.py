@@ -69,4 +69,5 @@ class LedZones(Capability):
         command = self.command(zone, mode, brightness, color)
         wanted = {"mode": mode, "brightness": int(brightness), "color": "#" + command[6:9].hex()}
         return Change(command, (f"led_{zone}",), lambda s: s.leds.get(zone),
-                      lambda after, _: self.matches(wanted, after))
+                      lambda after, _: self.matches(wanted, after),
+                      edit={"kind": "led", "zone": zone, "mode": mode, "brightness": int(brightness), "color": color})

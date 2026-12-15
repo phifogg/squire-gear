@@ -44,4 +44,5 @@ class Power(Capability):
         wanted = {"power_off_minutes": power_off_minutes, "low_warning": low_warning}
         return Change(command, (self.read_name,),
                       lambda s: {"power_off_minutes": s.power_off_minutes, "low_warning": s.low_warning},
-                      lambda after, _: after == wanted)
+                      lambda after, _: after == wanted,
+                      edit={"kind": "power", "off_minutes": power_off_minutes, "low_warning": low_warning})
