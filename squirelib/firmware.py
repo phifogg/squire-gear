@@ -112,6 +112,9 @@ def fetch_gearlink(pids: list, timeout: float = TIMEOUT_S) -> dict:
     """One GET to Gear Link for these cable pids. Network errors propagate (the caller says so)."""
     if not pids:
         return {}
+    from . import rust   # the Rust core makes the request when it answers (same URL, User-Agent and timeout)
+    if rust.module():
+        return parse_gearlink(rust.fetch_gearlink([int(pid, 16) for pid in pids]))
     request = urllib.request.Request(gearlink_url(pids), headers={"User-Agent": "Squire", "Accept": "application/json"})
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return parse_gearlink(json.loads(response.read().decode("utf-8")))

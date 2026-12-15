@@ -1,6 +1,7 @@
 # Rust core: plan
 
-Status: phases 0-5 done (2026-12-09); the Rust CLI ships from 0.7.0. The decision of 2026-11-13 ("not
+Status: phases 0-5 done (2026-12-09); the Rust CLI ships from 0.7.0. Phase 6 done (the Mac app's default core,
+2026-12-14); phase 7 in progress (Linux, option A, 2026-12-15). The decision of 2026-11-13 ("not
 now") is reopened by this plan; each phase below still needs the owner's go.
 
 ## Why
@@ -27,7 +28,7 @@ rust/                      Cargo workspace (MIT, same repo)
   crates/squire-net        the firmware HTTP request, nothing else talks to a server
   crates/squire-cli        binary `squire`: today's squire.py flags and --json output
   crates/squire-ffi        uniffi bindings for the Swift app (XCFramework, universal)
-  crates/squire-py         PyO3 module for the Linux GTK windows (if option A in phase 7)
+  crates/squire-py         PyO3 module squire_rust for the Linux tray and window (phase 7, option A)
 devices.json, protocol.json  stay at the repo root, shared test vectors (include_str! / read in tests)
 ```
 UIs stay native: SwiftUI on the Mac, GTK on Linux. Layers stay as in CLAUDE.md (Transport, Route, Protocol,
@@ -622,6 +623,44 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
   plugin calls the Rust CLI instead of a Python venv.
 - Done when: the .deb tested as in CLAUDE.md (every file present, CLI, tray + Settings… with both devices).
 
+#### Phase 7 progress (branch rust-phase-7)
+- Option A now, B later (owner, 2026-12-15).
+- squire-core `edit`: one serde `Edit` per kind of write (LED, power, sensor, surface, polling, DPI, stages, keyboard
+  sleep / warning / lighting / per-key), turned into a `Change` by its capability. squire-ffi's uniffi `Edit` now
+  converts into it instead of mapping to the capabilities itself (same behaviour, its tests unchanged).
+- squire-py (`squire_rust`, PyO3 0.30, abi3-py310: one module for every python3 >= 3.10): `read_all` (hidraw, then
+  BlueZ for a device without a HID value), `read_settings`, `write` (write_verified; the save only on a match),
+  `commands` (an edit's packets without a device), `fetch_gearlink`, `set_debug`, `version`, `device_ids`. Values
+  cross as JSON with squirelib's dataclass fields (squire-core's structs already serialize to them); device calls
+  take the device lock and release the GIL. Refusals are `ValueError` as in squirelib. The binding is behind the
+  crate's `python` feature, so `cargo test` needs no libpython; module builds set `PYO3_BUILD_EXTENSION_MODULE`
+  (otherwise PyO3 links the build machine's libpython3.x and the module loads only with that Python; checked with
+  readelf in build-linux-py.sh and release.yml).
+- squirelib/rust.py is the switch: the Rust core answers when `squire_rust` imports and its version equals
+  `__version__`; `SQUIRE_CORE=python` (or no module: a from-source install without cargo, the Mac's SwiftBar venv)
+  keeps the Python core. squirelib.core routes `read_all`, `read_*_settings` / the new `read_settings(device)`,
+  `apply_change` (every capability's `Change` carries its `edit`) and firmware.fetch_gearlink through it; a fake
+  device (`hid`) and dry runs stay in Python, so the existing tests and golden snapshots keep testing the Python
+  core (they set `SQUIRE_CORE=python`). Show bytes, presets, the remembered lighting, notices and firmware state
+  stay Python for now. Tray and window `--debug` name the core.
+- Packages: `/usr/share/squire-gear/squire_rust.abi3.so` per architecture, built in release.yml's `cli` job on
+  Ubuntu 22.04 next to the CLI; the install job checks on every distribution that squirelib picks the Rust core.
+  linux/install.sh builds the module when cargo is there.
+- Tests: squire-py on a fake Omni (settings JSON = the dataclass fields in order, a write read back and saved, a
+  refused edit sends nothing); test_rust_core.py: the switch, the routing, and 224 edits over every model's
+  parameters building the same packets in both cores (CI builds the module on Linux).
+- On the devices (Linux, Omni, 2026-12-15): batteries and both settings reads identical in both cores, devices awake;
+  every write kind once via core.apply_change on the Rust core (mouse LED, power, polling, angle snapping / tuning,
+  lift-off, surface, DPI, active stage, stage count; keyboard sleep, warning, lighting, per-key), each read back and
+  restored, one save per device (`50 03`, `50 55`) after the restore; final read equal to the first.
+- Open: wired and Bluetooth reads, the .deb in daily use (tray + Settings…), the Swift app build with the moved
+  `Edit` (squire-ffi), the SwiftBar plugin on the Rust CLI (macOS).
+- Read on the owner's Linux machine (2026-12-15, Omni, both devices asleep): batteries and both settings reads
+  identical in both cores. Open: the same with both devices awake, on the cable and over Bluetooth; Apply in the
+  window on the Rust core (every write kind once, restored); the .deb installed (tray + Settings…, a day in the top
+  bar).
+- Open in this phase: the SwiftBar plugin on the Rust CLI instead of the Python venv (macOS).
+
 ### Phase 8: retire the old cores
 - Remove the Python core (or keep only the PyO3 shim) and the Swift core; CLAUDE.md layout, checklist and README
   updated; golden snapshots stay as Rust test vectors.
@@ -631,7 +670,7 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
 1. Go / no go, and when: before or after stage 5 (a second model). Suggestion: a data-only second model on the
    current code if a tester shows up; otherwise do not wait for it, the Rust core takes it later.
 2. ~~Mac transport~~ (decided 2026-12-08, spike B): the hidapi crate, shared mode; own IOKit as fallback.
-3. Linux UI: option A or B in phase 7.
+3. ~~Linux UI~~ (decided 2026-12-15, owner): option A now (PyO3), option B (gtk4-rs + ksni) later.
 4. ~~Shipping the CLI~~ (decided 2026-12-09, owner): Linux `/usr/bin/squire` is the Rust binary, replacing the
    Python wrapper; the packages keep `squire.py` (the tray and window import it for `__version__`) and become per
    architecture. Mac: `Squire.app/Contents/Helpers/squire`, signed with the app (not `Contents/MacOS/`, where

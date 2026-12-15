@@ -1,4 +1,5 @@
-# Tests on every push and pull request: Python core + Linux tray logic (Linux and macOS), Swift core (macOS),
+# Tests on every push and pull request: Python core + Linux tray logic (Linux and macOS; on Linux also against the
+# Rust core's Python module), Swift core (macOS),
 # Rust core (Linux and macOS: fmt, clippy, tests, docs) and its crates' licences (cargo-deny).
 # No hardware needed; nothing is sent to any device.
 name: CI
@@ -24,6 +25,10 @@ jobs:
         with:
           python-version: "3.x"
       - run: pip install pyyaml          # for the packaging tests
+      # Linux: the Rust core's Python module, so test_rust_core.py compares it with the Python builders (skipped
+      # without it, as on macOS, where the SwiftBar plugin keeps the Python core)
+      - if: runner.os == 'Linux'
+        run: (cd rust && rustup toolchain install) && rust/scripts/build-linux-py.sh
       - run: python -m unittest -v
 
   swift:
@@ -52,6 +57,8 @@ jobs:
           workspaces: rust
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
+      # the Python binding of squire-py too (checked, not linked: no libpython needed)
+      - run: cargo clippy --locked -p squire-py --features python -- -D warnings
       - run: cargo test --locked
       - run: cargo doc --locked --no-deps    # the developer reference; a missing doc comment fails here too
 

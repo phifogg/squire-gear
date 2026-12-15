@@ -36,6 +36,8 @@ ROOT = Path(__file__).resolve().parent.parent
 GOLDEN = ROOT / "tests" / "golden"
 # Writes nothing to the real state folder (keyboard-lighting.json, the device lock).
 os.environ.setdefault("SQUIRE_STATE_DIR", tempfile.mkdtemp(prefix="squire-golden-state-"))
+# The snapshots are the Python core's answers, even where the Rust module (squirelib/rust.py) is built.
+os.environ["SQUIRE_CORE"] = "python"
 sys.path.insert(0, str(ROOT))
 
 from squirelib import core, firmware, protocol, session  # noqa: E402

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Installs Squire for the current user on Linux (tested on Ubuntu 26.04, GNOME):
 #   ~/.local/share/squire-gear/       squire.py (core + CLI) + squirelib/ + devices.json (device models),
-#                                     squire_tray.py (top bar app), squire_settings.py + settings/ (settings window)
+#                                     squire_tray.py (top bar app), squire_settings.py + settings/ (settings window),
+#                                     squire_rust.abi3.so (the Rust core, built when cargo is installed)
 #   ~/.local/bin/squire               command line wrapper (--json, --list, --debug, ...)
 #   ~/.local/share/applications/      "Squire" launcher
 #   /etc/udev/rules.d/70-squire-gear.rules   access to the vendor HID interfaces (asks before using sudo)
@@ -61,6 +62,15 @@ rm -rf "$APP_DIR/settings"
   install -m 0644 "$HERE/$f" "$APP_DIR/$f"
 done
 install -D -m 0644 "$HERE/icons/squire-gear-symbolic.svg" "$APP_DIR/icons/squire-gear-symbolic.svg"
+# The Rust core of tray and window (squire_rust, docs/rust-core.md phase 7), when cargo is here; without it they
+# run on the Python core (squirelib/rust.py), and a module of an older version is never used.
+rm -f "$APP_DIR"/squire_rust*.so
+if command -v cargo >/dev/null || [ -x "$HOME/.cargo/bin/cargo" ]; then
+  echo "→ Building the Rust core (squire_rust)"
+  "$REPO/rust/scripts/build-linux-py.sh" "$APP_DIR" >/dev/null
+else
+  echo "→ cargo not found: tray and window use the Python core (install rustup for the Rust core)"
+fi
 
 cat > "$BIN_DIR/squire" <<EOF
 #!/bin/sh

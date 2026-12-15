@@ -3,6 +3,7 @@
 import os as _os  # noqa: E402
 import tempfile as _tempfile  # noqa: E402
 _os.environ["SQUIRE_STATE_DIR"] = _tempfile.mkdtemp(prefix="squire-test-state-")
+_os.environ["SQUIRE_CORE"] = "python"   # these tests check the Python core; test_rust_core.py the Rust one
 
 import os
 import re
@@ -167,12 +168,13 @@ class PackagingTests(unittest.TestCase):
         self.config = yaml.safe_load((self.ROOT / "linux/packaging/nfpm.yaml").read_text())
         self.contents = {(c["dst"], c.get("packager")): c for c in self.config["contents"]}
 
-    # written by linux/build-packages.sh before nfpm runs: the Rust CLI for the package's architecture
-    BUILT = "rust/target/package/squire"
+    # written by linux/build-packages.sh before nfpm runs: the Rust CLI and the Rust core's Python module for the
+    # package's architecture
+    BUILT = ("rust/target/package/squire", "rust/target/package/squire_rust.abi3.so")
 
     def test_every_source_exists(self):
         for c in self.config["contents"]:
-            if c["src"] == self.BUILT:
+            if c["src"] in self.BUILT:
                 continue
             with self.subTest(src=c["src"]):
                 self.assertTrue((self.ROOT / c["src"]).is_file())
@@ -196,11 +198,16 @@ class PackagingTests(unittest.TestCase):
 
     def test_squire_is_the_rust_cli_and_squire_py_stays(self):
         """/usr/bin/squire is the binary build-packages.sh copies; the tray and window import squire.py."""
-        self.assertEqual(self.contents[("/usr/bin/squire", None)]["src"], self.BUILT)
+        cli, module = self.BUILT
+        self.assertEqual(self.contents[("/usr/bin/squire", None)]["src"], cli)
         self.assertEqual(self.contents[("/usr/bin/squire", None)]["file_info"]["mode"], 0o755)
-        self.assertIn(self.BUILT, (self.ROOT / "linux/build-packages.sh").read_text())
         self.assertIn("/usr/share/squire-gear/squire.py", {dst for dst, _ in self.contents})
         self.assertEqual(self.config["arch"], "${ARCH}")
+        # the Rust core of tray and window: next to squirelib, where squirelib/rust.py imports it from
+        self.assertEqual(self.contents[("/usr/share/squire-gear/squire_rust.abi3.so", None)]["src"], module)
+        script = (self.ROOT / "linux/build-packages.sh").read_text()
+        for built in self.BUILT:
+            self.assertIn(built, script)
 
     def test_udev_rule_is_the_same_file_as_install_sh_uses(self):
         self.assertEqual(self.contents[("/usr/lib/udev/rules.d/70-squire-gear.rules", None)]["src"],

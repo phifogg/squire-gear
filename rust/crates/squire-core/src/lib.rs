@@ -11,6 +11,7 @@ pub mod allowlist;
 pub mod battery;
 pub mod bluez;
 pub mod capabilities;
+pub mod edit;
 pub mod firmware;
 pub mod hex;
 pub mod lighting_memory;

@@ -3,8 +3,8 @@
 
 use std::collections::HashMap;
 
-use squire_core::capabilities::kb_lighting::LightingOptions;
 use squire_core::capabilities::{Change, DeviceCapabilities, Refused};
+use squire_core::edit as core;
 use squire_core::session::WriteResult;
 use squire_core::settings::Settings;
 
@@ -129,92 +129,66 @@ pub enum Edit {
     },
 }
 
-fn missing(what: &str) -> Refused {
-    Refused(format!("this model has no {what}"))
-}
-
 impl Edit {
     /// The core's description of this edit for a model with `caps`: packets, reads, read-back check.
     pub(crate) fn change(&self, caps: &DeviceCapabilities) -> Result<Change, Refused> {
-        match self {
+        core::Edit::from(self.clone()).change(caps)
+    }
+}
+
+impl From<LightingEdit> for core::LightingEdit {
+    fn from(l: LightingEdit) -> Self {
+        core::LightingEdit {
+            effect: l.effect,
+            brightness: l.brightness,
+            color: l.color,
+            speed: l.speed,
+            gradient: l.gradient,
+            direction: l.direction,
+            thickness: l.thickness,
+            mode: l.mode,
+            color2: l.color2,
+            background: l.background,
+        }
+    }
+}
+
+/// The Swift side's edit is the core's, field for field (squire_core::edit holds the mapping to capabilities).
+impl From<Edit> for core::Edit {
+    fn from(edit: Edit) -> Self {
+        match edit {
             Edit::Led {
                 zone,
                 mode,
                 brightness,
                 color,
-            } => caps
-                .led_zones()
-                .ok_or_else(|| missing("LED zones"))?
-                .change(zone, mode, *brightness, color),
+            } => core::Edit::Led {
+                zone,
+                mode,
+                brightness,
+                color,
+            },
             Edit::Power {
                 off_minutes,
                 low_warning,
-            } => caps
-                .power()
-                .ok_or_else(|| missing("power settings"))?
-                .change(*off_minutes, *low_warning),
-            Edit::AngleSnapping { on } => caps
-                .sensor()
-                .ok_or_else(|| missing("sensor settings"))?
-                .snapping_change(*on),
-            Edit::AngleTuning { degrees } => caps
-                .sensor()
-                .ok_or_else(|| missing("sensor settings"))?
-                .tuning_change(*degrees),
-            Edit::Liftoff { liftoff } => caps
-                .surface()
-                .ok_or_else(|| missing("surface settings"))?
-                .liftoff_change(liftoff),
-            Edit::Surface { id } => caps
-                .surface()
-                .ok_or_else(|| missing("surface settings"))?
-                .surface_change(*id),
-            Edit::Polling { hz } => caps.polling().ok_or_else(|| missing("polling rate"))?.change(*hz),
-            Edit::Dpi { stage, dpi, color } => {
-                caps.dpi()
-                    .ok_or_else(|| missing("DPI settings"))?
-                    .change(*stage, *dpi, color.as_deref())
-            }
-            Edit::ActiveStage { stage } => caps
-                .dpi()
-                .ok_or_else(|| missing("DPI settings"))?
-                .active_stage_change(*stage),
-            Edit::StageCount { count } => caps
-                .dpi()
-                .ok_or_else(|| missing("DPI settings"))?
-                .stage_count_change(*count),
-            Edit::KbSleep { minutes } => caps
-                .kb_sleep()
-                .ok_or_else(|| missing("sleep setting"))?
-                .change(*minutes),
-            Edit::KbWarning { percent } => caps
-                .kb_warning()
-                .ok_or_else(|| missing("warning setting"))?
-                .change(*percent),
-            Edit::KbLighting { light } => {
-                let lighting = caps.kb_lighting().ok_or_else(|| missing("lighting"))?;
-                let options = LightingOptions {
-                    color: light.color.clone(),
-                    speed: light.speed.clone(),
-                    gradient: light.gradient.clone(),
-                    direction: light.direction.clone(),
-                    thickness: light.thickness.clone(),
-                    mode: light.mode.clone(),
-                    color2: light.color2.clone(),
-                    background: light.background.clone(),
-                };
-                lighting.change(&lighting.value(&light.effect, light.brightness, &options)?)
-            }
-            Edit::KbKeys { colours } => {
-                let per_key = caps.per_key().ok_or_else(|| missing("per-key colours"))?;
-                let mut ids: Vec<&u8> = colours.keys().collect();
-                ids.sort();
-                let spec: Vec<String> = ids
-                    .into_iter()
-                    .map(|id| format!("{id:02x}={}", colours[id].trim_start_matches('#')))
-                    .collect();
-                Ok(per_key.change(&per_key.keys_value(&spec.join(","))?))
-            }
+            } => core::Edit::Power {
+                off_minutes,
+                low_warning,
+            },
+            Edit::AngleSnapping { on } => core::Edit::AngleSnapping { on },
+            Edit::AngleTuning { degrees } => core::Edit::AngleTuning { degrees },
+            Edit::Liftoff { liftoff } => core::Edit::Liftoff { liftoff },
+            Edit::Surface { id } => core::Edit::Surface { id },
+            Edit::Polling { hz } => core::Edit::Polling { hz },
+            Edit::Dpi { stage, dpi, color } => core::Edit::Dpi { stage, dpi, color },
+            Edit::ActiveStage { stage } => core::Edit::ActiveStage { stage },
+            Edit::StageCount { count } => core::Edit::StageCount { count },
+            Edit::KbSleep { minutes } => core::Edit::KbSleep { minutes },
+            Edit::KbWarning { percent } => core::Edit::KbWarning { percent },
+            Edit::KbLighting { light } => core::Edit::KbLighting { light: light.into() },
+            Edit::KbKeys { colours } => core::Edit::KbKeys {
+                colours: colours.into_iter().collect(),
+            },
         }
     }
 }
