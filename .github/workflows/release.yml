@@ -180,10 +180,16 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      # Only the release files: the cli-* artifacts each hold a bare `squire` (one per architecture), which the
+      # packages already contain.
       - uses: actions/download-artifact@v8
         with:
+          name: linux
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos
+          path: dist
       - name: Check the files
         working-directory: dist
         run: |
@@ -192,7 +198,10 @@ jobs:
           for f in "Squire-$v.zip" "squire-gear_$d-1_amd64.deb" "squire-gear_$d-1_arm64.deb" \
                    "squire-gear-$d-1.x86_64.rpm" "squire-gear-$d-1.aarch64.rpm"; do
             [ -f "$f" ] || { echo "::error::Missing $f"; exit 1; }
+            [ -f "$f.sha256" ] || { echo "::error::Missing $f.sha256"; exit 1; }
           done
+          # exactly those five files + their checksums: anything else in dist/ would be uploaded too
+          [ "$(ls | wc -l)" -eq 10 ] || { echo "::error::Expected 10 files in dist/"; ls -l; exit 1; }
           # the Mac file was written by shasum on macOS; same format as sha256sum
           sha256sum -c *.sha256
           ls -l
