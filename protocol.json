@@ -212,6 +212,95 @@
         },
         "notes": "[7]=00 low (G-Helper). [6]=ff: no surface selected (Armoury Crate captures 2026-11-12, mouse_writes.armoury_crate); [8..10] surface parameters, 00 without a surface. [5]=ff goes with no surface (00 with one)."
       }
+    ],
+    "probes": [
+      {
+        "command": "12 12 02",
+        "route": "omni",
+        "reply": "03 12 12 02 00 30 32 35 31 xx xx xx xx xx xx xx xx 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+        "notes": "libratbag PR #1776 test (ratbagd.devel --verbose=raw, read-only probe, 2026-12-15, Linux, owner's go; logs in the owner's libratbag-pr1776/test-logs). Not sent by Squire. libratbag's Omni identification: [5..16] = 12 ASCII characters of the mouse serial ('0251' + 8 masked here), matched by prefix against OmniSignature in its .device files (the PR had 0250 from another Keris). The same reply comes over the Omni while the mouse is on the cable (see the next probe). Not on Squire's allowlist; the keyboard's 12 12 is its layout read."
+      },
+      {
+        "command": "12 00, 12 05 while on the cable",
+        "route": "omni",
+        "replies": {
+          "profile": "03 12 00 00 00 08 00 07 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "buttons": "03 ff aa 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+        },
+        "notes": "libratbag PR #1776 test (ratbagd.devel --verbose=raw, read-only probe, 2026-12-15, Linux, owner's go; logs in the owner's libratbag-pr1776/test-logs). Not sent by Squire. Cable plugged in, Omni attached: after 12 12 02 answered with the serial, 12 00 returns only the receiver firmware [4..6] = 07.00.08 (rest 00) and 12 05 gets ff aa. libratbag keeps the device as 'not ready', so it is listed twice (cable + an empty Omni entry)."
+      },
+      {
+        "command": "12 05",
+        "route": "omni",
+        "reply": "03 12 05 00 00 f0 01 f1 01 f2 01 e4 01 e5 01 e6 01 e8 01 e9 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+        "notes": "libratbag PR #1776 test (ratbagd.devel --verbose=raw, read-only probe, 2026-12-15, Linux, owner's go; logs in the owner's libratbag-pr1776/test-logs). Not sent by Squire. Button map, pairs <code> 01 from [4], the same on all 5 profiles and over the cable (echo without report ID). libratbag's codes: f0 left, f1 right, f2 middle, e4 back, e5 forward, e6 DPI cycle, e8 wheel up, e9 wheel down. Not on Squire's allowlist."
+      },
+      {
+        "command": "12 00",
+        "route": "wired",
+        "reply": "12 00 00 00 10 00 01 00 05 07 00 03 ff ff 00 00 00 00 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+        "notes": "libratbag PR #1776 test (ratbagd.devel --verbose=raw, read-only probe, 2026-12-15, Linux, owner's go; logs in the owner's libratbag-pr1776/test-logs). Not sent by Squire. Over the cable: [4..6] firmware 01.00.10, [10] profile 1 (0-based 00), [11] active stage 3, [18] 4 stages; the same layout as mouse_settings_wired. libratbag printed it as 'Primary version 00.00.FF' (its offsets do not fit this mouse)."
+      },
+      {
+        "command": "profile 1 (12 04 00, 12 04 02, 12 03 00..02)",
+        "route": "omni",
+        "replies": {
+          "settings": "03 12 04 00 00 ff ff ff ff ff ff ff ff 62 06 02 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "dpi_xy": "03 12 04 02 00 0f 00 0f 00 1f 00 1f 00 27 00 27 00 3f 00 3f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_logo": "03 12 03 00 00 00 50 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_wheel": "03 12 03 01 00 01 48 00 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_side": "03 12 03 02 00 01 48 00 3d ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+        },
+        "notes": "libratbag PR #1776 test (ratbagd.devel --verbose=raw, read-only probe, 2026-12-15, Linux, owner's go; logs in the owner's libratbag-pr1776/test-logs). Not sent by Squire. Profile 1 as found (active): 500 Hz (0x62), debounce 12 ms, angle snapping on, DPI 800/1600/2000/3200; logo static 80 % #ff0000, wheel breathing 72 % #0000ff, side breathing 72 % #003dff. Matches squire.py --settings the same day. The 12 00 reply over the Omni was 03 12 00 00 00 08 00 07 00 05 07 00 03 ff ff 10 00 01 00 04 (receiver 07.00.08, mouse 01.00.10)."
+      },
+      {
+        "command": "profile 2 (12 04 00, 12 04 02, 12 03 00..02)",
+        "route": "omni",
+        "replies": {
+          "settings": "03 12 04 00 00 ff ff ff ff ff ff ff ff 63 06 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "dpi_xy": "03 12 04 02 00 07 00 07 00 0f 00 0f 00 1f 00 1f 00 3f 00 3f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_logo": "03 12 03 00 00 01 32 ff 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_wheel": "03 12 03 01 00 01 32 ff 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_side": "03 12 03 02 00 01 32 ff 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+        },
+        "notes": "libratbag PR #1776 test (ratbagd.devel --verbose=raw, read-only probe, 2026-12-15, Linux, owner's go; logs in the owner's libratbag-pr1776/test-logs). Not sent by Squire. Profile 2, reached with libratbag's 50 02 01 (Squire never sends 50 02): 1000 Hz (0x63), 12 ms, snapping off, DPI 400/800/1600/3200; all zones breathing 50 % #ff00ff."
+      },
+      {
+        "command": "profile 3 (12 04 00, 12 04 02, 12 03 00..02)",
+        "route": "omni",
+        "replies": {
+          "settings": "03 12 04 00 00 ff ff ff ff ff ff ff ff 63 06 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "dpi_xy": "03 12 04 02 00 07 00 07 00 0f 00 0f 00 1f 00 1f 00 3f 00 3f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_logo": "03 12 03 00 00 00 32 00 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_wheel": "03 12 03 01 00 00 32 00 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_side": "03 12 03 02 00 00 32 00 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+        },
+        "notes": "libratbag PR #1776 test (ratbagd.devel --verbose=raw, read-only probe, 2026-12-15, Linux, owner's go; logs in the owner's libratbag-pr1776/test-logs). Not sent by Squire. Profile 3 (50 02 02): as profile 2; all zones static 50 % #0000ff."
+      },
+      {
+        "command": "profile 4 (12 04 00, 12 04 02, 12 03 00..02)",
+        "route": "omni",
+        "replies": {
+          "settings": "03 12 04 00 00 ff ff ff ff ff ff ff ff 63 06 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "dpi_xy": "03 12 04 02 00 07 00 07 00 0f 00 0f 00 1f 00 1f 00 3f 00 3f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_logo": "03 12 03 00 00 01 32 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_wheel": "03 12 03 01 00 01 32 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_side": "03 12 03 02 00 01 32 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+        },
+        "notes": "libratbag PR #1776 test (ratbagd.devel --verbose=raw, read-only probe, 2026-12-15, Linux, owner's go; logs in the owner's libratbag-pr1776/test-logs). Not sent by Squire. Profile 4 (50 02 03): as profile 2; all zones breathing 50 % #00ff00."
+      },
+      {
+        "command": "profile 5 (12 04 00, 12 04 02, 12 03 00..02)",
+        "route": "omni",
+        "replies": {
+          "settings": "03 12 04 00 00 ff ff ff ff ff ff ff ff 63 06 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "dpi_xy": "03 12 04 02 00 07 00 07 00 0f 00 0f 00 1f 00 1f 00 3f 00 3f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_logo": "03 12 03 00 00 04 32 ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_wheel": "03 12 03 01 00 04 32 ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+          "led_side": "03 12 03 02 00 04 32 ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+        },
+        "notes": "libratbag PR #1776 test (ratbagd.devel --verbose=raw, read-only probe, 2026-12-15, Linux, owner's go; logs in the owner's libratbag-pr1776/test-logs). Not sent by Squire. Profile 5 (50 02 04): as profile 2; all zones react (04) 50 % #ffff00. libratbag switched back with 50 02 00; the cable run gave the same values for all 5 profiles. These look like factory defaults of the unused profiles (not confirmed)."
+      }
     ]
   },
   "mouse_settings_wired": {
