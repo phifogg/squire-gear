@@ -1,6 +1,5 @@
 import Foundation
 import SquireCore
-import SquireHID
 
 /// The state of one mouse model's page (like linux/settings/pages/mouse.py MousePage): its capabilities, what was read,
 /// the zone shown and the edits not sent yet. Every edit becomes a change of this model's capabilities; Show bytes and
@@ -33,7 +32,7 @@ final class MousePageState: ObservableObject {
     var name: String { model.name }
 
     /// Read off the main thread (IOKit pumps a run loop for up to a second).
-    nonisolated static func read(_ id: String) -> MouseSettings { HIDReader().readMouseSettings(device: id).settings }
+    nonisolated static func read(_ id: String) -> MouseSettings { CoreSwitch.readMouseSettings(id) }
 
     func load(_ settings: MouseSettings, battery: Battery?) {
         self.settings = settings
@@ -114,7 +113,7 @@ final class MousePageState: ObservableObject {
         for (i, change) in work.enumerated() {
             let result = demo
                 ? demoResult(change, caps: caps)   // nothing is sent
-                : HIDReader().write(change, save: i == work.count - 1, device: device).result
+                : CoreSwitch.writeMouse(change, save: i == work.count - 1, device: device)
             results.append((change, result))
             if result.status != .ok { break }
         }

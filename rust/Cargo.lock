@@ -908,6 +908,9 @@ dependencies = [
 name = "squire-ffi"
 version = "0.7.0"
 dependencies = [
+ "serde_json",
+ "squire-core",
+ "squire-io",
  "uniffi",
 ]
 
