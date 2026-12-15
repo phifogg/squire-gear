@@ -1,6 +1,6 @@
 # Rust core: plan
 
-Status: phases 0-5 done (2026-12-09), phase 6 in progress (branch rust-phase-6). The decision of 2026-11-13 ("not
+Status: phases 0-5 done (2026-12-09); the Rust CLI ships from 0.7.0. The decision of 2026-11-13 ("not
 now") is reopened by this plan; each phase below still needs the owner's go.
 
 ## Why
@@ -466,7 +466,8 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
     lighting.
   - `--check-firmware` (text and `--json`) and `--notify` with no battery low: identical to the venv's `squire.py`.
     The request went through against the macOS trust store. firmware.json is equal apart from the time.
-  - Not tested on the Mac: a notification that is actually shown (osascript), writes on the cable.
+  - A low-battery notification from `squire --notify` was shown on the Mac (osascript; owner, 2026-12-14).
+  - Not tested on the Mac: writes on the cable.
 - The temporary hardware check (tools/write-check.sh) was removed again once Linux and the Mac had passed.
 - Shipping (decision 4):
   - release.yml builds the CLI on `ubuntu-22.04` and `ubuntu-22.04-arm`. One job packs both architectures with the
