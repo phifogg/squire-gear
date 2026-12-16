@@ -1,8 +1,8 @@
 # Rust core: plan
 
 Status: phases 0-5 done (2026-12-09); the Rust CLI ships from 0.7.0. Phase 6 done (the Mac app's default core,
-2026-12-14); phase 7 (Linux, option A, 2026-12-15): the tray and window run on the Rust core from 0.8.0, open is
-the SwiftBar plugin on the Rust CLI (macOS). The decision of 2026-11-13 ("not
+2026-12-14); phase 7 (Linux, option A, 2026-12-15): the tray and window run on the Rust core from 0.8.0; the SwiftBar
+plugin on the Rust CLI (macOS) is in review (branch rust-phase-7-swiftbar). The decision of 2026-11-13 ("not
 now") is reopened by this plan; each phase below still needs the owner's go.
 
 ## Why
@@ -663,6 +663,13 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
      (macOS). `install.sh` takes the CLI from `Squire.app/Contents/Helpers/squire` (`~/Applications` or
      `/Applications`), else builds it with cargo, and no longer creates the venv; README's "command line and
      SwiftBar" section and `<xbar.dependencies>` follow.
+     Done in code (2026-12-16, branch rust-phase-7-swiftbar): `install.sh [--build] [folder]`; the plugin runs
+     the app's `Contents/Helpers/squire` (follows app updates) or, with `--build` or without the app,
+     `bin/squire` in the state folder, built by build-macos-cli.sh with `SQUIRE_BUILD` from tools/build-id.sh.
+     A missing CLI shows a hint in the menu instead of an error. The state folder stays; the old venv,
+     `squire.py`, `squirelib`, `devices.json` and `BUILD` there are only named with an `rm` line. README,
+     CONTRIBUTING and the issue templates ask for the app's CLI instead of the venv. Both ways run on the Mac
+     (no device connected). Open: the owner's plugin with both devices and a low-battery notice.
 
 ### Phase 8: retire the old cores
 - Remove the Python core (or keep only the PyO3 shim) and the Swift core; CLAUDE.md layout, checklist and README

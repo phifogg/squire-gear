@@ -72,7 +72,7 @@ body:
         Read-only: it queries the battery and prints the raw replies. Run it while the problem happens.
 
         - Linux: `squire --debug` (tray: `python3 linux/squire_tray.py --debug` from a checkout)
-        - macOS: `"$HOME/Library/Application Support/squire-gear/venv/bin/python" "$HOME/Library/Application Support/squire-gear/squire.py" --debug`,
+        - macOS: `Squire.app/Contents/Helpers/squire --debug` (Squire.app in `~/Applications` or `/Applications`),
           or `swift run squire-probe` from `macos/` in a checkout
       render: text
 
