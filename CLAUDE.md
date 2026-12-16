@@ -170,8 +170,12 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   owner's go. The Mac app runs on Rust by default (phase 6); Linux tray + window on squire_rust (phase 7); the
   SwiftBar plugin on the Rust CLI. Phase 8 (done, 0.9.0): the Python core is gone (squirelib = the
   shim, step 3), so is the Swift core (step 4: SquireHID, squire-probe, CoreSwitch); v0.8.x keeps both fallbacks.
-- Windows (decided 2026-11-13: no app): G-Helper covers it. At most a CLI port as capture/compare tool; an app only
-  together with Rust.
+- Windows (owner, 2026-12-16; replaces "no app" of 2026-11-13): a Windows app will come, after the Rust migration
+  is finished. Focus: system tray with peripheral battery levels and the low-battery warning, for ROG peripherals on
+  desktops / non-ASUS machines (G-Helper covers ASUS laptops). No laptop controls.
+- Licence: MIT stays (owner, 2026-12-16). GPL-3.0 would only add literal reuse of G-Helper code, which the Rust
+  core does not need. Dependencies today: MIT / Apache-2.0 / Unicode-3.0 / Zlib / ISC / BSD-3-Clause, MPL-2.0 for
+  uniffi only, CDLA-Permissive-2.0 for webpki-root-certs only (rust/deny.toml)
 - Icon: shield with a blade (`swift scripts/make-icon.swift` in `macos/`). No ASUS/ROG marks, fonts or artwork.
 
 ## Rules
@@ -329,6 +333,8 @@ check for the Keris + its Omni); details in git history and PRs.
 - [ ] Stage 5: a second model as proof, ideally another ASUS mouse on the same protocol (a Reddit user may test;
       the owner asks then)
 - [ ] Rust core, after phases 0–8 (0.9.0): option B (gtk4-rs + ksni) for the Linux UI, later (docs/rust-core.md)
+- [ ] Windows app (after the Rust migration): tray with battery levels + low-battery warning on the Rust core
+      (hidapi already covers Windows); settings window later. Device data from G-Helper (see below)
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget
@@ -343,9 +349,10 @@ check for the Keris + its Omni); details in git history and PRs.
       Debian 12 (glibc 2.36): remove it from the matrix too. Raise the packages' `python3 (>= 3.10)` to 3.12 and
       update README. At the latest when GitHub retires the ubuntu-22.04 runners
 - [ ] Maybe "check for updates" against GitHub releases
-- [ ] Project licence: decide whether MIT stays or GPL / Apache-2.0 fits better (owner, open since 2026-12-08).
-      Dependencies today: MIT / Apache-2.0 / Unicode-3.0 / Zlib / ISC / BSD-3-Clause, MPL-2.0 for uniffi only,
-      CDLA-Permissive-2.0 for webpki-root-certs only (rust/deny.toml)
+- [ ] More devices from G-Helper's `app/Peripherals/*/Models`: device facts only (names, PIDs, interface, report
+      ID, DPI range, polling, zones, feature flags) into devices.json with a per-device source note, never code.
+      Asked Serge / IceStormNG first: https://github.com/seerge/g-helper/discussions/6432 (2026-12-16). Imported
+      commands stay unconfirmed until a user with the device confirms them
 - [ ] Linux: KDE Plasma, Waybar/Polybar module using `--json`; rpm not tested on Fedora. App Center's "Manage"
       lists snaps and .debs opened in it, not apt-installed packages; its own AppStream reader ignores
       /usr/share/metainfo (checked 2026-12-05), so icon, licence and publisher need a repository (PPA)
