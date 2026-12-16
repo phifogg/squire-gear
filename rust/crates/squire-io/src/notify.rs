@@ -42,3 +42,31 @@ pub fn send_notification(title: &str, message: &str) {
         std::thread::sleep(Duration::from_millis(20));
     }
 }
+
+/// The low-battery rule on one poll's results, with its state in the state folder: notifies each device once when
+/// it falls to its own warning level (reset by charging or recovering). Returns the devices notified. Shared by the
+/// CLI (`--notify`) and the Linux tray.
+pub fn notify_low_battery(results: &[squire_core::battery::Battery]) -> Vec<String> {
+    use squire_core::battery::{check_low_battery, Notified};
+
+    use crate::state::{read_state_file, write_state_file, NOTIFIED};
+
+    let mut state: Notified = read_state_file(NOTIFIED)
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    let before = state.clone();
+    let mut told = Vec::new();
+    for notice in check_low_battery(results, &mut state) {
+        send_notification(&notice.title, &notice.body);
+        told.push(notice.device);
+    }
+    if state != before {
+        // spelled as the Python apps wrote it: {"model": true, ...}
+        let entries: Vec<String> = state
+            .iter()
+            .map(|(device, flag)| format!("{}: {flag}", serde_json::Value::String(device.clone())))
+            .collect();
+        let _ = write_state_file(NOTIFIED, &format!("{{{}}}", entries.join(", ")));
+    }
+    told
+}

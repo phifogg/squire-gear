@@ -69,16 +69,20 @@ tools/             bump-version.sh (sets the version in every place test_version
 rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phases 1-3, no I/O: registry +
                    checker, protocol, routes, allowlist gate, capabilities with builders / parsers / Change, settings,
                    battery + low-battery rule, bluez, firmware, presets, lighting_memory, transport (traits + Clock),
-                   session (Sessions: query, read_*, write_verified, best_reading); tests/ read tests/golden,
-                   tests/session.rs = fake devices);
+                   session (Sessions: query, read_*, write_verified, best_reading), options (the choices a window
+                   offers per capability, JSON), testing (FakeOmni, feature `testing`, for the other crates' tests);
+                   tests/ read tests/golden, tests/session.rs = fake devices);
                    squire-ffi + uniffi-bindgen (spike A: Swift bindings; scripts/build-macos-lib.sh, run by Xcode,
                    writes macos/Generated/),
                    hid-spike (spike B: battery reads via own IOKit or the hidapi crate, `--backend --repeat N`),
                    squire-io (phase 4, the OS: hidraw, hidapi on macOS, device lock, busctl, DMI, state_dir +
-                   state files, notify, net = the firmware request via ureq + rustls/ring);
+                   state files (their names: state::NOTIFIED, FIRMWARE, KEYBOARD_LIGHTING, KEY_PRESETS), notify
+                   (+ notify_low_battery: rule + notified.json), net = the firmware request via ureq + rustls/ring,
+                   firmware = one check recorded in firmware.json; CLI and squire-py share these);
                    squire-py (phase 7: Python module squire_rust for the Linux tray + window, PyO3 abi3, binding
                    behind feature `python`; scripts/build-linux-py.sh; JSON with squirelib's dataclass fields;
-                   squire-core `edit` = the serde Edit both bindings use);
+                   squire-core `edit` = the serde Edit both bindings use; since phase 8 also options, demo parsing,
+                   Show-bytes packets, lighting values, presets, remembered lighting, notices, firmware run + state);
                    squire-cli (binary `squire`, the only CLI since phase 8: reads, writes, presets, --list, --debug,
                    --swiftbar, --check-firmware, --repeat N; its output against tests/golden/cli.json; shipped as
                    /usr/bin/squire in the per-architecture Linux packages and as Squire.app/Contents/Helpers/squire,

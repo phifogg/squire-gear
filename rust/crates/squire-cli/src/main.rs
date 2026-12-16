@@ -10,10 +10,9 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::Parser;
-use serde_json::{Map, Value};
-use squire_core::battery::{check_low_battery, Battery, Notified};
+use squire_core::battery::Battery;
 use squire_core::bluez::parse_bluez_objects;
-use squire_core::firmware::{self, Installed};
+use squire_core::firmware;
 use squire_core::registry::{Connection, Kind, Registry};
 use squire_core::session::{path_repr, Sessions};
 use squire_core::text;
@@ -212,52 +211,18 @@ fn list_devices(registry: &Registry, transport: &dyn SystemTransport, log: &dyn 
 
 /// `--notify`: a desktop notification once per device when its battery reaches the device's warning level; who was
 /// told is kept in notified.json (asleep devices keep their state).
-fn notify_low_battery(results: &[Battery]) {
-    const FILE: &str = "notified.json";
-    let mut state: Notified = squire_io::state::read_state_file(FILE)
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
-    let before = state.clone();
-    for notice in check_low_battery(results, &mut state) {
-        squire_io::notify::send_notification(&notice.title, &notice.body);
-    }
-    if state != before {
-        // spelled as the Python apps write it: {"model": true, ...}
-        let entries: Vec<String> = state
-            .iter()
-            .map(|(device, told)| format!("{}: {told}", Value::String(device.clone())))
-            .collect();
-        let _ = squire_io::state::write_state_file(FILE, &format!("{{{}}}", entries.join(", ")));
-    }
-}
-
 /// `--check-firmware`: the installed versions (settings reads, read-only) against ASUS Gear Link, one request.
 /// The result goes into firmware.json like the daily check's, so the tray and the window show it too.
 fn check_firmware(sessions: &Sessions, transport: &dyn SystemTransport, as_json: bool) -> u8 {
-    const FILE: &str = "firmware.json";
-    let load = || -> Map<String, Value> {
-        squire_io::state::read_state_file(FILE)
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
-    };
     let registry = sessions.registry();
-    let mut read_installed = |model: &str| {
-        sessions
-            .read_settings(transport, model)
-            .map(|s| Installed::from(&s))
-            .unwrap_or_default()
-    };
-    let result = firmware::check(registry, &mut read_installed, &squire_io::net::fetch_gearlink);
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0.0, |d| d.as_secs_f64());
-    let mut state = load();
-    firmware::record(&mut state, now, result.as_ref().ok().map(Vec::as_slice));
-    // the window may have switched the daily check while this one ran
-    state.insert("daily".into(), Value::Bool(firmware::daily(&load())));
-    let _ = squire_io::state::write_state_file(FILE, &(serde_json::to_string_pretty(&state).unwrap_or_default()));
+    let result = squire_io::firmware::run(
+        sessions,
+        transport,
+        squire_io::firmware::now(),
+        &squire_io::net::fetch_gearlink,
+    );
     let checks = match result {
-        Ok(checks) => checks,
+        Ok((checks, _)) => checks,
         Err(error) => {
             eprintln!("firmware check failed: {error}");
             return 1;
@@ -390,7 +355,7 @@ fn reads(
         .read_all(transport, Some(bluetooth))
         .map_err(|e| e.to_string())?;
     if args.notify {
-        notify_low_battery(&results);
+        squire_io::notify::notify_low_battery(&results);
     }
     let text = if args.json {
         output::json(&results, false)
