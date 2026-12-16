@@ -3,7 +3,7 @@
 # on the Rust core (crates/squire-py; docs/rust-core.md phase 7), for the machine it runs on.
 # Usage: rust/scripts/build-linux-py.sh [DEST]   DEST: folder to copy it to (default: the repo root, next to
 # squirelib, where squire.py, linux/squire_tray.py and linux/squire_settings.py find it). Prints the file's path.
-# Needs the toolchain from rust/rust-toolchain.toml. Without the module squirelib falls back to its Python core.
+# Needs the toolchain from rust/rust-toolchain.toml. squirelib (tray, window, their tests) needs the module.
 set -euo pipefail
 
 RUST="$(cd "$(dirname "$0")/.." && pwd)"

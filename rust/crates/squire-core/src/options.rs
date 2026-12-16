@@ -27,7 +27,10 @@ pub fn options(caps: &DeviceCapabilities) -> Value {
         );
     }
     if let Some(c) = caps.polling() {
-        out.insert("polling".into(), json!({"write_hz": c.write_hz()}));
+        out.insert(
+            "polling".into(),
+            json!({"write_hz": c.write_hz(), "write_codes": c.write_codes()}),
+        );
     }
     if let Some(c) = caps.sensor() {
         out.insert("sensor".into(), json!({"tuning_degrees": c.tuning_degrees()}));
@@ -68,6 +71,12 @@ pub fn options(caps: &DeviceCapabilities) -> Value {
         };
         let speeds = per_effect(effects.iter().map(|e| (*e, c.speeds(e))).collect());
         let directions = per_effect(effects.iter().map(|e| (*e, c.directions(e))).collect());
+        // each preset's (position %, "rrggbb") stops: what the drawing shows
+        let gradient_stops: Map<String, Value> = c
+            .gradients()
+            .into_iter()
+            .map(|g| (g.to_owned(), json!(c.gradient_stops(Some(g)).unwrap_or_default())))
+            .collect();
         out.insert(
             "kb_lighting".into(),
             json!({
@@ -79,11 +88,13 @@ pub fn options(caps: &DeviceCapabilities) -> Value {
                 "colour_modes": c.colour_modes(),
                 "quicksand_modes": c.quicksand_modes(),
                 "gradients": c.gradients(),
+                "gradient_stops": gradient_stops,
+                "quicksand_scale": c.quicksand_scale(),
             }),
         );
     }
     if let Some(c) = caps.kb_sleep() {
-        out.insert("kb_sleep".into(), json!({"minutes": c.minutes()}));
+        out.insert("kb_sleep".into(), json!({"minutes": c.minutes(), "codes": c.codes()}));
     }
     if let Some(c) = caps.kb_warning() {
         out.insert("kb_warning".into(), json!({"levels": c.levels()}));
@@ -96,6 +107,7 @@ pub fn options(caps: &DeviceCapabilities) -> Value {
                 "iso": c.key_ids(Some(true)),
                 "ansi": c.key_ids(Some(false)),
                 "unknown_layout": c.key_ids(None),
+                "rows": {"iso": c.layout(Some(true)), "ansi": c.layout(Some(false))},
             }),
         );
     }
@@ -133,5 +145,20 @@ mod tests {
             "static: ff only"
         );
         assert!(keyboard.get("dpi").is_none());
+        assert_eq!(mouse["polling"]["write_codes"], serde_json::json!([0, 1, 2, 3]));
+        assert_eq!(keyboard["kb_sleep"]["codes"], serde_json::json!([0, 1, 2, 3, 4, 255]));
+        assert_eq!(
+            keyboard["kb_lighting"]["gradient_stops"]["red"][0],
+            serde_json::json!([14, "ff0029"])
+        );
+        assert_eq!(
+            keyboard["kb_lighting"]["quicksand_scale"].as_array().map(Vec::len),
+            Some(6)
+        );
+        assert_eq!(
+            keyboard["per_key"]["rows"]["iso"].as_array().map(Vec::len),
+            Some(5),
+            "five rows per layout"
+        );
     }
 }

@@ -296,8 +296,8 @@ captures above. G-Helper is GPL-3.0; this project uses only those protocol facts
 No hardware needed:
 
 ```sh
-python3 -m unittest -v        # Python core and Linux tray app (and the Rust core's Python module,
-                              # if rust/scripts/build-linux-py.sh built it)
+rust/scripts/build-linux-py.sh && python3 -m unittest -v   # Linux tray and window on the Rust core's module
+cd rust && cargo test         # Rust core: devices.json, protocol.json captures, golden vectors
 cd macos && swift test        # Swift core, reads the same protocol.json
 ```
 

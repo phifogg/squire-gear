@@ -68,9 +68,9 @@ def build(page, group):
         fill.add_suffix(b)
     group.add(fill)
 
-    stored = presets.all_key_presets(k.iso)
+    stored = presets.all_key_presets(page.model.id, k.iso)
     names = list(stored)
-    builtin = set(presets.builtin_key_presets(k.iso))
+    builtin = set(presets.builtin_key_presets(page.model.id, k.iso))
     # the chosen name goes below the title; in the list, Squire's defaults get a small second line
     choose = Adw.ComboRow(title="Preset", use_subtitle=True,
                           tooltip_text="Squire defaults, or your own saved on this computer",
@@ -126,7 +126,7 @@ def save_preset(page):
     dialog = Adw.AlertDialog(heading="Save key preset",
                              body="Stored by Squire on this computer, not on the keyboard. "
                                   "The same name replaces a preset.")
-    own = page.preset not in presets.builtin_key_presets(page.keyboard.iso)
+    own = page.preset not in presets.builtin_key_presets(page.model.id, page.keyboard.iso)
     entry = Gtk.Entry(text=page.preset if page.preset and own else "", placeholder_text="Name",
                       activates_default=True)
     dialog.set_extra_child(entry)
@@ -140,7 +140,7 @@ def save_preset(page):
         if response != "save" or not name:
             return
         try:
-            presets.save_key_preset(name, page.current_keys())
+            presets.save_key_preset(page.model.id, name, page.current_keys())
         except (ValueError, OSError) as error:
             window.toasts.add_toast(Adw.Toast(title=f"Not saved: {error}"))
             return
@@ -163,7 +163,7 @@ def delete_preset(page):
 
     def on_response(_d, response):
         if response == "delete":
-            presets.delete_key_preset(name)
+            presets.delete_key_preset(page.model.id, name)
             page.preset = None
             page.window.render()
     dialog.connect("response", on_response)

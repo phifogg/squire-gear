@@ -301,6 +301,11 @@ impl KbLighting {
         self.params.gradients.iter().map(|g| g.name.as_str()).collect()
     }
 
+    /// Quicksand's colour scale ("rrggbb" each), the one Armoury Crate sends.
+    pub fn quicksand_scale(&self) -> &[String] {
+        &self.params.quicksand_scale
+    }
+
     /// The speed name for an effect: `speed`, or "normal" if it has one, else its only value.
     fn speed(&self, effect: &str, speed: Option<&str>) -> Result<String, Refused> {
         let speeds = self.speeds_of(effect_read(effect)).ok_or_else(|| {

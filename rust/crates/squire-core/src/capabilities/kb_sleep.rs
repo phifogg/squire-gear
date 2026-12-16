@@ -46,6 +46,11 @@ impl KbSleep {
         self.delays.iter().map(|d| d.minutes).collect()
     }
 
+    /// The code written for each of `minutes()`, in the same order (what the battery read reports).
+    pub fn codes(&self) -> Vec<u8> {
+        self.delays.iter().map(|d| d.value).collect()
+    }
+
     /// Sleep after `minutes` (`None` = never).
     pub fn command(&self, minutes: Option<i64>) -> Result<Vec<u8>, Refused> {
         let code = code_of(&self.delays, minutes).ok_or_else(|| {

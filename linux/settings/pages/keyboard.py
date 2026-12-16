@@ -3,9 +3,8 @@ saves, the bytes it sends, the summaries on the cards. No GTK. `caps` = the mode
 lighting, sleep, warning and per-key capabilities build every write."""
 from typing import Optional
 
-from squirelib import core, lighting_memory, writes
-from squirelib.capabilities import kb_lighting
-from squirelib.session import WriteResult
+from squirelib import core, kb_lighting, lighting_memory
+from squirelib.results import WriteResult
 from squirelib.settings import KeyboardSettings, warning_text
 
 from .. import common
@@ -17,15 +16,13 @@ def demo_keyboard() -> KeyboardSettings:
     """Keyboard settings from the real captures in protocol.json (profile 1, CH-DE; sends nothing)."""
     import json
     data = json.loads((ROOT / "protocol.json").read_text())
-    k = KeyboardSettings("ROG Falchion RX LP", "omni")
     battery = next(v for v in data["vectors"] if v["device"] == "keyboard" and v["connection"] == "omni")
-    core.parse_keyboard_settings(k, "battery", bytes.fromhex(battery["reply"])[1:])
-    seen = set()
+    replies, seen = [("battery", battery["reply"])], set()
     for capture in data["keyboard_settings"]["captures"]:
         if capture["command"] not in seen:        # the first capture of each command: profile 1
             seen.add(capture["command"])
-            core.parse_keyboard_settings(k, capture["command"], bytes.fromhex(capture["reply"])[1:])
-    return k
+            replies.append((capture["command"], capture["reply"]))
+    return core.parse_settings(core.KEYBOARD.id, "omni", [(name, bytes.fromhex(r)[1:]) for name, r in replies])
 
 
 KEYBOARD_EFFECT_NAMES = {"host-driven": "Controlled by an app", "starry-night": "Starry night",
@@ -138,11 +135,6 @@ def kb_saved_changes(pending: dict) -> list[str]:
     return [key for key in KB_SAVED_KEYS if key in pending]
 
 
-def kb_key_colours(value: dict) -> dict:
-    """{key id: "#rrggbb"} -> what set_keyboard_key_colours sends, {key id: (r, g, b)}."""
-    return {key: tuple(bytes.fromhex(color[1:])) for key, color in value.items()}
-
-
 def kb_change(caps, key: str, value):
     """The capability Change for one pending edit; Show bytes lists its packets and Apply runs it. Lighting is the
     normalised value (a gradient is three packets, quicksand two), per-key colours up to five packets."""
@@ -153,7 +145,7 @@ def kb_change(caps, key: str, value):
     if key == "kb_light":
         return caps["kb_lighting"].change(caps["kb_lighting"].value_from(value))
     if key == "kb_keys":
-        return caps["per_key"].change(kb_key_colours(value))
+        return caps["per_key"].change(value)
     raise ValueError(f"no keyboard setting {key!r}")
 
 
@@ -252,7 +244,7 @@ class KeyboardPage:
     def load(self, keyboard):
         self.keyboard = keyboard
         ok = keyboard is not None and keyboard.status == "ok"
-        self.known = lighting_memory.remembered_keyboard_light(keyboard.profile, keyboard.light_mode) \
+        self.known = lighting_memory.remembered_keyboard_light(self.model.id, keyboard.profile, keyboard.light_mode) \
             if ok and not common.DEMO else None
 
     # stage ---------------------------------------------------------------------------------------------------
@@ -424,10 +416,11 @@ class KeyboardPage:
     def write(self, key, value, save) -> WriteResult:
         change = kb_change(self.caps, key, value)
         if key == "kb_keys":   # RAM only: 50 55 stores nothing
-            return writes.keyboard_keys_written(core.apply_change(change, self.model.id))
+            return lighting_memory.keyboard_keys_written(core.apply_change(change, self.model.id))
         result = core.apply_change(change, self.model.id, save=save)
         if key == "kb_light":  # remembered for the profile once saved: the keyboard cannot report it
-            return lighting_memory.keyboard_light_written(result, self.caps["kb_lighting"].value_from(value))
+            return lighting_memory.keyboard_light_written(self.model.id, result,
+                                                          self.caps["kb_lighting"].value_from(value))
         return result
 
     def success_title(self, work) -> str:
@@ -464,7 +457,7 @@ class KeyboardPage:
         if "perkey" in flags:
             self.pending = kb_select_per_key(self.caps, self.keyboard, self.pending, None, "#000000")
             self.preset = "Fixed rainbow"                 # the built-in preset, as the Mac demo loads it
-            keys = presets.builtin_key_presets(self.keyboard.iso)[self.preset]
+            keys = presets.builtin_key_presets(self.model.id, self.keyboard.iso)[self.preset]
             self.pending = kb_paint(self.caps, self.keyboard, self.pending, None,
                                     kb_full_keys(self.caps, self.keyboard, keys))
         elif "rainbow" in flags:
