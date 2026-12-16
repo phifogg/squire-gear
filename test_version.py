@@ -61,5 +61,60 @@ class VersionTests(unittest.TestCase):
             self.assertIn("rust-version.workspace = true", (ROOT / "rust" / member / "Cargo.toml").read_text(), member)
 
 
+
+BUILD_ID = r"^[0-9A-Za-z-]+\.\d{8}\.[0-9a-f]{7}(\.dirty)?$"   # <branch>.<YYYYMMDD>.<sha7>[.dirty]
+
+
+class BuildIdTests(unittest.TestCase):
+    """Every build that is not a release says which build it is: 0.7.0+<build id> (owner, 2026-12-16)."""
+
+    def setUp(self):
+        from squirelib import build
+        self.build = build
+        build.build_id.cache_clear()
+        self.addCleanup(build.build_id.cache_clear)
+
+    def at(self, root):
+        from unittest import mock
+        return mock.patch.object(self.build, "ROOT", pathlib.Path(root))
+
+    def test_the_build_file_wins_and_empty_is_a_release(self):
+        import tempfile
+        from squire import __version__
+        with tempfile.TemporaryDirectory() as tmp, self.at(tmp):
+            (pathlib.Path(tmp) / "BUILD").write_text("main.20261216.d377f95\n")
+            self.assertEqual(self.build.full_version(), f"{__version__}+main.20261216.d377f95")
+            self.build.build_id.cache_clear()
+            (pathlib.Path(tmp) / "BUILD").write_text("\n")
+            self.assertEqual(self.build.full_version(), __version__)
+
+    def test_no_build_file_and_no_checkout_is_the_version(self):
+        import tempfile
+        from squire import __version__
+        with tempfile.TemporaryDirectory() as tmp, self.at(tmp):
+            self.assertEqual(self.build.full_version(), __version__)
+
+    def test_a_checkout_computes_its_id(self):
+        """Here: this checkout, unless it is a clean one at its release tag (then no id)."""
+        import subprocess
+        got = subprocess.run(["sh", str(ROOT / "tools/build-id.sh")], capture_output=True, text=True, check=True)
+        if got.stdout.strip():
+            self.assertRegex(got.stdout.strip(), BUILD_ID)
+            self.assertEqual(self.build.build_id(), got.stdout.strip())
+
+    def test_every_build_sets_it(self):
+        """The packages (version, CLI, BUILD file), both installers and the release workflow's CLI."""
+        packages = (ROOT / "linux/build-packages.sh").read_text()
+        for needle in ("tools/build-id.sh", 'SQUIRE_BUILD="$BUILD_ID"', "rust/target/package/BUILD",
+                       'VERSION="$VERSION+$BUILD_ID"'):
+            self.assertIn(needle, packages)
+        for installer in ("install.sh", "linux/install.sh"):
+            self.assertRegex((ROOT / installer).read_text(), r'tools/build-id\.sh" > "\$APP_DIR/BUILD"', installer)
+        self.assertIn("SQUIRE_BUILD: ${{ needs.version.outputs.suffix }}",
+                      (ROOT / ".github/workflows/release.yml").read_text())
+        self.assertIn('env::var("SQUIRE_BUILD")', (ROOT / "rust/crates/squire-cli/build.rs").read_text())
+        self.assertIn('version = env!("SQUIRE_VERSION")', (ROOT / "rust/crates/squire-cli/src/main.rs").read_text())
+
+
 if __name__ == "__main__":
     unittest.main()

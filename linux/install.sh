@@ -49,6 +49,7 @@ echo "→ Installing to: $APP_DIR"
 mkdir -p "$APP_DIR" "$BIN_DIR" "$DATA/applications"
 install -m 0644 "$REPO/squire.py" "$APP_DIR/squire.py"
 install -m 0644 "$REPO/devices.json" "$APP_DIR/devices.json"     # device models, read by squire.py
+"$REPO/tools/build-id.sh" > "$APP_DIR/BUILD"      # which build this is: --version and About show 0.7.0+<id>
 rm -rf "$APP_DIR/squirelib"
 (cd "$REPO" && find squirelib -name '*.py') | while read -r f; do   # squirelib/ and its subpackages
   mkdir -p "$APP_DIR/$(dirname "$f")"

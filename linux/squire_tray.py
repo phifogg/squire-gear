@@ -21,7 +21,7 @@ except ImportError:  # running from the repository: squire.py lives one folder u
 
 import json  # noqa: E402
 
-from squirelib import core, firmware, notify, rust  # noqa: E402  (squirelib/ sits next to squire.py)
+from squirelib import build, core, firmware, notify, rust  # noqa: E402  (squirelib/ sits next to squire.py)
 from squirelib.routes import connection_label  # noqa: E402
 from squirelib.session import Battery  # noqa: E402
 from squirelib.state import state_dir  # noqa: E402
@@ -85,7 +85,7 @@ ABOUT_CREDITS = ("Protocol facts from G-Helper (GPL-3.0), libratbag and captures
 
 def about_info() -> dict:
     """Text for the About dialog (same as the Mac app's About panel)."""
-    return {"name": "Squire", "version": squire.__version__, "comments": ABOUT_COMMENTS,
+    return {"name": "Squire", "version": build.full_version(), "comments": ABOUT_COMMENTS,
             "website": REPO_URL, "license": "MIT", "copyright": "© Daniel Draes", "credits": ABOUT_CREDITS}
 
 
@@ -477,14 +477,14 @@ def run() -> int:
 
 def main() -> int:
     if "--version" in sys.argv[1:]:
-        print(f"squire-tray {squire.__version__}")
+        print(f"squire-tray {build.full_version()}")
         return 0
     lock = single_instance_lock()
     if lock is None:
         print("Squire is already running.", file=sys.stderr)
         return 0
     if DEBUG:   # which core reads (squirelib/rust.py): the Rust one unless SQUIRE_CORE=python or its module is missing
-        print(f"squire: core {rust.name()}" + (f" ({rust.why_not})" if rust.why_not else ""), file=sys.stderr)
+        print(f"squire {build.full_version()}: core {rust.name()}" + (f" ({rust.why_not})" if rust.why_not else ""), file=sys.stderr)
     return run()
 
 
