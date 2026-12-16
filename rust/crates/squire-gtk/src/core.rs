@@ -14,6 +14,7 @@ use squire_core::presets::KeyPreset;
 use squire_core::registry::Registry;
 use squire_core::session::{Sessions, WriteResult};
 use squire_core::settings::Settings;
+use squire_io::board::Board;
 
 /// protocol.json, built in: `--demo` shows its captures and sends nothing.
 const PROTOCOL: &str = include_str!("../../../../protocol.json");
@@ -46,6 +47,8 @@ pub struct Model {
     pub name: String,
     /// `mouse` or `keyboard`: icon and wording only.
     pub kind: String,
+    /// Squire knows where ASUS publishes this model's firmware (devices.json `firmware_updates`).
+    pub firmware_source: bool,
 }
 
 /// Every model, in devices.json's order.
@@ -58,6 +61,7 @@ pub fn models() -> Vec<Model> {
             id: d.id().into(),
             name: d.name().into(),
             kind: d.kind().as_str().into(),
+            firmware_source: d.firmware_updates().is_some(),
         })
         .collect()
 }
@@ -69,6 +73,8 @@ pub struct Reading {
     pub batteries: HashMap<String, Battery>,
     /// Settings per model id; the status inside says whether the read worked.
     pub settings: HashMap<String, Settings>,
+    /// The ASUS motherboard from DMI (display only); `None` for another vendor or without DMI.
+    pub board: Option<Board>,
 }
 
 /// The batteries alone (the tray's poll): HID first, BlueZ for a device without a HID value.
@@ -104,6 +110,7 @@ pub fn read(demo: bool) -> Reading {
             .into_iter()
             .map(|b| (b.device.clone(), b))
             .collect(),
+        board: squire_io::board::read_board(std::path::Path::new(squire_io::board::DMI_DIR)),
         ..Default::default()
     };
     let Ok(transport) = squire_io::system() else {
@@ -126,7 +133,10 @@ fn read_demo() -> Reading {
     let protocol: serde_json::Value = serde_json::from_str(PROTOCOL).expect("protocol.json is valid JSON");
     let demo: serde_json::Value =
         serde_json::from_str(&api::demo_with(sessions, &protocol).expect("the demo parses")).expect("JSON");
-    let mut reading = Reading::default();
+    let mut reading = Reading {
+        board: Some(crate::pages::board::demo_board()),
+        ..Default::default()
+    };
     for b in demo["batteries"].as_array().into_iter().flatten() {
         let mut b: Battery = serde_json::from_value(b.clone()).expect("a battery");
         b.low_warning = Some(20);

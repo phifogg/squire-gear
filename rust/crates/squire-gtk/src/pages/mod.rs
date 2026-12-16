@@ -2,6 +2,8 @@
 //! the window owns the frame and runs Apply the same way for every page: each `Work` written and read back, one
 //! save with the last saved one, and only if all of them matched.
 
+pub mod board;
+pub mod firmware;
 pub mod keyboard;
 pub mod keyboard_logic;
 pub mod mouse;
