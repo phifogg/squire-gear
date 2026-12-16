@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # squirelib/ sits nex
 # devices.json has (core.MOUSE / core.KEYBOARD).
 from squirelib.bluetooth import read_bluetooth  # noqa: E402
 from squirelib.board import read_board  # noqa: E402
+from squirelib.build import full_version  # noqa: E402
 from squirelib.capabilities import kb_lighting  # noqa: E402
 from squirelib.core import (  # noqa: E402
     BLUETOOTH_PIDS, CAPABILITIES, DEVICES, KEYBOARD, MOUSE, SESSIONS, VID, read_all, read_keyboard_settings,
@@ -199,7 +200,7 @@ def main() -> int:
     ap.add_argument("--check-firmware", action="store_true",
                     help="compare the firmware versions with ASUS Gear Link (one web request: the cable pid only)")
     ap.add_argument("--debug", action="store_true", help="Print raw replies to stderr")
-    ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    ap.add_argument("--version", action="version", version=f"%(prog)s {full_version()}")
     args = ap.parse_args()
     try:
         if args.list:

@@ -24,7 +24,7 @@ use squire_io::SystemTransport;
 /// from the device's own allowlist, each read back before it is saved. It never touches firmware or switches
 /// profiles.
 #[derive(Parser, Debug)]
-#[command(name = "squire", version)]
+#[command(name = "squire", version = env!("SQUIRE_VERSION"))]
 pub struct Args {
     /// JSON output
     #[arg(long, group = "output")]

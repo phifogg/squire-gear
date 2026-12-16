@@ -27,6 +27,7 @@ fi
 "$APP_DIR/venv/bin/pip" install --quiet --upgrade pip hidapi
 install -m 0755 "$HERE/squire.py" "$APP_DIR/squire.py"
 install -m 0644 "$HERE/devices.json" "$APP_DIR/devices.json"     # device models, read by squire.py
+"$HERE/tools/build-id.sh" > "$APP_DIR/BUILD"      # which build this is: --version shows 0.7.0+<id>
 rm -rf "$APP_DIR/squirelib"
 (cd "$HERE" && find squirelib -name '*.py') | while read -r f; do   # squirelib/ and its subpackages
   mkdir -p "$APP_DIR/$(dirname "$f")"
