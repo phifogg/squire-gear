@@ -5,7 +5,8 @@
 # Review the draft on GitHub, fill in "What's new", then publish it.
 #
 # Pull requests that touch the build run the same builds without a release (files under the run's Artifacts,
-# kept 7 days). Their files carry a build suffix so they can be told apart: 0.2.1+pr4.20261112.d293e5d.
+# kept 7 days). Their files carry a build suffix so they can be told apart: 0.2.1+pr4.20261112.d293e5d, in the
+# package version and in what the CLI, tray and window show (SQUIRE_BUILD, BUILD); a release tag has none.
 name: Release
 
 on:
@@ -32,6 +33,7 @@ on:
       - rust/scripts/**
       - test_version.py
       - tools/bump-version.sh
+      - tools/build-id.sh
 
 permissions:
   contents: read
@@ -85,6 +87,7 @@ jobs:
         working-directory: rust
         env:
           PYO3_BUILD_EXTENSION_MODULE: "1"
+          SQUIRE_BUILD: ${{ needs.version.outputs.suffix }}   # squire --version = the package's version
       - run: rust/target/release/squire --version
       - run: "! readelf -d rust/target/release/libsquire_rust.so | grep NEEDED.*libpython"
       - uses: actions/upload-artifact@v7

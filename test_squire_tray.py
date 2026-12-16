@@ -169,8 +169,8 @@ class PackagingTests(unittest.TestCase):
         self.contents = {(c["dst"], c.get("packager")): c for c in self.config["contents"]}
 
     # written by linux/build-packages.sh before nfpm runs: the Rust CLI and the Rust core's Python module for the
-    # package's architecture
-    BUILT = ("rust/target/package/squire", "rust/target/package/squire_rust.abi3.so")
+    # package's architecture, and the build id
+    BUILT = ("rust/target/package/squire", "rust/target/package/squire_rust.abi3.so", "rust/target/package/BUILD")
 
     def test_every_source_exists(self):
         for c in self.config["contents"]:
@@ -198,13 +198,15 @@ class PackagingTests(unittest.TestCase):
 
     def test_squire_is_the_rust_cli_and_squire_py_stays(self):
         """/usr/bin/squire is the binary build-packages.sh copies; the tray and window import squire.py."""
-        cli, module = self.BUILT
+        cli, module, build_id = self.BUILT
         self.assertEqual(self.contents[("/usr/bin/squire", None)]["src"], cli)
         self.assertEqual(self.contents[("/usr/bin/squire", None)]["file_info"]["mode"], 0o755)
         self.assertIn("/usr/share/squire-gear/squire.py", {dst for dst, _ in self.contents})
         self.assertEqual(self.config["arch"], "${ARCH}")
         # the Rust core of tray and window: next to squirelib, where squirelib/rust.py imports it from
         self.assertEqual(self.contents[("/usr/share/squire-gear/squire_rust.abi3.so", None)]["src"], module)
+        # next to squire.py, where squirelib/build.py reads it
+        self.assertEqual(self.contents[("/usr/share/squire-gear/BUILD", None)]["src"], build_id)
         script = (self.ROOT / "linux/build-packages.sh").read_text()
         for built in self.BUILT:
             self.assertIn(built, script)
@@ -254,7 +256,8 @@ class PanelModeTests(unittest.TestCase):
 class AboutTests(unittest.TestCase):
     def test_about_info(self):
         info = tray.about_info()
-        self.assertEqual(info["version"], tray.squire.__version__)
+        self.assertEqual(info["version"], tray.build.full_version())   # 0.7.0, or 0.7.0+<build id>
+        self.assertTrue(info["version"].startswith(tray.squire.__version__))
         self.assertEqual(info["license"], "MIT")
         self.assertEqual(info["website"], "https://github.com/phifogg/squire-gear")
         self.assertIn("G-Helper", info["credits"])
