@@ -659,6 +659,8 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
 - Open, in this order:
   1. The .deb in daily use (tray + Settings…, a day in the top bar).
   2. The Swift app build with the moved `Edit` (squire-ffi, macOS CI).
+     Done (2026-12-16): the app builds in Xcode (Debug, arm64); `--compare-low-battery` 2040 cases, 0 different;
+     `--compare-writes` with both devices via the Omni: 41 alike, 0 different.
   3. Last: the SwiftBar plugin calls the Rust CLI (`squire --swiftbar --notify`) instead of the Python venv
      (macOS). `install.sh` takes the CLI from `Squire.app/Contents/Helpers/squire` (`~/Applications` or
      `/Applications`), else builds it with cargo, and no longer creates the venv; README's "command line and
