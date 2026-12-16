@@ -28,6 +28,7 @@ squirelib/         registry.py (loads + checks devices.json, stdlib only; `pytho
                    settings.py (Mouse/KeyboardSettings), bluetooth.py (BlueZ levels), writes.py (set_* for the CLI),
                    lighting_memory.py (keyboard-lighting.json), presets.py (key presets), notify.py, swiftbar.py,
                    firmware.py (update check against Gear Link; the only module that talks to a server),
+                   build.py (full_version(): __version__ + the build id from BUILD next to squire.py or a checkout),
                    board.py (ASUS motherboard name + BIOS from Linux DMI /sys/class/dmi/id: display only, in --list
                    and the window; None off Linux or for another vendor);
                    rust.py (the switch to the Rust core: squire_rust of this version answers reads, Apply and the
@@ -60,7 +61,8 @@ macos/             SwiftPM package + XcodeGen app project (project.yml)
                        Widgets.swift. Sidebar rules + page zones in SquireCore (SettingsSidebar, PageZones); LED zones
                        are still a fixed Swift enum (logo / wheel / side): another zone name needs a case
   scripts/             build-release.sh (universal, ad-hoc signed zip), make-icon.swift
-tools/             bump-version.sh (sets the version in every place test_version.py checks), export_golden.py
+tools/             bump-version.sh (sets the version in every place test_version.py checks), build-id.sh (the
+                   build id of a non-release build, see Rules), export_golden.py
                    (writes tests/golden/*.json: the Python core's answers the Rust core must give; test_golden.py
                    keeps them equal, so a behaviour change = re-export + reviewed diff in the same PR)
 rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phases 1-3, no I/O: registry +
@@ -257,6 +259,11 @@ No split of SquireCore into separate SwiftPM targets: a Rust core is planned (do
   in rust/Cargo.toml (every crate inherits it; Cargo.lock follows) and the metainfo's newest `<release>`.
   test_version.py checks them on every push, release.yml before it builds; change them with tools/bump-version.sh.
   Pre-releases are semver (`0.7.0-alpha`): a `type="development"` metainfo release, replaced by the next bump.
+- **Every build that is not a release says which build it is** (owner, 2026-12-16): semver build metadata
+  `0.7.0+<branch>.<YYYYMMDD>.<sha7>[.dirty]` (tools/build-id.sh; CI pull requests `pr<N>.<date>.<sha7>`), in the
+  package version, `squire --version` (SQUIRE_BUILD, squire-cli build.rs), and the tray / window's --version and
+  About (BUILD next to squire.py, squirelib/build.py). Only a clean checkout at tag v<version> builds without it.
+  linux/build-packages.sh refuses a CLI whose version differs from the package's. Not yet on macOS (app, zip).
 - Commit, push, tag and release only when the owner asks.
 
 ## Protocol

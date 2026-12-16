@@ -68,8 +68,9 @@ def run(argv: list[str]) -> int:
 
 
 def main() -> int:
+    from squirelib import build
     if "--version" in sys.argv[1:]:
-        print(f"squire-settings {squire.__version__}")
+        print(f"squire-settings {build.full_version()}")
         return 0
     args = sys.argv[1:]
     if "--screenshot" in args:
@@ -80,7 +81,7 @@ def main() -> int:
     common.PLAIN = "--plain" in args        # the plain page for every model (as for one without a drawing)
     if "--debug" in args:   # which core reads and applies (squirelib/rust.py)
         from squirelib import rust
-        print(f"squire-settings: core {rust.name()}" + (f" ({rust.why_not})" if rust.why_not else ""), file=sys.stderr)
+        print(f"squire-settings {build.full_version()}: core {rust.name()}" + (f" ({rust.why_not})" if rust.why_not else ""), file=sys.stderr)
     return run([sys.argv[0]] + [a for a in args if a not in ("--debug", "--demo", "--plain")])
 
 
