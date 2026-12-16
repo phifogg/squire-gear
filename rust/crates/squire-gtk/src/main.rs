@@ -1,36 +1,55 @@
-//! `squire-gtk` (spike D of docs/rust-core.md): the Linux tray and settings window in Rust, one process.
+//! `squire-gear`: the Linux tray and settings window in one process (phase 9 of docs/rust-core.md).
 //!
-//! - `squire-gtk`: the top bar item (ksni); Settings… opens the window in the same process. A second
-//!   `squire-gtk` (or `--settings`) only raises the window of the one running (GApplication's single instance).
-//! - `squire-gtk --settings [--demo] [--plain] [--screenshot PATH [ZONE] [edit] [bytes]]`: the window alone.
+//! - `squire-gear` (the app grid's entry): the tray and the window; in a running Squire it raises the window.
+//! - `squire-gear --tray` (the login autostart): the tray alone; nothing more if Squire already runs.
+//! - `squire-gear --settings [--demo] [--plain] [--screenshot PATH [ZONE] [edit] [nobytes]]`: the window alone
+//!   (development; `--screenshot` runs beside a running Squire).
+//! - `--debug`: the core's log lines on stderr. `--version`.
 //!
-//! The Python tray needs GTK 3 (AppIndicator) and the window GTK 4, so they are two processes; ksni talks D-Bus
-//! itself and needs no GTK, so here both share one.
+//! One GApplication (app id `io.github.phifogg.Squire`) keeps it one instance: a second start hands its command
+//! line to the first. ksni speaks D-Bus itself, so the tray needs no GTK 3 and shares the process with the window.
 
 mod core;
-mod drawing;
-mod mouse;
+mod drawings;
+mod editors;
+mod notifier;
+mod pages;
 mod tray;
+mod widgets;
 mod window;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use ksni::blocking::TrayMethods;
+use squire_core::firmware;
 
-/// Own app id for the spike, so it runs next to the installed Python tray and window.
-const APP_ID: &str = "io.github.phifogg.Squire.Gtk";
-/// The tray's poll interval (the Python tray's POLL_SECONDS).
+/// The app id: desktop entry, metainfo and single instance.
+const APP_ID: &str = "io.github.phifogg.Squire";
+/// The product version with the build id (build.rs).
+const VERSION: &str = env!("SQUIRE_VERSION");
+/// The tray's poll interval.
 const POLL_SECONDS: u32 = 60;
+
+/// The process: the window (if open), the tray (if started) and the options the first start gave.
+struct App {
+    options: window::Options,
+    window: RefCell<Option<Rc<window::Window>>>,
+    tray: RefCell<Option<ksni::blocking::Handle<tray::Tray>>>,
+    notifier: notifier::Notifier,
+    about: RefCell<Option<adw::AboutWindow>>,
+    checking_firmware: Cell<bool>,
+}
 
 fn main() -> glib::ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version") {
-        println!("squire-gtk {}", env!("CARGO_PKG_VERSION"));
+        println!("squire-gear {VERSION}");
         return glib::ExitCode::SUCCESS;
     }
+    unsnap_environment();
     let mut options = window::Options {
         demo: args.iter().any(|a| a == "--demo"),
         plain: args.iter().any(|a| a == "--plain"),
@@ -48,17 +67,14 @@ fn main() -> glib::ExitCode {
         args.iter().any(|a| a == "--debug"),
         std::sync::atomic::Ordering::Relaxed,
     );
-    let window_only = args.iter().any(|a| a == "--settings") || !options.screenshot.is_empty();
 
-    let app = adw::Application::builder()
-        .application_id(APP_ID)
-        .flags(if options.screenshot.is_empty() {
-            gio::ApplicationFlags::empty()
-        } else {
-            gio::ApplicationFlags::NON_UNIQUE // a screenshot run must not just raise an open window
-        })
-        .build();
+    let mut flags = gio::ApplicationFlags::HANDLES_COMMAND_LINE;
+    if !options.screenshot.is_empty() {
+        flags |= gio::ApplicationFlags::NON_UNIQUE; // a screenshot run must not just raise an open window
+    }
+    let app = adw::Application::builder().application_id(APP_ID).flags(flags).build();
     app.connect_startup(|_| {
+        gtk::Window::set_default_icon_name("squire-gear");
         let provider = gtk::CssProvider::new();
         provider.load_from_string(window::CSS);
         gtk::style_context_add_provider_for_display(
@@ -67,104 +83,306 @@ fn main() -> glib::ExitCode {
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
     });
+    let state = Rc::new(App {
+        options,
+        window: RefCell::default(),
+        tray: RefCell::default(),
+        notifier: notifier::Notifier::new(),
+        about: RefCell::default(),
+        checking_firmware: Cell::new(false),
+    });
+    // runs in the first instance, with the command line of whichever start it was
+    app.connect_command_line(move |app, command_line| {
+        let args: Vec<String> = command_line
+            .arguments()
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        let has = |flag: &str| args.iter().any(|a| a == flag);
+        if !(has("--settings") || has("--screenshot")) {
+            start_tray(app, &state);
+        }
+        if !has("--tray") {
+            show_window(app, &state);
+        }
+        glib::ExitCode::SUCCESS
+    });
+    app.run()
+}
 
-    let open: Rc<RefCell<Option<Rc<window::Window>>>> = Rc::default();
-    // the first activation of the tray process starts the tray only; every later one (Settings…, a second
-    // squire-gtk) opens the window
-    let tray_started = Rc::new(RefCell::new(false));
-    {
-        let (open, options, tray_started) = (open.clone(), options.clone(), tray_started.clone());
-        app.connect_activate(move |app| {
-            if !window_only && !*tray_started.borrow() {
-                *tray_started.borrow_mut() = true;
-                start_tray(app, open.clone(), options.clone());
-                return;
+/// Started from a snap (the VS Code terminal), GTK would load the snap's GSettings schemas and modules and may
+/// abort. Restore the session's own values before GTK starts (the Python apps' unsnap_environment).
+fn unsnap_environment() {
+    const SUFFIX: &str = "_VSCODE_SNAP_ORIG";
+    for (key, original) in std::env::vars_os() {
+        let key = key.to_string_lossy().into_owned();
+        if let Some(name) = key.strip_suffix(SUFFIX) {
+            // SAFETY: single-threaded, before GTK or any other thread starts
+            unsafe {
+                std::env::remove_var(&key);
+                if original.is_empty() {
+                    std::env::remove_var(name);
+                } else {
+                    std::env::set_var(name, &original);
+                }
             }
-            show_window(app, &open, &options);
-        });
+        }
     }
-    // our own switches are not GTK's: GTK sees the program name only
-    app.run_with_args(&[std::env::args().next().unwrap_or_default()])
+    for name in [
+        "GSETTINGS_SCHEMA_DIR",
+        "GTK_PATH",
+        "GTK_EXE_PREFIX",
+        "GTK_IM_MODULE_FILE",
+        "GIO_MODULE_DIR",
+        "LOCPATH",
+    ] {
+        if std::env::var(name).is_ok_and(|v| v.contains("/snap/")) {
+            // SAFETY: as above
+            unsafe { std::env::remove_var(name) };
+        }
+    }
 }
 
 /// Open the settings window, or raise the one open.
-fn show_window(app: &adw::Application, open: &Rc<RefCell<Option<Rc<window::Window>>>>, options: &window::Options) {
-    if let Some(w) = open.borrow().as_ref() {
+fn show_window(app: &adw::Application, state: &Rc<App>) {
+    if let Some(w) = state.window.borrow().as_ref() {
         w.present();
         return;
     }
-    let w = window::Window::new(app, options.clone());
+    let w = window::Window::new(app, state.options.clone());
+    let weak = Rc::downgrade(state);
+    w.gtk_window().connect_close_request(move |_| {
+        if let Some(state) = weak.upgrade() {
+            state.window.borrow_mut().take(); // the tray keeps running
+        }
+        glib::Propagation::Proceed
+    });
     w.present();
-    *open.borrow_mut() = Some(w);
-    // forget it when it closes (the tray keeps running)
-    let open = open.clone();
-    if let Some(gtk_window) = app.active_window() {
-        gtk_window.connect_close_request(move |_| {
-            open.borrow_mut().take();
-            glib::Propagation::Proceed
-        });
-    }
+    *state.window.borrow_mut() = Some(w);
 }
 
-/// The top bar item: polls the batteries every minute (and notifies a low one once), and turns menu clicks into
-/// window / refresh / quit on this thread.
-fn start_tray(app: &adw::Application, open: Rc<RefCell<Option<Rc<window::Window>>>>, options: window::Options) {
-    let hold = app.hold();
+/// The About window, one at a time.
+fn show_about(app: &adw::Application, state: &Rc<App>) {
+    if let Some(about) = state.about.borrow().as_ref() {
+        about.present();
+        return;
+    }
+    let about = adw::AboutWindow::builder()
+        .application(app)
+        .application_name("Squire")
+        .application_icon("squire-gear")
+        .version(VERSION)
+        .comments("Battery and settings for ASUS ROG keyboards and mice.")
+        .website("https://github.com/phifogg/squire-gear")
+        .issue_url("https://github.com/phifogg/squire-gear/issues")
+        .developer_name("Daniel Draes")
+        .copyright("© Daniel Draes")
+        .license_type(gtk::License::MitX11)
+        .build();
+    about.add_legal_section(
+        "Sources",
+        None,
+        gtk::License::Custom,
+        Some(
+            "Protocol facts from G-Helper, OpenRGB, libratbag and captures of Armoury Crate; no code copied.\n\
+             Not affiliated with or endorsed by ASUS. ASUS and ROG are trademarks of ASUSTeK Computer Inc.",
+        ),
+    );
+    let weak = Rc::downgrade(state);
+    about.connect_close_request(move |_| {
+        if let Some(state) = weak.upgrade() {
+            state.about.borrow_mut().take();
+        }
+        glib::Propagation::Proceed
+    });
+    about.present();
+    *state.about.borrow_mut() = Some(about);
+}
+
+/// The top bar item, once per process: polls the batteries every minute, notifies a low one once (if on), runs the
+/// daily firmware check (if on) and turns menu clicks into actions on this thread.
+fn start_tray(app: &adw::Application, state: &Rc<App>) {
+    if state.tray.borrow().is_some() {
+        return;
+    }
     let (sender, receiver) = async_channel::unbounded();
-    let icon_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../linux/icons").to_owned();
     let tray = tray::Tray {
         models: core::models(),
         batteries: Vec::new(),
-        icon_dir,
-        commands: sender.clone(),
+        first_poll_pending: true,
+        refreshing: false,
+        settings: tray::TraySettings::load(&tray::settings_file()),
+        launch_at_login: tray::autostart_file().exists(),
+        notification_status: state.notifier.status(),
+        last_update: None,
+        icon_dir: icon_dir(),
+        commands: sender,
     };
     let handle = match tray.spawn() {
         Ok(h) => h,
         Err(e) => {
-            eprintln!("squire-gtk: no top bar item ({e}); is a StatusNotifier host running?");
+            eprintln!("squire-gear: no top bar item ({e}); is a StatusNotifier host running?");
             return;
         }
     };
-    let demo = options.demo;
-    let poll = {
-        let handle = handle.clone();
-        move || {
-            let handle = handle.clone();
-            glib::spawn_future_local(async move {
-                let batteries = gio::spawn_blocking(move || {
-                    let batteries = core::read_batteries(demo);
-                    if !demo {
-                        squire_io::notify::notify_low_battery(&batteries);
-                    }
-                    batteries
-                })
-                .await
-                .unwrap_or_default();
-                handle.update(|t| t.batteries = batteries);
-            });
-        }
-    };
-    poll();
+    *state.tray.borrow_mut() = Some(handle);
+    let hold = app.hold(); // the app runs while the tray does, window or not
+    poll(state);
+    maybe_check_firmware(state);
     {
-        let poll = poll.clone();
+        let weak = Rc::downgrade(state);
         glib::timeout_add_seconds_local(POLL_SECONDS, move || {
-            poll();
+            let Some(state) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            poll(&state);
+            maybe_check_firmware(&state);
             glib::ControlFlow::Continue
         });
     }
-    let app = app.clone();
+    let (app, state) = (app.clone(), Rc::clone(state));
     glib::spawn_future_local(async move {
-        let _hold = hold; // the app runs while the tray does
+        let _hold = hold;
         while let Ok(command) = receiver.recv().await {
-            match command {
-                tray::Command::Settings => show_window(&app, &open, &options),
-                tray::Command::Refresh => poll(),
-                tray::Command::Quit => {
-                    handle.shutdown().wait();
-                    app.quit();
-                    break;
-                }
+            if !run_command(&app, &state, command) {
+                break;
             }
         }
     });
+}
+
+/// One menu click; false = quit.
+fn run_command(app: &adw::Application, state: &Rc<App>, command: tray::Command) -> bool {
+    use tray::Command;
+    let tray = state.tray.borrow().clone();
+    let update = |f: &dyn Fn(&mut tray::Tray)| {
+        if let Some(h) = &tray {
+            h.update(f);
+        }
+    };
+    match command {
+        Command::Settings => show_window(app, state),
+        Command::Refresh => poll(state),
+        Command::About => show_about(app, state),
+        Command::Notify(on) => update(&|t| {
+            t.settings.notify_when_low = on;
+            t.settings.save(&tray::settings_file());
+        }),
+        Command::Percentages(on) => update(&|t| {
+            t.settings.show_percentages = on;
+            t.settings.save(&tray::settings_file());
+        }),
+        Command::LaunchAtLogin(on) => {
+            let exe = std::env::current_exe().unwrap_or_else(|_| "squire-gear".into());
+            let exists = tray::set_launch_at_login(on, &tray::autostart_file(), &exe);
+            update(&|t| t.launch_at_login = exists);
+        }
+        Command::TestNotification => state.notifier.post(
+            "Squire test: battery low",
+            "This is a test notification. No real battery is low.",
+            "test",
+        ),
+        Command::ResetNotifications => {
+            let _ = std::fs::remove_file(squire_io::state::state_dir().join(squire_io::state::NOTIFIED));
+        }
+        Command::Quit => {
+            if let Some(h) = state.tray.borrow_mut().take() {
+                h.shutdown().wait();
+            }
+            app.quit();
+            return false;
+        }
+    }
+    true
+}
+
+/// Read the batteries off the GTK thread; then the low-battery notices (if on) and the tray's new state.
+fn poll(state: &Rc<App>) {
+    let Some(handle) = state.tray.borrow().clone() else {
+        return;
+    };
+    let busy = handle
+        .update(|t| std::mem::replace(&mut t.refreshing, true))
+        .unwrap_or(true);
+    if busy {
+        return;
+    }
+    let demo = state.options.demo;
+    let state = Rc::clone(state);
+    glib::spawn_future_local(async move {
+        let notify = handle.update(|t| t.settings.notify_when_low).unwrap_or(false) && !demo;
+        let (batteries, notices) = gio::spawn_blocking(move || {
+            let batteries = core::read_batteries(demo);
+            let notices = if notify {
+                squire_io::notify::low_battery(&batteries)
+            } else {
+                Vec::new()
+            };
+            (batteries, notices)
+        })
+        .await
+        .unwrap_or_default();
+        for n in notices {
+            state.notifier.post(&n.title, &n.body, &n.device);
+        }
+        let status = state.notifier.status();
+        let time = glib::DateTime::now_local()
+            .and_then(|d| d.format("%H:%M:%S"))
+            .map(|s| s.to_string())
+            .ok();
+        handle.update(move |t| {
+            t.batteries = batteries;
+            t.first_poll_pending = false;
+            t.refreshing = false;
+            t.notification_status = status;
+            t.last_update = time;
+        });
+    });
+}
+
+/// The daily firmware check, only when switched on in the window (firmware.json, read every tick); notifies each
+/// update once.
+fn maybe_check_firmware(state: &Rc<App>) {
+    if state.options.demo || state.checking_firmware.get() {
+        return;
+    }
+    let saved = squire_io::firmware::load_state();
+    let time = |key: &str| saved.get(key).and_then(serde_json::Value::as_f64);
+    if !firmware::daily(&saved) || !firmware::is_due(time("checked"), time("attempted"), squire_io::firmware::now()) {
+        return;
+    }
+    state.checking_firmware.set(true);
+    let state = Rc::clone(state);
+    glib::spawn_future_local(async move {
+        let result = gio::spawn_blocking(|| {
+            let transport = squire_io::system()?;
+            squire_io::firmware::run(
+                core::sessions(),
+                transport.as_ref(),
+                squire_io::firmware::now(),
+                &squire_io::net::fetch_gearlink,
+            )
+        })
+        .await
+        .unwrap_or_else(|_| Err("the check stopped".into()));
+        state.checking_firmware.set(false);
+        match result {
+            Ok((_, fresh)) => {
+                for c in &fresh {
+                    let (title, body) = firmware::notice(c);
+                    state.notifier.post(&title, &body, &format!("firmware-{}", c.device));
+                }
+            }
+            Err(e) => eprintln!("squire-gear: firmware check: {e}"),
+        }
+    });
+}
+
+/// The folder with the top bar icons: /usr/share/squire-gear/icons when installed, linux/icons in a checkout.
+fn icon_dir() -> String {
+    let installed = std::path::Path::new("/usr/share/squire-gear/icons");
+    if std::env::current_exe().is_ok_and(|e| e.starts_with("/usr")) && installed.exists() {
+        return installed.to_string_lossy().into_owned();
+    }
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../../../linux/icons").to_owned()
 }

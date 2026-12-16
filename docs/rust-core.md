@@ -110,9 +110,9 @@ bindings. Same layout and behaviour as today (CLAUDE.md, Direction); `--demo` sc
 help the review, differences are fine where the UX is as good or better.
 
 Steps, one PR each (the Python apps keep shipping until step 6):
-1. **Structure + tray.** From the spike: a page per kind behind one trait, editors per capability, drawings per
+1. **Structure + tray** (done 2026-12-16). From the spike: a page per kind (one enum), editors per capability, drawings per
    model id, shared widgets and CSS, libadwaita `v1_4`, binary `squire-gear` with app id `io.github.phifogg.Squire`;
-   a script that takes every `--demo` view of both windows side by side. The tray complete: notify when low, launch at login (same autostart file), top bar percentages /
+   tools/linux-ui-screenshots.sh takes every `--demo` view of both windows side by side. The tray complete: notify when low, launch at login (same autostart file), top bar percentages /
    icon only (same settings.json), Debug submenu, About, the daily firmware check (firmware.json, as today).
 2. **Mouse page complete**: DPI (values, colours, active stage, count), sensor (polling, angle snapping / tuning,
    surface, lift-off), power; their logic tests ported from test_squire_settings.py.
