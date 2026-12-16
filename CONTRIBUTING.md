@@ -18,7 +18,7 @@ Open an issue with the [**New device**](https://github.com/phifogg/squire-gear/i
      ```sh
      ~/Applications/Squire.app/Contents/Helpers/squire --list   # or /Applications/...
      ```
-     or `swift run squire-probe` from `macos/` in a checkout.
+     or `cargo run -q -p squire-cli -- --list` in `rust/` of a checkout.
 3. **Linux only:** `lsusb -d 0b05:` (one line per ASUS USB device).
 4. **What you would like to see**: battery, DPI, LED zones (and what they are called), polling rate,
    per-key lighting, ...

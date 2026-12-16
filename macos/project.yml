@@ -6,7 +6,7 @@ options:
   createIntermediateGroups: true
 packages:
   SquireKit:
-    path: .          # macos/Package.swift: SquireCore + SquireHID
+    path: .          # macos/Package.swift: SquireCore (UI logic, no device access)
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -25,7 +25,7 @@ targets:
       - path: Generated/squire_ffi.swift   # Rust core bindings (uniffi), written by the pre-build script
         optional: true
     preBuildScripts:
-      # Rust core (spike A, docs/rust-core.md): universal static lib + Swift bindings into macos/Generated/.
+      # Rust core (docs/rust-core.md): universal static lib + Swift bindings into macos/Generated/.
       # Cargo rebuilds only what changed, so an unchanged core costs a second or two.
       - name: Build Rust core
         script: '"$SRCROOT/../rust/scripts/build-macos-lib.sh" "$CONFIGURATION"'
@@ -36,8 +36,6 @@ targets:
     dependencies:
       - package: SquireKit
         product: SquireCore
-      - package: SquireKit
-        product: SquireHID
     info:
       path: App/Info.plist
       properties:

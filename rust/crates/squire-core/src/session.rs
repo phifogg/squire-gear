@@ -237,20 +237,41 @@ impl Sessions {
             result.status = ex.status.as_str().into();
             return Ok(result);
         }
+        self.fill_battery(&mut result, target, &ex.reply, ex.base)?;
+        Ok(result)
+    }
+
+    /// The battery a captured reply of `device` over `connection` shows, without a device (`--demo`). The reply
+    /// starts with the report ID on a numbered route; one that does not echo the battery query is an error reading.
+    pub fn battery_from_reply(&self, device: &str, connection: Connection, reply: &[u8]) -> Result<Battery, Refused> {
+        let target = self
+            .target(device, connection)
+            .ok_or_else(|| Refused(format!("{device} has no {} route", connection.as_str())))?;
+        let mut result = Self::empty_battery(target, "ok");
+        result.raw = crate::hex::format(reply);
+        match protocol::find_echo(reply, &target.query) {
+            Some(base) => self.fill_battery(&mut result, target, reply, base)?,
+            None => result.status = "error".into(),
+        }
+        Ok(result)
+    }
+
+    /// Level, charging and warning level from a reply whose echo starts at `base`; 0 % and not charging = asleep.
+    fn fill_battery(&self, result: &mut Battery, target: &Target, reply: &[u8], base: usize) -> Result<(), Refused> {
         let battery = self
             .caps(&target.device)?
             .battery()
             .ok_or_else(|| Refused(format!("{}: no battery capability", target.device)))?;
-        let (percent, charging) = battery.reading(&ex.reply, ex.base);
+        let (percent, charging) = battery.reading(reply, base);
         match percent {
             Some(p) if p > 0 || charging => {
                 result.percent = Some(p);
                 result.charging = charging;
-                result.low_warning = battery.warning(&ex.reply, ex.base);
+                result.low_warning = battery.warning(reply, base);
             }
-            _ => result.status = "asleep".into(), // G-Helper treats 0 % + not charging as disconnected
+            _ => result.status = "asleep".into(),
         }
-        Ok(result)
+        Ok(())
     }
 
     /// The battery of every device over HID, in devices.json's order; the first route with a value wins.

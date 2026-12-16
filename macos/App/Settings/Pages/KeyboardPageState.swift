@@ -3,10 +3,11 @@ import SquireCore
 
 /// The state of one keyboard model's page (like linux/settings/pages/keyboard.py KeyboardPage): its capabilities, what
 /// was read, the zone shown and the edits not sent yet. The keyboard reports its effect but not its colour or
-/// brightness: `known` is what Squire last saved to the active profile (KeyboardLightMemory, shared with squire.py).
+/// brightness: `known` is what Squire last saved to the active profile (the core keeps it in Squire's state folder,
+/// shared with the CLI and the Linux window).
 @MainActor
 final class KeyboardPageState: ObservableObject {
-    let model: DeviceModels.Model
+    let model: DeviceModel
     let caps: KeyboardCapabilities
     /// The zones this page offers, from the model's capabilities (PageZones).
     let zones: [KeyboardZone]
@@ -19,32 +20,38 @@ final class KeyboardPageState: ObservableObject {
     @Published private(set) var edits = KeyboardEdits()
     @Published private(set) var known: KeyboardLight?
     /// Per-key colours this window last sent (the keyboard cannot report them), the brush colour a click paints,
-    /// the key preset last loaded or saved, and the user's presets (keyboard-keys.json, shared with squire.py).
+    /// the key preset last loaded or saved, the user's presets and Squire's built-in ones for the layout read (the
+    /// core keeps the user's in Squire's state folder, shared with the CLI and the Linux window).
     @Published private(set) var keysActive: [UInt8: String]?
     @Published var brush = "#ff0000"
     @Published private(set) var preset: String?
-    @Published private(set) var userKeyPresets: [String: [UInt8: String]] = KeyPresets.load()
+    @Published private(set) var userKeyPresets: [String: [UInt8: String]] = [:]
+    @Published private(set) var builtinKeyPresets: [String: [UInt8: String]] = [:]
+    /// The built-in presets' names in the core's order.
+    @Published private(set) var builtinKeyPresetNames: [String] = []
 
     init(caps: KeyboardCapabilities) {
         self.caps = caps
         model = caps.model
         zones = KeyboardZone.zones(caps.model)
         if let first = zones.first { zone = first }
+        loadKeyPresets()
     }
 
     var id: String { model.id }
     var name: String { model.name }
 
-    /// Read off the main thread (IOKit pumps a run loop for up to a second).
+    /// Read off the main thread (it blocks for up to a second).
     nonisolated static func read(_ id: String) -> KeyboardSettings {
-        CoreSwitch.readKeyboardSettings(id)
+        RustCore.readKeyboardSettings(id)
     }
 
     func load(_ settings: KeyboardSettings, battery: Battery?, demo: Bool) {
         self.settings = settings
         self.battery = battery
         if !zones.contains(zone), let first = zones.first { zone = first }
-        known = demo ? nil : KeyboardLightMemory.remembered(profile: settings.profile, effect: settings.lightMode)
+        known = demo ? nil : RustCore.rememberedLighting(id, profile: settings.profile, effect: settings.lightMode)
+        loadKeyPresets()
     }
 
     var isDirty: Bool { !edits.changes(caps).isEmpty }
@@ -54,7 +61,13 @@ final class KeyboardPageState: ObservableObject {
     var applyStatus: String { KeyboardEditing.applyStatus(edits, caps: caps) }
 
     var plannedPackets: [String] {
-        settings.map { KeyboardEditing.plannedPackets($0, edits, caps: caps) } ?? []
+        guard let settings else { return [] }
+        let (device, connection) = (id, settings.connection)
+        let json = try? JSONEncoder().encode(settings)
+        return KeyboardEditing.plannedPackets(
+            edits, caps: caps,
+            packets: { try RustCore.packets(Edit($0), device: device, settings: json, connection: connection) },
+            save: RustCore.saveLine(device: device, connection: connection))
     }
 
     // MARK: lighting, sleep, warning
@@ -90,19 +103,17 @@ final class KeyboardPageState: ObservableObject {
 
     /// The colours the editor works on: the pending edit, else what was sent last, else all keys off.
     var currentKeys: [UInt8: String] {
-        edits.keys ?? settings.map { KeyboardEditing.keysStart($0, active: keysActive) } ?? [:]
+        edits.keys ?? settings.map { KeyboardEditing.keysStart($0, active: keysActive, caps: caps) } ?? [:]
     }
 
     /// What the drawing shows: per-key colours, or nil for the effect's glow.
     var shownKeys: [UInt8: String]? { KeyboardEditing.shownKeys(edits, active: keysActive, perKeyMode: perKeyMode) }
 
-    var builtinKeyPresets: [String: [UInt8: String]] { KeyPresets.builtin(iso: settings?.iso) }
-
     /// The effect row: an effect, or "Per-key colors".
     func selectEffect(_ choice: String) {
         guard let settings else { return }
         if choice == KeyboardEditing.perKey {
-            if !perKeyMode { edits = KeyboardEditing.selectPerKey(settings, edits, active: keysActive) }
+            if !perKeyMode { edits = KeyboardEditing.selectPerKey(settings, edits, active: keysActive, caps: caps) }
             return
         }
         let leaving = perKeyMode
@@ -117,7 +128,8 @@ final class KeyboardPageState: ObservableObject {
     func paintKeys(_ changes: [UInt8: String]) {
         guard let settings else { return }
         let base = edits.keys == nil ? currentKeys : [:]
-        edits = KeyboardEditing.paint(settings, edits, active: keysActive, base.merging(changes) { _, new in new })
+        edits = KeyboardEditing.paint(settings, edits, active: keysActive, base.merging(changes) { _, new in new },
+                                      caps: caps)
     }
 
     func paintKey(_ id: UInt8) {
@@ -127,22 +139,30 @@ final class KeyboardPageState: ObservableObject {
     func loadKeyPreset(_ name: String) {
         guard let settings, let keys = userKeyPresets[name] ?? builtinKeyPresets[name] else { return }
         preset = name
-        paintKeys(KeyboardEditing.fullKeys(settings, keys))
+        paintKeys(KeyboardEditing.fullKeys(settings, keys, caps: caps))
     }
 
     /// Stores the current colours as a preset in Squire (never on the keyboard); the name it was saved under.
     func saveKeyPreset(_ name: String) throws -> String {
-        try KeyPresets.save(name, currentKeys)
-        userKeyPresets = KeyPresets.load()
-        preset = name.trimmingCharacters(in: .whitespaces)
+        let name = name.trimmingCharacters(in: .whitespaces)
+        try RustCore.saveKeyPreset(id, name: name, keys: currentKeys)
+        loadKeyPresets()
+        preset = name
         return preset ?? name
     }
 
     func deleteKeyPreset() {
         guard let name = preset, userKeyPresets[name] != nil else { return }
-        _ = try? KeyPresets.delete(name)
-        userKeyPresets = KeyPresets.load()
+        RustCore.deleteKeyPreset(id, name: name)
+        loadKeyPresets()
         preset = nil
+    }
+
+    private func loadKeyPresets() {
+        let presets = RustCore.keyPresets(id, iso: settings?.iso)
+        userKeyPresets = presets.saved
+        builtinKeyPresets = Dictionary(presets.builtin.map { ($0.name, $0.keys) }, uniquingKeysWith: { a, _ in a })
+        builtinKeyPresetNames = presets.builtin.map(\.name)
     }
 
     // MARK: Apply
@@ -157,7 +177,7 @@ final class KeyboardPageState: ObservableObject {
         for change in work {
             let result = demo
                 ? KeyboardWriteResult(status: .ok, saved: change.isSaved, message: "demo")   // nothing is sent
-                : CoreSwitch.writeKeyboard(change, save: change == savedWork.last, device: device)
+                : RustCore.writeKeyboard(change, save: change == savedWork.last, device: device)
             results.append((change, result))
             if result.status != .ok { break }
         }
@@ -194,7 +214,7 @@ final class KeyboardPageState: ObservableObject {
             case .light(let light):
                 settings?.lightMode = KeyboardLighting.effectRead(light.effect)
                 if !demo, let profile = result.after?.profile ?? settings?.profile {
-                    KeyboardLightMemory.remember(light, profile: profile)
+                    RustCore.rememberLighting(id, light, profile: profile)
                 }
                 known = light
                 edits.light = nil

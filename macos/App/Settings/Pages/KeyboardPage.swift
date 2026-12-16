@@ -21,7 +21,7 @@ struct KeyboardSettingsView: View {
                     let (preview, light) = page.preview ?? (settings, nil)
                     PlainStage(name: settings.name, battery: page.battery) {
                         ForEach(page.zones) { zone in
-                            KeyboardZoneCard(zone: zone, value: zone != .light ? zone.summary(preview)
+                            KeyboardZoneCard(zone: zone, value: zone != .light ? zone.summary(preview, profiles: page.caps.profiles)
                                                  : page.perKeyMode ? "Per-key colors"
                                                  : KeyboardEditing.lightSummary(preview, light: light),
                                              selected: zone == page.zone, width: 190) { page.zone = zone }
@@ -58,7 +58,7 @@ struct KeyboardStageView: View {
                 .offset(x: 32, y: 24)
 
             let painting = page.perKeyMode && lightSelected
-            KeyboardDrawing(settings: preview, light: light, keys: page.shownKeys,
+            KeyboardDrawing(settings: preview, caps: page.caps, light: light, keys: page.shownKeys,
                             onPaint: painting ? { (id: UInt8) in page.paintKey(id) } : nil)
                 .offset(x: d.x, y: d.y)
 
@@ -87,7 +87,7 @@ struct KeyboardStageView: View {
                 Text("Click the keys, or one of these:").foregroundStyle(.secondary)
                 HStack(spacing: 10) {
                     ForEach(KeyboardZone.chips) { zone in
-                        KeyboardZoneCard(zone: zone, value: zone.summary(preview), selected: zone == page.zone,
+                        KeyboardZoneCard(zone: zone, value: zone.summary(preview, profiles: page.caps.profiles), selected: zone == page.zone,
                                          width: 190) { page.zone = zone }
                     }
                 }
@@ -112,7 +112,7 @@ struct KeyboardInspectorView: View {
                 } else if zone == .power {
                     KeyboardPowerEditor(page: page, settings: settings)
                 } else {
-                    ForEach(Array(zone.rows(settings).enumerated()), id: \.offset) { _, row in
+                    ForEach(Array(zone.rows(settings, profiles: page.caps.profiles).enumerated()), id: \.offset) { _, row in
                         InfoRow(row.0, row.1, subtitle: row.2)
                     }
                 }

@@ -1,7 +1,7 @@
 import SwiftUI
 import SquireCore
 
-/// Sleep and low-battery warning of the keyboard (51 38 / 51 3a), editable when the value read is one Squire can
+/// Sleep and low-battery warning of the keyboard, editable when the value read is one Squire can
 /// write back.
 struct KeyboardPowerEditor: View {
     @ObservedObject var page: KeyboardPageState
@@ -23,8 +23,8 @@ struct KeyboardPowerEditor: View {
                     subtitle: "Not a value Squire can write back, so it is shown only")
         }
         if KeyboardEditing.canEditWarning(settings, caps: page.caps) {
-            Picker(selection: Binding(get: { p.lowWarning ?? 20 }, set: { page.editWarning($0) })) {
-                ForEach(page.caps.warning.levels, id: \.self) { Text($0 == 0 ? "Never" : "\($0) %").tag($0) }
+            Picker(selection: Binding(get: { p.lowWarning ?? Int(defaultLowWarning()) }, set: { page.editWarning($0) })) {
+                ForEach(page.caps.warningLevels, id: \.self) { Text($0 == 0 ? "Never" : "\($0) %").tag($0) }
             } label: {
                 Text("Low-battery warning")
                 Text("Squire's notification uses this level")

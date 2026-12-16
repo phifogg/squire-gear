@@ -1,7 +1,7 @@
 import SwiftUI
 import SquireCore
 
-/// Mouse power (51 37): turn off after, low-battery warning.
+/// Mouse power: turn off after, low-battery warning.
 struct PowerEditor: View {
     @ObservedObject var page: MousePageState
     let settings: MouseSettings
@@ -14,7 +14,7 @@ struct PowerEditor: View {
             Picker("Turn off after", selection: Binding(get: { power.offMinutes ?? 0 }, set: { minutes in
                 page.editOther { $0.power = PowerSetting(offMinutes: minutes == 0 ? nil : minutes, lowWarning: power.lowWarning) }
             })) {
-                ForEach(page.caps.power.powerOffCodes.keys.compactMap { $0 }.sorted(), id: \.self) { Text("\($0) min").tag($0) }
+                ForEach(page.caps.power.offMinutes.compactMap { $0 }.sorted(), id: \.self) { Text("\($0) min").tag($0) }
                 Text("Never").tag(0)
             }
             Picker(selection: Binding(get: { power.lowWarning }, set: { warning in

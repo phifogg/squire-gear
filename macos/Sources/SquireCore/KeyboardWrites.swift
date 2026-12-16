@@ -1,18 +1,8 @@
-import Foundation
+// The keyboard edits the window makes. The Rust core checks and normalises a lighting value, builds every packet,
+// writes and reads back; this file holds the values and the effect groups the editor draws by.
 
-// Falchion RX Low Profile writes, same as squire.py (keyboard_light_value / keyboard_light_packets /
-// is_allowed_keyboard_write). The builders and byte checks live in the capabilities (Capabilities/KBLighting.swift,
-// KeyboardBasics.swift, PerKey.swift); this file keeps KeyboardLight, the old names, KeyboardChange and the memory. Every byte value comes from Armoury Crate captures on Windows (protocol.json
-// `keyboard_writes`, capture_4 has every option) and was confirmed on the device via the Omni (owner, 2026-11-22).
-// G-Helper AsusKeyboard.cs (GPL-3.0, facts only) has the same 51 2c layout and 50 55; its 51 37 warning is the mouse's.
-//
-//   51 2c <effect> 00 <speed> <brightness %> <mode> ff ff <r g b> [<r2 g2 b2> <background r g b>]   one-colour effects
-//   51 2c <effect> 02 <speed> <brightness> 00 <direction> <thickness> <n> <2 stops>, then 01 / 00 <up to 4 stops>
-//   51 2c 07 01 <speed> <brightness> <mode> <direction> ff <3 RGB>, then 51 2c 07 00 <3 RGB>       quicksand
-//   51 38 00 00 <sleep code>    51 3a 00 00 <warning %, 0 = never>    50 55 save
-
-/// One lighting setting as Squire writes it. Field names and values are those of squire.KEYBOARD_LIGHT_FIELDS, so
-/// the remembered lighting (keyboard-lighting.json) is shared with squire.py. A field the effect does not use is nil.
+/// One lighting setting as Squire writes it. Field names are those of the remembered lighting file the CLI and
+/// the Linux window share. A field the effect does not use is nil.
 public struct KeyboardLight: Hashable, Sendable, Codable {
     public var effect: String
     public var brightness: Int
@@ -41,109 +31,55 @@ public struct KeyboardLight: Hashable, Sendable, Codable {
     }
 }
 
-/// The keyboard lighting tables and builders under their old names; the capability (Capabilities.KBLighting, tables
-/// from devices.json kb_lighting) does the work.
+/// The groups of effects the editor shows options by (the choices themselves come from the model's options).
 public enum KeyboardLighting {
-    typealias Cap = Capabilities.KBLighting
-    static var cap: Cap { KeyboardCapabilities.bundled.lighting }
+    /// Armoury Crate's "off": a black static at low brightness; the keyboard then reads static.
+    public static let off = "off"
+    /// One-colour effects with a colour mode, a second colour and a background.
+    public static let optionEffects: Set<String> = ["starry-night", "current", "raindrop"]
+    /// Armoury Crate's second colour when switching to two colours.
+    public static let secondColour = "#ff00ff"
+    /// Effects with a gradient, a thickness and a direction.
+    public static let gradientEffects: Set<String> = ["rainbow", "ripple"]
+    /// Effects without a colour to pick.
+    public static let colourless: Set<String> = ["color-cycle", "rainbow", "ripple", "quicksand", off]
 
-    public static var speeds: [String: [(String, UInt8)]] { cap.speeds }
-    public static let off = Cap.off
-    public static var offBrightness: Int { cap.offBrightness }
-    public static var effects: [String] { cap.effects }
-    public static let singleColour = Cap.singleColour
-    public static let optionEffects = Cap.optionEffects
-    public static var colourModes: [(String, UInt8)] { cap.colourModes }
-    public static let secondColour = Cap.secondColour
-    public static let gradientEffects = Cap.gradientEffects
-    public static var gradients: [(String, [(Int, String)])] { cap.gradients }
-    public static var gradientStops: ClosedRange<Int> { cap.gradientStops }
-    public static var directions: [String: [(String, UInt8)]] { cap.directions }
-    public static let directionAliases = Cap.directionAliases
-    public static var thicknesses: [(String, UInt8)] { cap.thicknesses }
-    public static var quicksandScale: [String] { cap.quicksandScale }
-    public static var quicksandModes: [(String, UInt8)] { cap.quicksandModes }
-    public static let colourless = Cap.colourless
-
-    /// The effect 12 00 [9] reports after `effect` was written.
-    public static func effectRead(_ effect: String) -> String { Cap.effectRead(effect) }
-    public static func effectID(_ effect: String) -> UInt8? { cap.effectID(effect) }
+    /// The effect the keyboard reports after `effect` was written ("off" is a black static).
+    public static func effectRead(_ effect: String) -> String { effect == off ? "static" : effect }
 
     /// "#rrggbb" in lower case, or nil if it is not one.
     public static func rgbHex(_ color: String?) -> String? {
         guard let color, let rgb = RGB(hex: color.trimmingCharacters(in: .whitespaces)) else { return nil }
-        return rgb.hex.lowercased()
-    }
-
-    static func rgbBytes(_ color: String?) -> [UInt8] {
-        guard let color, let rgb = RGB(hex: color) else { return [0, 0, 0] }
-        return [rgb.r, rgb.g, rgb.b]
-    }
-
-    public static func stops(_ gradient: String?) throws -> [(Int, String)] { try cap.stops(gradient) }
-    public static func gradientName(_ gradient: String?) throws -> String { try cap.gradientName(gradient) }
-    public static func normalized(_ light: KeyboardLight) throws -> KeyboardLight { try cap.normalized(light) }
-
-    /// Every 51 2c chunk, in the order they are sent, each checked against the keyboard's allowlist.
-    public static func commands(_ light: KeyboardLight) throws -> [Command] {
-        try KeyboardCapabilities.bundled.commands(cap.change(light))
+        return rgb.hex
     }
 }
 
-extension Command {
-    /// 50 55: stores the keyboard's settings (the mouse uses 50 03). Only after an explicit Apply.
-    public static var keyboardSave: Command { Command(KeyboardLighting.cap.save, isWrite: true, echoLength: 2) }
-    /// Keyboard low-battery warning levels: AC offers 10...50 % and never (0).
-    public static var keyboardWarningLevels: [Int] { KeyboardCapabilities.bundled.warning.levels }
-
-    /// 51 38 00 00 <code>: sleep after 1/2/3/5/10 min, nil = never (mouse power-off coding).
-    public static func keyboardSleep(_ minutes: Int?) throws -> Command {
-        let k = KeyboardCapabilities.bundled
-        return try k.checked(k.sleep.command(minutes))
-    }
-
-    /// 51 3a 00 00 <%>: low-battery warning, 0 = never.
-    public static func keyboardWarning(_ percent: Int) throws -> Command {
-        let k = KeyboardCapabilities.bundled
-        return try k.checked(k.warning.command(percent))
-    }
-}
-
-/// One keyboard write the settings window can make, read back like squire.set_keyboard_*.
+/// One keyboard write the settings window can make.
 public enum KeyboardChange: Equatable, Hashable, Sendable {
     case sleep(Int?)          // minutes, nil = never
     case warning(Int)         // %, 0 = never
     case light(KeyboardLight)
-    /// Per-key colours {key id: "#rrggbb"} (KeyboardKeys.swift): never saved, the keyboard cannot store them.
+    /// Per-key colours {key id: "#rrggbb"}: never saved, the keyboard cannot store them.
     case keys([UInt8: String])
 
-    /// The capability's description of this write in the bundled keyboard (see `change(in:)`).
-    public var change: Change<KeyboardSettings> { change(in: .bundled) }
-
-    /// The capability's description of this write in one keyboard model: commands, reads, read-back check.
-    public func change(in k: KeyboardCapabilities) -> Change<KeyboardSettings> {
-        switch self {
-        case .sleep(let minutes): return k.sleep.change(minutes)
-        case .warning(let percent): return k.warning.change(percent)
-        case .light(let light): return k.lighting.change(light)
-        case .keys(let keys): return k.perKey.change(keys)
-        }
+    /// Whether Apply saves it. Per-key colours are not: the keyboard's save stores nothing of them.
+    public var isSaved: Bool {
+        if case .keys = self { return false }
+        return true
     }
 
-    public func commands(caps: KeyboardCapabilities = .bundled) throws -> [Command] { try caps.commands(change(in: caps)) }
-
-    /// Whether Apply saves it (50 55). Per-key colours are not: 50 55 stores nothing (tested 2026-11-25).
-    public var isSaved: Bool { change.isSaved }
-
-    /// The read that shows the value: nil = the battery query 12 01, else 12 00 (effect only: colour and brightness
-    /// cannot be read from this keyboard; per-key colours not at all, only that the profile stayed).
-    public var readBack: KeyboardQuery? { change.reads.first.flatMap { KeyboardQuery(rawValue: $0) } }
-
-    /// Does the keyboard (as read) show this value? For lighting only the effect is readable, and the profile must
-    /// not have changed in between.
-    public func matches(_ k: KeyboardSettings, before: KeyboardSettings? = nil,
-                        caps: KeyboardCapabilities = .bundled) -> Bool {
-        change(in: caps).matches(k, before: before)
+    /// Does the keyboard (as read) already show this value? Sleep compares the code itself where the battery reply
+    /// is known (an unknown code is not "never"); lighting shows only its effect.
+    public func matches(_ k: KeyboardSettings, caps: KeyboardCapabilities) -> Bool {
+        switch self {
+        case .sleep(let minutes):
+            let raw = hexBytes(k.raw["battery"] ?? "")
+            if raw.count > caps.sleep.offset { return raw[caps.sleep.offset] == caps.sleep.codes[minutes] }
+            return k.sleepMinutes == minutes
+        case .warning(let percent): return k.lowWarning == percent
+        case .light(let light): return k.lightMode == KeyboardLighting.effectRead(light.effect)
+        case .keys: return false
+        }
     }
 
     public var title: String {
@@ -156,12 +92,11 @@ public enum KeyboardChange: Equatable, Hashable, Sendable {
     }
 }
 
-/// Outcome of one keyboard write (+ optional save 50 55), as squire.WriteResult.
+/// Outcome of one keyboard write (and the save with it).
 public struct KeyboardWriteResult: Equatable, Sendable {
     public var status: WriteResult.Status
     public var sent: [String] = []
-    /// The value read right before and after the write (only the fields of that read are filled).
-    public var before: KeyboardSettings?
+    /// The settings read back after the write (only the fields of that read are filled).
     public var after: KeyboardSettings?
     public var saved = false
     public var message = ""
@@ -174,49 +109,16 @@ public struct KeyboardWriteResult: Equatable, Sendable {
     }
 }
 
-/// The lighting Squire last saved per profile, shared with squire.py: keyboard-lighting.json in the state dir
-/// (~/Library/Application Support/squire-gear on macOS). Version 2: reactive's 0f is "normal" (it was "fast").
-public enum KeyboardLightMemory {
-    public static let version = 2
-
-    public static var defaultURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/squire-gear/keyboard-lighting.json")
+/// Per-key presets: the core keeps the user's in Squire's state folder and makes the built-in ones; this is what
+/// the window does with them.
+public enum KeyPresets {
+    /// Preset names sorted as the list shows them.
+    public static func names(_ presets: [String: [UInt8: String]]) -> [String] {
+        presets.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
-    struct File: Codable {
-        var version: Int?
-        var profiles: [String: KeyboardLight]
-    }
-
-    static func load(_ url: URL) -> File? {
-        guard let data = try? Data(contentsOf: url), var file = try? JSONDecoder().decode(File.self, from: data) else {
-            return nil
-        }
-        if (file.version ?? 1) < 2 {
-            for (key, light) in file.profiles where light.effect == "reactive" && light.speed == "fast" {
-                file.profiles[key]?.speed = "normal"
-            }
-        }
-        return file
-    }
-
-    /// What Squire saved to this profile, if the keyboard still runs that effect (else it is stale).
-    public static func remembered(profile: Int?, effect: String?, url: URL = defaultURL) -> KeyboardLight? {
-        guard let profile, let effect, let stored = load(url)?.profiles[String(profile)],
-              let value = try? KeyboardLighting.normalized(stored),
-              KeyboardLighting.effectRead(value.effect) == effect else { return nil }
-        return value
-    }
-
-    public static func remember(_ light: KeyboardLight, profile: Int, url: URL = defaultURL) {
-        var file = load(url) ?? File(version: version, profiles: [:])
-        file.version = version
-        file.profiles[String(profile)] = light
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(file) else { return }
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: url, options: .atomic)
+    /// Every key of the layout; keys the preset does not name off (black).
+    public static func full(_ keys: [UInt8: String], iso: Bool?, caps: KeyboardCapabilities) -> [UInt8: String] {
+        Dictionary(uniqueKeysWithValues: KeyboardLayout.keyIDs(iso: iso, caps: caps).map { ($0, keys[$0] ?? "#000000") })
     }
 }

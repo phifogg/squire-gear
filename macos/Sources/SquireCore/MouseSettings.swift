@@ -1,63 +1,18 @@
-// Keris II Origin settings. The parsers live in the capabilities (Capabilities/, offsets from devices.json); this file
-// keeps the settings types. Indices relative to the echoed command (no report ID). Confirmed with the captures in
-// protocol.json `mouse_settings`.
-//
-//   12 00     [10] profile (0-based), [11] active DPI stage (1-based), [18] stage count, firmware [4..6] (cable) or [14..16] (Omni; [4..6] = receiver)
-//   12 04 00  [4..11] DPI (ff ff on this separate-X/Y mouse), [12] polling (low 3 bits), [14] debounce,
-//             [16] angle snapping, [18..19] angle tuning (signed LE16)
-//   12 04 02  X/Y per stage from [4] (lo/hi each, DPI = v * 50 + 50)
-//   12 04 03  RGB per stage from [4]
-//   12 03 NN  zone NN: [4] mode, [5] brightness %, [6..8] RGB
-//   12 06     [7] lift-off (0 low, 1 high)
-//   12 07     [5] power-off step, [6] low-battery warning %
+// A mouse's settings as the window holds them, and the edits it makes. The Rust core reads and parses them (JSON
+// with the field names of `--settings --json`), builds and sends every packet; nothing here knows bytes.
 
 public enum LEDZone: String, CaseIterable, Sendable {
     case logo, wheel, side
-    /// The zone byte in 51 28 / 12 03 (devices.json led_zones).
-    public var index: UInt8 {
-        guard let index = MouseCapabilities.bundled.ledZones.zoneIndex[rawValue] else {
-            fatalError("devices.json: no LED zone \(rawValue)")
-        }
-        return index
-    }
 }
 
 public enum LEDMode: Hashable, Sendable {
     case `static`, breathing, colorCycle, rainbow, react, comet, battery, off
+    /// A mode the model does not name: the byte read.
     case unknown(UInt8)
 
-    public init(byte: UInt8) {
-        switch byte {
-        case 0x00: self = .static
-        case 0x01: self = .breathing
-        case 0x02: self = .colorCycle
-        case 0x03: self = .rainbow
-        case 0x04: self = .react
-        case 0x05: self = .comet
-        case 0x06: self = .battery
-        case 0xF0: self = .off
-        default: self = .unknown(byte)
-        }
-    }
+    static let named: [LEDMode] = [.static, .breathing, .colorCycle, .rainbow, .react, .comet, .battery, .off]
 
-    public var byte: UInt8 {
-        switch self {
-        case .static: return 0x00
-        case .breathing: return 0x01
-        case .colorCycle: return 0x02
-        case .rainbow: return 0x03
-        case .react: return 0x04
-        case .comet: return 0x05
-        case .battery: return 0x06
-        case .off: return 0xF0
-        case .unknown(let byte): return byte
-        }
-    }
-
-    /// Effects Squire may write (devices.json led_zones, writable). No rainbow/comet: they need direction/speed bytes.
-    public static var writable: [LEDMode] { MouseCapabilities.bundled.ledZones.writable }
-
-    /// Names as in squire.py / protocol.json.
+    /// Names as devices.json and the core spell them.
     public var name: String {
         switch self {
         case .static: return "static"
@@ -68,14 +23,22 @@ public enum LEDMode: Hashable, Sendable {
         case .comet: return "comet"
         case .battery: return "battery"
         case .off: return "off"
-        case .unknown(let byte): return "0x" + ReplyParser.hex([byte])
+        case .unknown(let byte): return "0x" + hexByte(byte)
         }
     }
 
     public init?(name: String) {
-        guard let mode = ([.static, .breathing, .colorCycle, .rainbow, .react, .comet, .battery, .off] as [LEDMode])
-            .first(where: { $0.name == name }) else { return nil }
+        guard let mode = Self.named.first(where: { $0.name == name }) else { return nil }
         self = mode
+    }
+
+    /// A name as the core spells it: a named mode, or `0x..` for a byte the model does not name.
+    public init(coreName name: String) {
+        if let mode = LEDMode(name: name) {
+            self = mode
+        } else {
+            self = .unknown(name.hasPrefix("0x") ? UInt8(name.dropFirst(2), radix: 16) ?? 0 : 0)
+        }
     }
 
     public var title: String {
@@ -90,6 +53,8 @@ public enum LEDMode: Hashable, Sendable {
     public var showsColor: Bool { [.static, .breathing, .react, .comet].contains(self) }
 }
 
+func hexByte(_ byte: UInt8) -> String { String(format: "%02x", byte) }
+
 public struct RGB: Hashable, Sendable {
     public var r: UInt8, g: UInt8, b: UInt8
     public init(_ r: UInt8, _ g: UInt8, _ b: UInt8) { self.r = r; self.g = g; self.b = b }
@@ -100,7 +65,7 @@ public struct RGB: Hashable, Sendable {
         self.init(UInt8(value >> 16 & 0xFF), UInt8(value >> 8 & 0xFF), UInt8(value & 0xFF))
     }
 
-    public var hex: String { "#" + ReplyParser.hex([r, g, b]).replacingOccurrences(of: " ", with: "") }
+    public var hex: String { "#" + [r, g, b].map(hexByte).joined() }
     public var isBlack: Bool { r == 0 && g == 0 && b == 0 }
 }
 
@@ -115,9 +80,34 @@ public struct LEDState: Hashable, Sendable {
         self.color = color
     }
 
-    /// Does the device state `actual` show what was asked for? Colour only counts for one-colour effects,
-    /// brightness not at all when off (Capabilities.LEDZones.matches).
-    public func matches(_ actual: LEDState?) -> Bool { Capabilities.LEDZones.matches(self, actual) }
+    /// Does the device state `actual` show what was asked for? The mode; for a lit mode the brightness; the colour
+    /// only for the modes that have one (the read-back rule of the write).
+    public func matches(_ actual: LEDState?) -> Bool {
+        guard let actual, actual.mode == mode else { return false }
+        if mode == .off { return true }
+        if actual.brightness != brightness { return false }
+        return ![LEDMode.static, .breathing, .react].contains(mode) || actual.color == color
+    }
+}
+
+/// One DPI stage: the value for X and Y, and the stage colour.
+public struct DPIStage: Equatable, Hashable, Sendable {
+    public var dpi: Int
+    public var color: RGB
+    public init(dpi: Int, color: RGB) {
+        self.dpi = dpi
+        self.color = color
+    }
+}
+
+/// Power-off and the low-battery warning, written together.
+public struct PowerSetting: Equatable, Hashable, Sendable {
+    public var offMinutes: Int?     // nil = never
+    public var lowWarning: Int
+    public init(offMinutes: Int?, lowWarning: Int) {
+        self.offMinutes = offMinutes
+        self.lowWarning = lowWarning
+    }
 }
 
 public struct MouseSettings: Equatable, Sendable {
@@ -141,100 +131,163 @@ public struct MouseSettings: Equatable, Sendable {
     public var angleSnapping: Bool?
     public var angleTuning: Int?
     public var liftoff: String?         // low | high
-    public var surfaceID: UInt8?        // preset surface (Command.surfaces), 0xff = none
+    public var surfaceID: UInt8?        // preset surface, or the model's "no surface" id
     public var surfaceParams: [UInt8]?  // its 3 parameter bytes, nil without a surface
     public var leds: [LEDZone: LEDState] = [:]
     public var powerOffMinutes: Int?    // nil with status ok = never
     public var lowWarning: Int?
     public var firmware: String?            // the mouse's own firmware
     public var receiverFirmware: String?    // the Omni receiver's (Omni only)
-    /// query name -> reply hex (or status), for the debug view and new captures
+    /// read name -> reply hex (or status), for the debug view and new captures
     public var raw: [String: String] = [:]
 
-    public init(name: String = "ROG Keris II Origin", connection: Battery.Connection? = nil, status: Status = .ok) {
+    public init(name: String = "", connection: Battery.Connection? = nil, status: Status = .ok) {
         self.name = name
         self.connection = connection
         self.status = status
     }
 
-    /// Polling rate per index in the low 3 bits (devices.json polling.read_rates_hz).
-    public static var pollingRatesHz: [Int] { MouseCapabilities.bundled.polling.readRatesHz }
-    /// Power-off byte -> minutes (0xff = never has no entry).
-    public static var powerOffMinutes: [UInt8: Int] { MouseCapabilities.bundled.power.powerOffMinutes }
-
-    /// Stages the DPI button uses (count from 12 00, else all read).
+    /// Stages the DPI button uses (count from the profile read, else all read).
     public var activeDPI: [Int] {
         Array(dpi.prefix(dpiStageCount ?? dpi.count)).compactMap { $0 }
     }
+}
 
-    /// Fill from the battery reply (12 07): power-off and warning (Capabilities.Power).
-    public mutating func applyBattery(_ p: [UInt8], capabilities: MouseCapabilities = .bundled) {
-        guard p.count >= 20 else { return }
-        capabilities.power.parse(capabilities.power.read, p, into: &self)
+/// The core's settings JSON; an LED zone or colour the app does not know is left out, an unknown status is an error.
+extension MouseSettings: Codable {
+    enum CodingKeys: String, CodingKey {
+        case name, connection, status, profile, dpiStage = "dpi_stage", dpiStageCount = "dpi_stage_count", dpi
+        case dpiXY = "dpi_xy", dpiColors = "dpi_colors", pollingHz = "polling_hz", pollingRaw = "polling_raw"
+        case debounceIndex = "debounce_index", debounceMs = "debounce_ms", angleSnapping = "angle_snapping"
+        case angleTuning = "angle_tuning", liftoff, surfaceID = "surface_id", surfaceParams = "surface_params", leds
+        case ledSpeedRaw = "led_speed_raw", powerOffMinutes = "power_off_minutes", lowWarning = "low_warning"
+        case firmware, receiverFirmware = "receiver_firmware", raw
     }
 
-    /// Fill from one settings reply payload `p` (starting at the echoed command); each capability reads its part.
-    public mutating func apply(_ query: SettingsQuery, _ p: [UInt8], capabilities: MouseCapabilities = .bundled) {
-        guard p.count >= 20 else { return }
-        capabilities.parse(query.rawValue, p, into: &self)
+    struct Led: Codable { let mode: String, brightness: Int, color: String }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(name: try c.decodeIfPresent(String.self, forKey: .name) ?? "",
+                  connection: (try c.decodeIfPresent(String.self, forKey: .connection)).flatMap(Battery.Connection.init),
+                  status: Status(rawValue: try c.decodeIfPresent(String.self, forKey: .status) ?? "") ?? .error)
+        profile = try c.decodeIfPresent(Int.self, forKey: .profile)
+        dpiStage = try c.decodeIfPresent(Int.self, forKey: .dpiStage)
+        dpiStageCount = try c.decodeIfPresent(Int.self, forKey: .dpiStageCount)
+        dpi = try c.decodeIfPresent([Int?].self, forKey: .dpi) ?? []
+        dpiXY = try c.decodeIfPresent([[Int]].self, forKey: .dpiXY) ?? []
+        dpiColors = (try c.decodeIfPresent([String].self, forKey: .dpiColors) ?? []).compactMap { RGB(hex: $0) }
+        pollingHz = try c.decodeIfPresent(Int.self, forKey: .pollingHz)
+        pollingRaw = try c.decodeIfPresent(UInt8.self, forKey: .pollingRaw)
+        debounceIndex = try c.decodeIfPresent(Int.self, forKey: .debounceIndex)
+        debounceMs = try c.decodeIfPresent(Int.self, forKey: .debounceMs)
+        angleSnapping = try c.decodeIfPresent(Bool.self, forKey: .angleSnapping)
+        angleTuning = try c.decodeIfPresent(Int.self, forKey: .angleTuning)
+        liftoff = try c.decodeIfPresent(String.self, forKey: .liftoff)
+        surfaceID = try c.decodeIfPresent(UInt8.self, forKey: .surfaceID)
+        surfaceParams = (try c.decodeIfPresent(String.self, forKey: .surfaceParams)).map(hexBytes)
+        for (zone, led) in try c.decodeIfPresent([String: Led].self, forKey: .leds) ?? [:] {
+            guard let zone = LEDZone(rawValue: zone), let color = RGB(hex: led.color) else { continue }
+            leds[zone] = LEDState(mode: LEDMode(coreName: led.mode), brightness: led.brightness, color: color)
+        }
+        powerOffMinutes = try c.decodeIfPresent(Int.self, forKey: .powerOffMinutes)
+        lowWarning = try c.decodeIfPresent(Int.self, forKey: .lowWarning)
+        firmware = try c.decodeIfPresent(String.self, forKey: .firmware)
+        receiverFirmware = try c.decodeIfPresent(String.self, forKey: .receiverFirmware)
+        raw = try c.decodeIfPresent([String: String].self, forKey: .raw) ?? [:]
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(connection?.rawValue ?? "", forKey: .connection)
+        try c.encode(status.rawValue, forKey: .status)
+        try c.encode(profile, forKey: .profile)
+        try c.encode(dpiStage, forKey: .dpiStage)
+        try c.encode(dpiStageCount, forKey: .dpiStageCount)
+        try c.encode(dpi, forKey: .dpi)
+        try c.encode(dpiXY, forKey: .dpiXY)
+        try c.encode(dpiColors.map(\.hex), forKey: .dpiColors)
+        try c.encode(pollingHz, forKey: .pollingHz)
+        try c.encode(debounceIndex, forKey: .debounceIndex)
+        try c.encode(debounceMs, forKey: .debounceMs)
+        try c.encode(pollingRaw, forKey: .pollingRaw)
+        try c.encode(angleSnapping, forKey: .angleSnapping)
+        try c.encode(angleTuning, forKey: .angleTuning)
+        try c.encode(liftoff, forKey: .liftoff)
+        try c.encode(surfaceID, forKey: .surfaceID)
+        try c.encode(surfaceParams.map { $0.map(hexByte).joined(separator: " ") }, forKey: .surfaceParams)
+        var leds: [String: Led] = [:]
+        for (zone, led) in self.leds {
+            leds[zone.rawValue] = Led(mode: led.mode.name, brightness: led.brightness, color: led.color.hex)
+        }
+        try c.encode(leds, forKey: .leds)
+        try c.encode([String: Int](), forKey: .ledSpeedRaw)
+        try c.encode(powerOffMinutes, forKey: .powerOffMinutes)
+        try c.encode(lowWarning, forKey: .lowWarning)
+        try c.encode(firmware, forKey: .firmware)
+        try c.encode(receiverFirmware, forKey: .receiverFirmware)
+        try c.encode(raw, forKey: .raw)
     }
 }
 
-/// Outcome of one LED write (+ optional save), as squire.WriteResult.
-/// One write the settings window can make: the command, where it is read back, and whether the read-back matches.
+/// One write the settings window can make. The core builds its packets, writes and reads it back; here it only
+/// says whether the mouse already has the value and how the settings look once it is written.
 public enum SettingChange: Equatable, Hashable, Sendable {
     case led(LEDZone, LEDState)
     case power(PowerSetting)
     case angleSnapping(Bool)
     case angleTuning(Int)
     case liftoff(String)        // low | high; keeps the surface
-    case surface(UInt8)         // preset id or Command.noSurface; keeps the lift-off
+    case surface(UInt8)         // preset id or the "no surface" id; keeps the lift-off
     case polling(Int)           // Hz
     case dpi(stage: Int, DPIStage)  // 1-based stage; X and Y alike
     case activeStage(Int)       // 1-based
     case stageCount(Int)
 
-    /// The capability's description of this write in the bundled mouse (see `change(in:)`).
-    public var change: Change<MouseSettings> { change(in: .bundled) }
-
-    /// The capability's description of this write in one mouse model: commands, reads, read-back check.
-    public func change(in m: MouseCapabilities) -> Change<MouseSettings> {
+    /// Does the mouse (as read) already have this value?
+    public func matches(_ s: MouseSettings, caps: MouseCapabilities) -> Bool {
         switch self {
-        case .led(let zone, let led): return m.ledZones.change(zone, led)
-        case .power(let power): return m.power.change(power)
-        case .angleSnapping(let on): return m.sensor.snappingChange(on)
-        case .angleTuning(let degrees): return m.sensor.tuningChange(degrees)
-        case .liftoff(let value): return m.surface.liftoffChange(value)
-        case .surface(let id): return m.surface.surfaceChange(id)
-        case .polling(let hz): return m.polling.change(hz)
-        case .dpi(let stage, let value): return m.dpi.change(stage: stage, value)
-        case .activeStage(let stage): return m.dpi.activeStageChange(stage)
-        case .stageCount(let count): return m.dpi.stageCountChange(count)
+        case .led(let zone, let led): return led.matches(s.leds[zone])
+        case .power(let p): return s.lowWarning == p.lowWarning && s.powerOffMinutes == p.offMinutes && s.status == .ok
+        case .angleSnapping(let on): return s.angleSnapping == on
+        case .angleTuning(let degrees): return s.angleTuning == degrees
+        case .liftoff(let value): return s.liftoff == value
+        case .surface(let id): return s.surfaceID == id && s.surfaceParams == caps.surface.surfaceParams[id] ?? nil
+        case .polling(let hz): return s.pollingHz == hz
+        case .dpi(let stage, let value):
+            let i = stage - 1
+            return i < s.dpiXY.count && i < s.dpiColors.count && s.dpiXY[i] == [value.dpi, value.dpi]
+                && s.dpiColors[i] == value.color
+        case .activeStage(let stage): return s.dpiStage == stage
+        case .stageCount(let count): return s.dpiStageCount == count
         }
     }
 
-    /// The bytes. Lift-off needs the surface from `current` (the 12 06 read right before the write).
-    public func command(current: MouseSettings? = nil, caps: MouseCapabilities = .bundled) throws -> Command {
-        try caps.commands(change(in: caps), current: current)[0]
-    }
-
     /// The settings as they are once this change is written (for planning a sequence of writes).
-    public func applied(to s: MouseSettings, caps: MouseCapabilities = .bundled) -> MouseSettings {
-        change(in: caps).applied(to: s)
-    }
-
-    /// Built from the value read just before the write (not from the window's older read).
-    public var needsCurrent: Bool { change.needsCurrent }
-
-    /// Every read that shows the value (nil = 12 07). DPI needs X/Y and the stage colours.
-    public var reads: [SettingsQuery?] { change.reads.map { SettingsQuery(rawValue: $0) } }
-
-    /// The read that shows the value: nil = the battery query 12 07.
-    public var readBack: SettingsQuery? { reads.first ?? nil }
-
-    /// Does the mouse (as read) already have this value? With `before`, lift-off also needs the surface unchanged.
-    public func matches(_ s: MouseSettings, before: MouseSettings? = nil, caps: MouseCapabilities = .bundled) -> Bool {
-        change(in: caps).matches(s, before: before)
+    public func applied(to settings: MouseSettings, caps: MouseCapabilities) -> MouseSettings {
+        var s = settings
+        switch self {
+        case .led(let zone, let led): s.leds[zone] = led
+        case .power(let p):
+            s.powerOffMinutes = p.offMinutes
+            s.lowWarning = p.lowWarning
+        case .angleSnapping(let on): s.angleSnapping = on
+        case .angleTuning(let degrees): s.angleTuning = degrees
+        case .liftoff(let value): s.liftoff = value
+        case .surface(let id):
+            s.surfaceID = id
+            s.surfaceParams = caps.surface.surfaceParams[id] ?? nil
+        case .polling(let hz): s.pollingHz = hz
+        case .dpi(let stage, let value):
+            let i = stage - 1
+            if i < s.dpiXY.count { s.dpiXY[i] = [value.dpi, value.dpi] }
+            if i < s.dpiColors.count { s.dpiColors[i] = value.color }
+            if i < s.dpi.count { s.dpi[i] = value.dpi }
+        case .activeStage(let stage): s.dpiStage = stage
+        case .stageCount(let count): s.dpiStageCount = count
+        }
+        return s
     }
 
     /// Short name for messages.
@@ -261,18 +314,15 @@ public struct WriteResult: Equatable, Sendable {
     }
     public var status: Status
     public var sent: [String] = []
-    public var before: LEDState?
     public var after: LEDState?
     /// The settings as read back after the write (only the fields of that read are filled).
     public var readBack: MouseSettings?
     public var saved = false
     public var message = ""
 
-    public init(status: Status, sent: [String] = [], before: LEDState? = nil, after: LEDState? = nil,
-                saved: Bool = false, message: String = "") {
+    public init(status: Status, sent: [String] = [], after: LEDState? = nil, saved: Bool = false, message: String = "") {
         self.status = status
         self.sent = sent
-        self.before = before
         self.after = after
         self.saved = saved
         self.message = message

@@ -51,6 +51,11 @@ impl KbSleep {
         self.delays.iter().map(|d| d.value).collect()
     }
 
+    /// Where the code is in the battery reply, from the echoed command on.
+    pub fn offset(&self) -> usize {
+        self.offset
+    }
+
     /// Sleep after `minutes` (`None` = never).
     pub fn command(&self, minutes: Option<i64>) -> Result<Vec<u8>, Refused> {
         let code = code_of(&self.delays, minutes).ok_or_else(|| {
