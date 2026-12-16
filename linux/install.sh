@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installs Squire for the current user on Linux (tested on Ubuntu 26.04, GNOME):
-#   ~/.local/share/squire-gear/       squire.py (the version) + squirelib/ + devices.json (device models),
+#   ~/.local/share/squire-gear/       squire.py (the version) + squirelib/ (the shim over the Rust core),
 #                                     squire_tray.py (top bar app), squire_settings.py + settings/ (settings window),
 #                                     squire_rust.abi3.so (the Rust core of tray and window)
 #   ~/.local/bin/squire               the command line tool, the Rust binary (--json, --list, --debug, ...)
@@ -57,11 +57,11 @@ fi
 echo "→ Installing to: $APP_DIR"
 mkdir -p "$APP_DIR" "$BIN_DIR" "$DATA/applications"
 install -m 0644 "$REPO/squire.py" "$APP_DIR/squire.py"
-install -m 0644 "$REPO/devices.json" "$APP_DIR/devices.json"     # device models, read by squire.py
+rm -f "$APP_DIR/devices.json"     # an older install's copy: the device models live in the Rust module now
 BUILD_ID="$("$REPO/tools/build-id.sh")"
 echo "$BUILD_ID" > "$APP_DIR/BUILD"      # which build this is: --version and About show 0.7.0+<id>
 rm -rf "$APP_DIR/squirelib"
-(cd "$REPO" && find squirelib -name '*.py') | while read -r f; do   # squirelib/ and its subpackages
+(cd "$REPO" && find squirelib -name '*.py') | while read -r f; do   # squirelib/, the shim over squire_rust
   mkdir -p "$APP_DIR/$(dirname "$f")"
   install -m 0644 "$REPO/$f" "$APP_DIR/$f"
 done

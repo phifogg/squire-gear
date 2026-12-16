@@ -1,6 +1,6 @@
 {
   "$comment": [
-    "Device models: what Squire knows about each supported device, read by squire.py (squirelib/registry.py, which also checks it) and by the Swift tests (DeviceModels.swift, strict Codable).",
+    "Device models: what Squire knows about each supported device, built into the Rust core (squire-core registry, which also checks it) and read by the Swift core (DeviceModels.swift, strict Codable).",
     "Hex values are strings: ids and byte values as two (or four) hex digits, commands as space-separated bytes like protocol.json. Byte offsets are relative to the echoed command (no report ID).",
     "kind (keyboard / mouse) is only for icons and wording; code that keeps state keys on id.",
     "commands: every request Squire may send to the device. Reads are exact bytes, writes are prefixes (the capability code checks the rest). Only status 'confirmed' is ever sent; anything else is --dry-run only.",

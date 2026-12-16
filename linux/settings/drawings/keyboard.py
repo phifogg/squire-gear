@@ -3,7 +3,7 @@ colours and the key under a click. No GTK."""
 from typing import Optional
 
 from squirelib import core
-from squirelib.capabilities import kb_lighting
+from squirelib import kb_lighting
 from squirelib.settings import KeyboardSettings
 
 from ..pages.keyboard import same_effect

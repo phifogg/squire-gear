@@ -1,5 +1,5 @@
-//! The golden snapshots (tests/golden/, written by tools/export_golden.py from the Python core): the Rust core
-//! must give the same answers, command for command.
+//! The golden snapshots (tests/golden/): fixed vectors the Rust core must answer, command for command. They were
+//! exported from the retired Python core; a deliberate behaviour change now edits them by hand in the same PR.
 
 use std::path::PathBuf;
 
@@ -369,7 +369,7 @@ fn parse_reply(c: &DeviceCapabilities, registry: &Registry, settings: &mut Setti
     c.parse(settings, read, &data[base..]);
 }
 
-/// The settings the Omni captures show, read in the order a session reads them (export_golden's *_before).
+/// The settings the Omni captures show, read in the order a session reads them (the snapshots' *_before).
 fn full_read(kind: &str, registry: &Registry, allowlist: &Allowlist) -> Settings {
     let p = protocol_json();
     let device = registry.devices().iter().find(|d| d.kind().as_str() == kind).unwrap();

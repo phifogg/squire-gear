@@ -5,11 +5,7 @@ from squirelib.settings import MouseSettings
 
 def can_edit_liftoff(caps, s: MouseSettings) -> bool:
     """Only with a surface Squire knows (or none): an unknown one could be a calibration it must not touch."""
-    try:
-        caps["surface"].liftoff_command("low", s.surface_id, s.surface_params)
-        return s.liftoff in caps["surface"].liftoff_codes
-    except ValueError:
-        return False
+    return caps["surface"].keeps(s.surface_id, s.surface_params) and s.liftoff in caps["surface"].liftoff_codes
 
 
 def wrapping_list_factory(row):

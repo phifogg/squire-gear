@@ -5,7 +5,7 @@ import re
 from typing import Optional
 
 from squirelib import core
-from squirelib.session import Battery, WriteResult
+from squirelib.results import Battery, WriteResult
 from squirelib.settings import MouseSettings
 
 from .. import common
@@ -33,8 +33,7 @@ def mouse_zones(model) -> list:
     order), DPI, sensor (polling, sensor, surface), power."""
     zones = []
     if model.has("led_zones"):
-        zones += [(z["name"], ZONE_CARD_TITLES.get(z["name"], z["name"].capitalize()))
-                  for z in model.capability("led_zones")["zones"]]
+        zones += [(z, ZONE_CARD_TITLES.get(z, z.capitalize())) for z in core.capabilities_of(model)["led_zones"].zones]
     if model.has("dpi"):
         zones.append(("dpi", "DPI"))
     if any(model.has(c) for c in ("polling", "sensor", "surface")):
@@ -74,12 +73,10 @@ def demo_data() -> tuple[dict, MouseSettings]:
     """Batteries and mouse settings from the real captures in protocol.json (sends nothing)."""
     import json
     data = json.loads((ROOT / "protocol.json").read_text())
-    s = MouseSettings("ROG Keris II Origin", "omni")
     battery = next(v for v in data["vectors"] if v["device"] == "mouse" and v["report_id"] == 3)
-    core.parse_mouse_settings(s, "battery", bytes.fromhex(battery["reply"])[1:])
-    for capture in data["mouse_settings"]["captures"]:
-        core.parse_mouse_settings(s, capture["command"], bytes.fromhex(capture["reply"])[1:])
+    replies = [("battery", battery["reply"])] + [(c["command"], c["reply"]) for c in data["mouse_settings"]["captures"]]
     mouse, keyboard = core.MOUSE, core.KEYBOARD
+    s = core.parse_settings(mouse.id, "omni", [(name, bytes.fromhex(reply)[1:]) for name, reply in replies])
     batteries = {mouse.id: Battery(mouse.id, s.name, "omni", 80, low_warning=20, kind=mouse.kind),
                  keyboard.id: Battery(keyboard.id, keyboard.name, "omni", 78, low_warning=20, kind=keyboard.kind)}
     return batteries, s
@@ -223,9 +220,8 @@ def planned_packets(caps, s: MouseSettings, pending: dict) -> list[str]:
     lines = []
     for i, key in enumerate(keys):
         change = mouse_change(caps, key, pending[key])
-        before = change.extract(preview_settings(caps, s, {k: pending[k] for k in keys[:i]}))
         try:
-            commands = change.commands(before)
+            commands = change.commands(preview_settings(caps, s, {k: pending[k] for k in keys[:i]}))
         except ValueError as error:
             lines.append(f"{change_title(caps, key)}: not sent ({error})")
             continue
