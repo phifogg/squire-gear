@@ -1,0 +1,1086 @@
+{
+  "devices": [
+    {
+      "id": "falchion-rx-lp",
+      "name": "ROG Falchion RX LP",
+      "kind": "keyboard",
+      "capabilities": [
+        "battery",
+        "kb_profile",
+        "kb_layout",
+        "kb_lighting",
+        "kb_sleep",
+        "kb_warning",
+        "per_key"
+      ],
+      "firmware_source": false
+    },
+    {
+      "id": "keris-ii-origin",
+      "name": "ROG Keris II Origin",
+      "kind": "mouse",
+      "capabilities": [
+        "battery",
+        "profile",
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "surface",
+        "power"
+      ],
+      "firmware_source": true
+    }
+  ],
+  "options": {
+    "falchion-rx-lp": {
+      "id": "falchion-rx-lp",
+      "save_command": "50 55",
+      "kb_profile": {
+        "profiles": 5
+      },
+      "kb_lighting": {
+        "effects": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "reactive",
+          "rainbow",
+          "ripple",
+          "starry-night",
+          "quicksand",
+          "current",
+          "raindrop",
+          "off"
+        ],
+        "off": "off",
+        "speeds": {
+          "static": [
+            "none"
+          ],
+          "breathing": [
+            "fast",
+            "normal",
+            "slow"
+          ],
+          "color-cycle": [
+            "fast",
+            "normal",
+            "slow"
+          ],
+          "reactive": [
+            "fast",
+            "normal",
+            "slow"
+          ],
+          "rainbow": [
+            "fast",
+            "normal",
+            "slow"
+          ],
+          "ripple": [
+            "fast",
+            "normal",
+            "slow"
+          ],
+          "starry-night": [
+            "fast",
+            "normal",
+            "slow"
+          ],
+          "quicksand": [
+            "fast",
+            "normal",
+            "slow"
+          ],
+          "current": [
+            "fast",
+            "normal",
+            "slow"
+          ],
+          "raindrop": [
+            "fast",
+            "normal",
+            "slow"
+          ],
+          "off": [
+            "none"
+          ]
+        },
+        "directions": {
+          "rainbow": [
+            "right",
+            "down-right",
+            "down",
+            "down-left",
+            "left",
+            "up-left",
+            "up",
+            "up-right",
+            "outwards"
+          ],
+          "ripple": [
+            "none"
+          ],
+          "quicksand": [
+            "down",
+            "up"
+          ]
+        },
+        "thickness": [
+          "strong",
+          "normal",
+          "low"
+        ],
+        "colour_modes": [
+          "single",
+          "double",
+          "random"
+        ],
+        "quicksand_modes": [
+          "scale",
+          "random"
+        ],
+        "gradients": [
+          "red",
+          "blue-red",
+          "sunset",
+          "lime-cyan",
+          "yellow-magenta",
+          "pink-purple",
+          "spectrum"
+        ],
+        "gradient_stops": {
+          "red": [
+            [
+              14,
+              "ff0029"
+            ],
+            [
+              100,
+              "ff0029"
+            ]
+          ],
+          "blue-red": [
+            [
+              14,
+              "0018f0"
+            ],
+            [
+              100,
+              "ff0031"
+            ]
+          ],
+          "sunset": [
+            [
+              14,
+              "febe3f"
+            ],
+            [
+              57,
+              "fe3f7d"
+            ],
+            [
+              100,
+              "f91d1d"
+            ]
+          ],
+          "lime-cyan": [
+            [
+              14,
+              "d1fe3f"
+            ],
+            [
+              45,
+              "00dcff"
+            ],
+            [
+              72,
+              "00dcff"
+            ],
+            [
+              100,
+              "d1fe3f"
+            ]
+          ],
+          "yellow-magenta": [
+            [
+              14,
+              "f1ff00"
+            ],
+            [
+              36,
+              "ff00ed"
+            ],
+            [
+              57,
+              "f1ff00"
+            ],
+            [
+              79,
+              "ff00ed"
+            ],
+            [
+              100,
+              "f1ff00"
+            ]
+          ],
+          "pink-purple": [
+            [
+              14,
+              "ff0091"
+            ],
+            [
+              32,
+              "8c00ff"
+            ],
+            [
+              49,
+              "4b00d9"
+            ],
+            [
+              66,
+              "4b00d9"
+            ],
+            [
+              83,
+              "8c00ff"
+            ],
+            [
+              100,
+              "ff0091"
+            ]
+          ],
+          "spectrum": [
+            [
+              14,
+              "f500ff"
+            ],
+            [
+              29,
+              "0006ff"
+            ],
+            [
+              43,
+              "00faff"
+            ],
+            [
+              57,
+              "01ff00"
+            ],
+            [
+              72,
+              "fff600"
+            ],
+            [
+              86,
+              "ff7807"
+            ],
+            [
+              100,
+              "ff000d"
+            ]
+          ]
+        },
+        "quicksand_scale": [
+          "fff600",
+          "01ff00",
+          "00faff",
+          "0006ff",
+          "f500ff",
+          "ff000d"
+        ]
+      },
+      "kb_sleep": {
+        "minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "codes": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          255
+        ],
+        "offset": 6
+      },
+      "kb_warning": {
+        "levels": [
+          0,
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      },
+      "per_key": {
+        "keys": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          9,
+          10,
+          11,
+          12,
+          13,
+          17,
+          18,
+          19,
+          20,
+          21,
+          25,
+          26,
+          27,
+          28,
+          29,
+          33,
+          34,
+          35,
+          36,
+          37,
+          41,
+          42,
+          43,
+          44,
+          45,
+          49,
+          50,
+          51,
+          52,
+          53,
+          57,
+          58,
+          59,
+          60,
+          61,
+          65,
+          66,
+          67,
+          68,
+          69,
+          73,
+          74,
+          75,
+          76,
+          77,
+          81,
+          82,
+          83,
+          84,
+          85,
+          89,
+          90,
+          91,
+          92,
+          93,
+          97,
+          98,
+          99,
+          100,
+          101,
+          105,
+          106,
+          107,
+          108,
+          109,
+          113,
+          114,
+          115,
+          116,
+          117
+        ],
+        "iso": [
+          1,
+          9,
+          17,
+          25,
+          33,
+          41,
+          49,
+          57,
+          65,
+          73,
+          81,
+          89,
+          97,
+          105,
+          113,
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66,
+          74,
+          82,
+          90,
+          98,
+          107,
+          114,
+          3,
+          11,
+          19,
+          27,
+          35,
+          43,
+          51,
+          59,
+          67,
+          75,
+          83,
+          91,
+          99,
+          115,
+          4,
+          12,
+          20,
+          28,
+          36,
+          44,
+          52,
+          60,
+          68,
+          76,
+          84,
+          92,
+          100,
+          108,
+          116,
+          5,
+          13,
+          21,
+          53,
+          77,
+          85,
+          93,
+          101,
+          109,
+          117
+        ],
+        "ansi": [
+          1,
+          9,
+          17,
+          25,
+          33,
+          41,
+          49,
+          57,
+          65,
+          73,
+          81,
+          89,
+          97,
+          105,
+          113,
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66,
+          74,
+          82,
+          90,
+          98,
+          106,
+          114,
+          3,
+          11,
+          19,
+          27,
+          35,
+          43,
+          51,
+          59,
+          67,
+          75,
+          83,
+          91,
+          107,
+          115,
+          4,
+          20,
+          28,
+          36,
+          44,
+          52,
+          60,
+          68,
+          76,
+          84,
+          92,
+          100,
+          108,
+          116,
+          5,
+          13,
+          21,
+          53,
+          77,
+          85,
+          93,
+          101,
+          109,
+          117
+        ],
+        "unknown_layout": [
+          1,
+          9,
+          17,
+          25,
+          33,
+          41,
+          49,
+          57,
+          65,
+          73,
+          81,
+          89,
+          97,
+          105,
+          113,
+          2,
+          10,
+          18,
+          26,
+          34,
+          42,
+          50,
+          58,
+          66,
+          74,
+          82,
+          90,
+          98,
+          107,
+          114,
+          3,
+          11,
+          19,
+          27,
+          35,
+          43,
+          51,
+          59,
+          67,
+          75,
+          83,
+          91,
+          99,
+          115,
+          4,
+          12,
+          20,
+          28,
+          36,
+          44,
+          52,
+          60,
+          68,
+          76,
+          84,
+          92,
+          100,
+          108,
+          116,
+          5,
+          13,
+          21,
+          53,
+          77,
+          85,
+          93,
+          101,
+          109,
+          117
+        ],
+        "rows": {
+          "iso": [
+            [
+              1,
+              9,
+              17,
+              25,
+              33,
+              41,
+              49,
+              57,
+              65,
+              73,
+              81,
+              89,
+              97,
+              105,
+              113
+            ],
+            [
+              2,
+              10,
+              18,
+              26,
+              34,
+              42,
+              50,
+              58,
+              66,
+              74,
+              82,
+              90,
+              98,
+              107,
+              114
+            ],
+            [
+              3,
+              11,
+              19,
+              27,
+              35,
+              43,
+              51,
+              59,
+              67,
+              75,
+              83,
+              91,
+              99,
+              107,
+              115
+            ],
+            [
+              4,
+              12,
+              20,
+              28,
+              36,
+              44,
+              52,
+              60,
+              68,
+              76,
+              84,
+              92,
+              100,
+              108,
+              116
+            ],
+            [
+              5,
+              13,
+              21,
+              53,
+              77,
+              85,
+              93,
+              101,
+              109,
+              117
+            ]
+          ],
+          "ansi": [
+            [
+              1,
+              9,
+              17,
+              25,
+              33,
+              41,
+              49,
+              57,
+              65,
+              73,
+              81,
+              89,
+              97,
+              105,
+              113
+            ],
+            [
+              2,
+              10,
+              18,
+              26,
+              34,
+              42,
+              50,
+              58,
+              66,
+              74,
+              82,
+              90,
+              98,
+              106,
+              114
+            ],
+            [
+              3,
+              11,
+              19,
+              27,
+              35,
+              43,
+              51,
+              59,
+              67,
+              75,
+              83,
+              91,
+              107,
+              115
+            ],
+            [
+              4,
+              20,
+              28,
+              36,
+              44,
+              52,
+              60,
+              68,
+              76,
+              84,
+              92,
+              100,
+              108,
+              116
+            ],
+            [
+              5,
+              13,
+              21,
+              53,
+              77,
+              85,
+              93,
+              101,
+              109,
+              117
+            ]
+          ]
+        }
+      }
+    },
+    "keris-ii-origin": {
+      "id": "keris-ii-origin",
+      "save_command": "50 03",
+      "led_zones": {
+        "zones": [
+          "logo",
+          "wheel",
+          "side"
+        ],
+        "modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "rainbow",
+          "react",
+          "comet",
+          "battery",
+          "off"
+        ],
+        "write_modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "react",
+          "battery",
+          "off"
+        ]
+      },
+      "dpi": {
+        "stages": 4,
+        "min": 100,
+        "max": 42000,
+        "step": 50
+      },
+      "polling": {
+        "write_hz": [
+          125,
+          250,
+          500,
+          1000
+        ],
+        "write_codes": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "sensor": {
+        "tuning_degrees": [
+          -20,
+          -15,
+          -10,
+          -5,
+          0,
+          5,
+          10,
+          15,
+          20
+        ]
+      },
+      "surface": {
+        "no_surface": 255,
+        "no_surface_name": "None (no calibration)",
+        "surfaces": [
+          {
+            "id": 0,
+            "name": "ROG Whetstone",
+            "params": "1c 34 16"
+          },
+          {
+            "id": 1,
+            "name": "ROG Sheath",
+            "params": "1c 34 16"
+          },
+          {
+            "id": 7,
+            "name": "ROG Scabbard",
+            "params": "1c 34 16"
+          },
+          {
+            "id": 8,
+            "name": "ROG Strix Edge",
+            "params": "1c 34 16"
+          },
+          {
+            "id": 10,
+            "name": "Balteus",
+            "params": "1a 32 20"
+          },
+          {
+            "id": 11,
+            "name": "Balteus Qi",
+            "params": "1a 32 20"
+          },
+          {
+            "id": 12,
+            "name": "ROG Scabbard II",
+            "params": "1c 34 16"
+          },
+          {
+            "id": 13,
+            "name": "ROG Sheath Gundam LTD",
+            "params": "1c 34 16"
+          },
+          {
+            "id": 14,
+            "name": "ROG Strix Edge Call of Duty Black Ops 4 Edition",
+            "params": "1c 34 16"
+          },
+          {
+            "id": 15,
+            "name": "ROG Sheath BLK LTD",
+            "params": "1c 34 16"
+          },
+          {
+            "id": 16,
+            "name": "ROG Sheath PNK LTD",
+            "params": "1c 34 16"
+          },
+          {
+            "id": 17,
+            "name": "ROG Sheath Electro Punk",
+            "params": "1c 34 16"
+          },
+          {
+            "id": 18,
+            "name": "ROG Hone Ace Aim Lab Edition",
+            "params": "1c 34 16"
+          },
+          {
+            "id": 19,
+            "name": "ROG Scabbard II EVA Edition",
+            "params": "1c 34 16"
+          },
+          {
+            "id": 20,
+            "name": "ROG Moonstone Ace L",
+            "params": "37 2b 0e"
+          },
+          {
+            "id": 21,
+            "name": "ROG Moonstone Ace L (2)",
+            "params": "18 35 23"
+          },
+          {
+            "id": 22,
+            "name": "ROG Hone Ace XXL",
+            "params": "1c 34 16"
+          },
+          {
+            "id": 23,
+            "name": "ROG Scabbard II Arctic Grey XXL",
+            "params": "21 23 12"
+          },
+          {
+            "id": 24,
+            "name": "TUF Gaming P1 Hatsune Miku Edition",
+            "params": "1c 42 24"
+          },
+          {
+            "id": 25,
+            "name": "ROG Sheath II XXL",
+            "params": "1e 34 19"
+          }
+        ],
+        "liftoff": [
+          "low",
+          "high"
+        ]
+      },
+      "power": {
+        "power_off_minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "warning_levels": [
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
+    }
+  },
+  "demo": {
+    "batteries": [
+      {
+        "device": "falchion-rx-lp",
+        "name": "ROG Falchion RX LP",
+        "connection": "omni",
+        "percent": 78,
+        "charging": false,
+        "status": "ok",
+        "low_warning": 20,
+        "raw": "02 12 01 00 00 00 4e 02 01 00 14 4e f8 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+        "kind": "keyboard"
+      },
+      {
+        "device": "keris-ii-origin",
+        "name": "ROG Keris II Origin",
+        "connection": "omni",
+        "percent": 77,
+        "charging": false,
+        "status": "ok",
+        "low_warning": 20,
+        "raw": "03 12 07 00 00 4d 02 14 6d 0f 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+        "kind": "mouse"
+      }
+    ],
+    "settings": {
+      "falchion-rx-lp": {
+        "name": "ROG Falchion RX LP",
+        "connection": "omni",
+        "status": "ok",
+        "profile": 1,
+        "light_mode": "reactive",
+        "layout_id": 25,
+        "layout": "CH-DE",
+        "iso": true,
+        "sleep_minutes": 3,
+        "low_warning": 20,
+        "firmware": "05.00.13",
+        "receiver_firmware": "07.00.08",
+        "raw": {}
+      },
+      "keris-ii-origin": {
+        "name": "ROG Keris II Origin",
+        "connection": "omni",
+        "status": "ok",
+        "profile": 1,
+        "dpi_stage": 4,
+        "dpi_stage_count": 4,
+        "dpi": [
+          400,
+          800,
+          650,
+          3200
+        ],
+        "dpi_xy": [
+          [
+            400,
+            400
+          ],
+          [
+            800,
+            800
+          ],
+          [
+            650,
+            650
+          ],
+          [
+            3200,
+            3200
+          ]
+        ],
+        "dpi_colors": [
+          "#ff0000",
+          "#c100ff",
+          "#000000",
+          "#31ff00"
+        ],
+        "polling_hz": 1000,
+        "debounce_index": 2,
+        "debounce_ms": 12,
+        "polling_raw": 99,
+        "angle_snapping": false,
+        "angle_tuning": 0,
+        "liftoff": "low",
+        "surface_id": 255,
+        "surface_params": null,
+        "leds": {
+          "logo": {
+            "mode": "color-cycle",
+            "brightness": 50,
+            "color": "#ff0000"
+          },
+          "wheel": {
+            "mode": "color-cycle",
+            "brightness": 50,
+            "color": "#00ff00"
+          },
+          "side": {
+            "mode": "color-cycle",
+            "brightness": 50,
+            "color": "#0000ff"
+          }
+        },
+        "led_speed_raw": {
+          "logo": 0,
+          "wheel": 0,
+          "side": 0
+        },
+        "power_off_minutes": 3,
+        "low_warning": 20,
+        "firmware": "01.00.09",
+        "receiver_firmware": "07.00.02",
+        "raw": {}
+      }
+    }
+  }
+}

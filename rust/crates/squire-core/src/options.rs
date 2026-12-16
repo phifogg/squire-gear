@@ -8,7 +8,7 @@ use crate::capabilities::{kb_lighting, DeviceCapabilities};
 use crate::hex;
 
 /// Every capability's choices, keyed by its devices.json name, plus the model `id` and its `save_command` (hex,
-/// or `null`). A capability the model lacks is absent; battery, profile and layout offer nothing to pick.
+/// or `null`). A capability the model lacks is absent; battery, the mouse's profile and the layout offer nothing to pick.
 pub fn options(caps: &DeviceCapabilities) -> Value {
     let mut out = Map::new();
     out.insert("id".into(), json!(caps.id()));
@@ -59,6 +59,9 @@ pub fn options(caps: &DeviceCapabilities) -> Value {
             json!({"power_off_minutes": c.power_off_minutes(), "warning_levels": c.warning_levels()}),
         );
     }
+    if let Some(c) = caps.kb_profile() {
+        out.insert("kb_profile".into(), json!({"profiles": c.profiles()}));
+    }
     if let Some(c) = caps.kb_lighting() {
         let effects = c.effects();
         // effect -> names, for the effects that have any
@@ -94,7 +97,10 @@ pub fn options(caps: &DeviceCapabilities) -> Value {
         );
     }
     if let Some(c) = caps.kb_sleep() {
-        out.insert("kb_sleep".into(), json!({"minutes": c.minutes(), "codes": c.codes()}));
+        out.insert(
+            "kb_sleep".into(),
+            json!({"minutes": c.minutes(), "codes": c.codes(), "offset": c.offset()}),
+        );
     }
     if let Some(c) = caps.kb_warning() {
         out.insert("kb_warning".into(), json!({"levels": c.levels()}));

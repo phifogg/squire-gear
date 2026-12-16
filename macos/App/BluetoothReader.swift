@@ -7,8 +7,8 @@ import SquireCore
 /// Battery level of keyboard and mouse when they are paired with the Mac directly over Bluetooth LE.
 ///
 /// Reads only the standard Battery Level characteristic (180F / 2A19). No HID report is sent and the vendor
-/// service FFF0 is never touched (see SquireCore/Bluetooth.swift). The peripherals are the ones macOS already
-/// holds connected; Squire never scans or pairs.
+/// service FFF0 is never touched. The peripherals are the ones macOS already holds connected; Squire never scans or
+/// pairs. Which models have a Bluetooth route, their pids and GAP names, and what a level means come from the core.
 ///
 /// CoreBluetooth asks for the Bluetooth permission the moment a central manager exists, so the manager is only
 /// created once IOKit lists one of the Bluetooth product IDs (`pairedDevicesPresent`, registry lookup only,
@@ -30,16 +30,19 @@ public final class BluetoothReader: NSObject, CBCentralManagerDelegate, CBPeriph
     private var log: [String] = []
     private var done: DispatchSemaphore?
 
-    private static let serviceUUID = CBUUID(string: Bluetooth.batteryService)
-    private static let levelUUID = CBUUID(string: Bluetooth.batteryLevel)
+    private static let serviceUUID = CBUUID(string: "180F")   // Battery Service
+    private static let levelUUID = CBUUID(string: "2A19")     // Battery Level
+    /// The models with a Bluetooth route: model id, pid, GAP name part (upper case).
+    private static let models: [BluetoothModel] = RustCore.core?.bluetoothModels() ?? []
 
     public override init() { super.init() }
 
     /// True if the IORegistry lists a Falchion RX LP / Keris II Origin with its Bluetooth product ID.
     public static func pairedDevicesPresent() -> Bool {
-        for pid in Bluetooth.productIDs.keys {
+        guard let vendor = RustCore.core?.vendorId() else { return false }
+        for pid in Set(models.map(\.pid)) {
             let matching = IOServiceMatching(kIOHIDDeviceKey) as NSMutableDictionary
-            matching[kIOHIDVendorIDKey] = Int(SquireProtocol.vendorID)
+            matching[kIOHIDVendorIDKey] = Int(vendor)
             matching[kIOHIDProductIDKey] = Int(pid)
             var iterator: io_iterator_t = 0
             guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else { continue }
@@ -81,12 +84,12 @@ public final class BluetoothReader: NSObject, CBCentralManagerDelegate, CBPeriph
             if timedOut {
                 log.append("bluetooth: timeout, \(pending.count) peripheral(s) without a reply")
                 for id in pending {
-                    if let device = Bluetooth.device(forName: peripherals[id]?.name), results[device] == nil {
-                        results[device] = Bluetooth.reading(device, status: .noResponse)
+                    if let device = Self.device(forName: peripherals[id]?.name), results[device] == nil {
+                        results[device] = Self.reading(device, status: .noResponse)
                     }
                 }
             }
-            result = Result(batteries: DeviceModels.bundled.ids.compactMap { results[$0] }, diagnostics: log)
+            result = Result(batteries: RustCore.models.ids.compactMap { results[$0] }, diagnostics: log)
             done = nil
             pending = []
         }
@@ -101,7 +104,7 @@ public final class BluetoothReader: NSObject, CBCentralManagerDelegate, CBPeriph
         done = finished
         guard let central else { finished.signal(); return }
         let connected = central.retrieveConnectedPeripherals(withServices: [Self.serviceUUID])
-            .filter { Bluetooth.device(forName: $0.name) != nil }
+            .filter { Self.device(forName: $0.name) != nil }
         log.append("bluetooth: \(connected.count) ROG peripheral(s) connected: "
                    + connected.map { $0.name ?? "?" }.joined(separator: ", "))
         pending = Set(connected.map(\.identifier))
@@ -136,9 +139,7 @@ public final class BluetoothReader: NSObject, CBCentralManagerDelegate, CBPeriph
 
     private func fail(_ peripheral: CBPeripheral, _ message: String) {
         log.append("bluetooth: \(peripheral.name ?? "?"): \(message)")
-        let battery = Bluetooth.device(forName: peripheral.name).flatMap {
-            Bluetooth.reading($0, status: .error, raw: message)
-        }
+        let battery = Self.device(forName: peripheral.name).flatMap { Self.reading($0, status: .error, raw: message) }
         finish(peripheral, battery)
     }
 
@@ -174,7 +175,23 @@ public final class BluetoothReader: NSObject, CBCentralManagerDelegate, CBPeriph
         guard characteristic.uuid == Self.levelUUID, pending.contains(peripheral.identifier) else { return }
         if let error { return fail(peripheral, "read failed: \(error)") }
         let value = [UInt8](characteristic.value ?? Data())
-        log.append("bluetooth: \(peripheral.name ?? "?") 2A19 = \(ReplyParser.hex(value))")
-        finish(peripheral, Bluetooth.device(forName: peripheral.name).flatMap { Bluetooth.battery($0, level: value) })
+        log.append("bluetooth: \(peripheral.name ?? "?") 2A19 = \(value.map { String(format: "%02x", $0) }.joined(separator: " "))")
+        let battery = Self.device(forName: peripheral.name)
+            .flatMap { RustCore.core?.gattBattery(device: $0, level: Data(value)) }.flatMap(Battery.init)
+        finish(peripheral, battery)
+    }
+
+    // MARK: models
+
+    /// Model id for an advertised / GAP name: the one whose GAP name part it contains.
+    private static func device(forName name: String?) -> String? {
+        let upper = (name ?? "").uppercased()
+        return models.first { !$0.gattName.isEmpty && upper.contains($0.gattName) }?.device
+    }
+
+    /// A Bluetooth reading of `device` without a level.
+    private static func reading(_ device: String, status: Battery.Status, raw: String = "") -> Battery? {
+        guard let model = RustCore.models.model(id: device), let kind = model.batteryKind else { return nil }
+        return Battery(device: device, kind: kind, name: model.name, connection: .bluetooth, status: status, raw: raw)
     }
 }

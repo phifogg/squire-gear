@@ -31,3 +31,37 @@ public struct Battery: Equatable, Sendable {
         self.raw = raw
     }
 }
+
+extension Battery: Decodable {
+    enum CodingKeys: String, CodingKey {
+        case device, kind, name, connection, percent, charging, status, lowWarning = "low_warning", raw
+    }
+
+    /// From the core's JSON. A status the app does not know (Linux's "no-access") counts as an error.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(device: try c.decode(String.self, forKey: .device),
+                  kind: try c.decode(Kind.self, forKey: .kind),
+                  name: try c.decode(String.self, forKey: .name),
+                  connection: try c.decode(Connection.self, forKey: .connection),
+                  percent: try c.decodeIfPresent(Int.self, forKey: .percent),
+                  charging: try c.decodeIfPresent(Bool.self, forKey: .charging) ?? false,
+                  status: Status(rawValue: try c.decode(String.self, forKey: .status)) ?? .error,
+                  lowWarning: try c.decodeIfPresent(Int.self, forKey: .lowWarning),
+                  raw: try c.decodeIfPresent(String.self, forKey: .raw) ?? "")
+    }
+}
+
+extension Battery.Kind: Decodable {}
+extension Battery.Connection: Decodable {}
+
+extension Battery.Connection {
+    /// Shown in the popover and the settings window.
+    public var label: String {
+        switch self {
+        case .omni: return "Omni receiver"
+        case .wired: return "Wired"
+        case .bluetooth: return "Bluetooth"
+        }
+    }
+}

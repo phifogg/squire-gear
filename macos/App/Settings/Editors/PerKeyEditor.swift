@@ -1,7 +1,7 @@
 import SwiftUI
 import SquireCore
 
-/// Per-key colours (c0 81): brush colour, fill / off, key presets kept by Squire (same rows as the Linux window).
+/// Per-key colours: brush colour, fill / off, key presets kept by Squire (same rows as the Linux window).
 /// Clicks and drags on the drawing paint keys with the brush.
 struct KeyboardKeysEditor: View {
     @ObservedObject var page: KeyboardPageState
@@ -32,7 +32,7 @@ struct KeyboardKeysEditor: View {
             Text("All keys")
             Text("Paint every key with the brush color, or turn all off")
         }
-        let builtin = KeyPresets.builtinNames
+        let builtin = page.builtinKeyPresetNames
         let own = KeyPresets.names(page.userKeyPresets)
         Picker(selection: Binding(get: { page.preset ?? "" },
                                   set: { if !$0.isEmpty { page.loadKeyPreset($0) } })) {
@@ -83,6 +83,6 @@ struct KeyboardKeysEditor: View {
     }
 
     private func fill(_ colour: String) {
-        page.paintKeys(Dictionary(uniqueKeysWithValues: KeyboardLayout.keyIDs(iso: settings.iso).map { ($0, colour) }))
+        page.paintKeys(Dictionary(uniqueKeysWithValues: KeyboardLayout.keyIDs(iso: settings.iso, caps: page.caps).map { ($0, colour) }))
     }
 }

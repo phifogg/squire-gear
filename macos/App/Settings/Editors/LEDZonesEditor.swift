@@ -1,7 +1,7 @@
 import SwiftUI
 import SquireCore
 
-/// Mouse LED zone (51 28): effect, brightness, colour, and "Same effect on all zones".
+/// Mouse LED zone: effect, brightness, colour, and "Same effect on all zones".
 struct LEDEditor: View {
     @ObservedObject var page: MousePageState
     let zone: LEDZone

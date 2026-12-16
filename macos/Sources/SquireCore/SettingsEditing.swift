@@ -44,7 +44,7 @@ public enum SettingsZone: String, CaseIterable, Sendable, Identifiable {
     public static let chips: [SettingsZone] = [.dpi, .sensor, .power]
 }
 
-/// Pending edits besides the lights: power (51 37), the sensor's angle settings (51 31 06 / 0b) and lift-off (51 35).
+/// Pending edits besides the lights: power, DPI, polling, the sensor's angle settings, surface and lift-off.
 public struct OtherEdits: Equatable, Sendable {
     public var power: PowerSetting?
     public var angleSnapping: Bool?
@@ -105,7 +105,7 @@ public enum SettingsEditing {
 
     /// The settings as they will be after Apply (for the drawing, the callouts and the chips).
     public static func preview(_ s: MouseSettings, pending: [LEDZone: LEDState], other: OtherEdits = .init(),
-                               caps: MouseCapabilities = .bundled) -> MouseSettings {
+                               caps: MouseCapabilities) -> MouseSettings {
         var p = s
         p.leds.merge(pending) { _, new in new }
         if let power = other.power {
@@ -132,13 +132,13 @@ public enum SettingsEditing {
 
     /// Everything Apply will write, in a fixed order: changed light zones, then power, angle snapping, angle tuning.
     public static func changes(_ s: MouseSettings, pending: [LEDZone: LEDState], other: OtherEdits = .init(),
-                               caps: MouseCapabilities = .bundled) -> [SettingChange] {
+                               caps: MouseCapabilities) -> [SettingChange] {
         changedZones(s, pending: pending).map { .led($0, pending[$0]!) }
             + other.changes(s).filter { !$0.matches(s, caps: caps) }
     }
 
     /// An edit to power or the sensor: kept pending, or dropped when it is back to what the mouse has.
-    public static func edit(_ other: OtherEdits, _ s: MouseSettings, caps: MouseCapabilities = .bundled,
+    public static func edit(_ other: OtherEdits, _ s: MouseSettings, caps: MouseCapabilities,
                             change: (inout OtherEdits) -> Void) -> OtherEdits {
         var o = other
         change(&o)
@@ -164,7 +164,7 @@ public enum SettingsEditing {
     /// Active stage or stage count; they stay consistent (a stage beyond the count raises the count, a count below
     /// the active stage lowers the active stage). Same as editDPIStages in the Linux window.
     public static func editDPIStages(_ other: OtherEdits, _ s: MouseSettings, active: Int? = nil, count: Int? = nil,
-                                     caps: MouseCapabilities = .bundled) -> OtherEdits {
+                                     caps: MouseCapabilities) -> OtherEdits {
         let p = preview(s, pending: [:], other: other, caps: caps)
         var newActive = active ?? p.dpiStage ?? 1
         var newCount = count ?? p.dpiStageCount ?? caps.dpi.stages
@@ -174,24 +174,25 @@ public enum SettingsEditing {
     }
 
     /// Surface can be changed only from one Squire knows (or none): an unknown one may be a calibration.
-    public static func canEditSurface(_ s: MouseSettings, caps: MouseCapabilities = .bundled) -> Bool {
+    public static func canEditSurface(_ s: MouseSettings, caps: MouseCapabilities) -> Bool {
         guard let id = s.surfaceID, caps.surface.surfaceParams[id] != nil, let l = s.liftoff else { return false }
-        return caps.surface.liftoffCodes[l] != nil
+        return caps.surface.liftoffs.contains(l)
     }
 
-    public static func canEditPolling(_ s: MouseSettings, caps: MouseCapabilities = .bundled) -> Bool {
+    public static func canEditPolling(_ s: MouseSettings, caps: MouseCapabilities) -> Bool {
         s.pollingHz.map { caps.polling.writeHz[$0] != nil } ?? false
     }
 
-    /// Lift-off can be edited only with a surface Squire knows (or none): an unknown one may be a calibration.
-    public static func canEditLiftoff(_ s: MouseSettings, caps: MouseCapabilities = .bundled) -> Bool {
-        guard let value = s.liftoff, caps.surface.liftoffCodes[value] != nil else { return false }
-        let bytes = try? caps.surface.liftoffCommand(value, surfaceID: s.surfaceID, surfaceParams: s.surfaceParams)
-        return bytes.map { caps.device.isAllowedWrite($0) } == true
+    /// Lift-off can be edited only with a surface Squire knows (or none) and its parameters as read: a lift-off
+    /// write carries the surface back, and an unknown one may be a calibration.
+    public static func canEditLiftoff(_ s: MouseSettings, caps: MouseCapabilities) -> Bool {
+        guard let value = s.liftoff, caps.surface.liftoffs.contains(value), let id = s.surfaceID else { return false }
+        if id == caps.surface.noSurface { return true }
+        return caps.surface.surfaces[id] != nil && s.surfaceParams?.count == 3
     }
 
     /// Power can be edited only when the warning level read from the mouse is one Squire can write back.
-    public static func canEditPower(_ s: MouseSettings, caps: MouseCapabilities = .bundled) -> Bool {
+    public static func canEditPower(_ s: MouseSettings, caps: MouseCapabilities) -> Bool {
         s.lowWarning.map { caps.power.warningLevels.contains($0) } ?? false
     }
 
@@ -226,12 +227,13 @@ public enum SettingsEditing {
     }
 
     /// Only an effect Squire can write can be copied to the other zones.
-    public static func canLink(_ s: MouseSettings, pending: [LEDZone: LEDState], zone: LEDZone) -> Bool {
-        (pending[zone] ?? s.leds[zone]).map { LEDMode.writable.contains($0.mode) } ?? false
+    public static func canLink(_ s: MouseSettings, pending: [LEDZone: LEDState], zone: LEDZone,
+                               caps: MouseCapabilities) -> Bool {
+        (pending[zone] ?? s.leds[zone]).map { caps.ledZones.writable.contains($0.mode) } ?? false
     }
 
     public static func applyStatus(_ s: MouseSettings, pending: [LEDZone: LEDState], other: OtherEdits = .init(),
-                                   caps: MouseCapabilities = .bundled) -> String {
+                                   caps: MouseCapabilities) -> String {
         let all = changes(s, pending: pending, other: other, caps: caps)
         guard !all.isEmpty else {
             return "Showing the values read from the mouse. Nothing is sent until you click Apply."
@@ -240,76 +242,27 @@ public enum SettingsEditing {
         return "Not sent yet: \(names). Apply writes it to the mouse, reads it back and saves it."
     }
 
-    /// Exactly what Apply will send, for "Show bytes".
+    /// Exactly what Apply will send, for "Show bytes": each change's packets (`packets`: the core's, as they go out,
+    /// for the settings the mouse holds when it is written: the read with the changes before it applied), then the
+    /// save line. A change the core refuses there says so instead.
     public static func plannedPackets(_ s: MouseSettings, pending: [LEDZone: LEDState], other: OtherEdits = .init(),
-                                      caps: MouseCapabilities = .bundled) -> [String] {
-        let device = caps.model.id
-        guard let target = Target.route(device, s.connection == .wired ? .wired : .omni)
-                ?? Target.routes(of: device).first else { return [] }
-        let reportID = target.reportID, length = target.reportLengths[0]
+                                      caps: MouseCapabilities,
+                                      packets: (SettingChange, MouseSettings) throws -> [String],
+                                      save: String?) -> [String] {
         var lines: [String] = []
-        // each write sees the mouse as the earlier ones left it (HIDReader reads it again right before each write):
-        // lift-off keeps a new surface, an active stage may need the new count first
+        var refused = false
         var current = s
         for change in changes(s, pending: pending, other: other, caps: caps) {
             defer { current = change.applied(to: current, caps: caps) }
-            guard let command = try? change.command(current: current, caps: caps),
-                  let bytes = try? Packet.build(device: device, reportID: reportID, command: command, length: length) else { continue }
-            lines.append(ReplyParser.hex(Array(bytes.prefix(command.bytes.count + 1))) + " …")
+            do {
+                lines += try packets(change, current)
+            } catch {
+                lines.append("\(change.title): not sent (\(error))")
+                refused = true
+            }
         }
-        if !lines.isEmpty, let bytes = try? Packet.build(device: device, reportID: reportID, command: caps.save, length: length) {
-            lines.append(ReplyParser.hex(Array(bytes.prefix(3))) + " …  (save)")
-        }
+        // Apply saves only when every change went through
+        if !lines.isEmpty, !refused, let save { lines.append(save) }
         return lines
-    }
-}
-
-/// The real captures in protocol.json: the shared test vectors, and the data the window's demo mode shows.
-public struct ProtocolCaptures: Decodable, Sendable {
-    public struct Vector: Decodable, Sendable {
-        public let device: String
-        public let connection: String
-        public let reportId: Int?
-        public let reply: String
-        enum CodingKeys: String, CodingKey { case device, connection, reportId = "report_id", reply }
-        public var bytes: [UInt8] { reply.split(separator: " ").compactMap { UInt8($0, radix: 16) } }
-    }
-    public struct SettingsCapture: Decodable, Sendable {
-        public let command: String
-        public let reply: String
-        public var bytes: [UInt8] { reply.split(separator: " ").compactMap { UInt8($0, radix: 16) } }
-    }
-    struct MouseSettingsSection: Decodable, Sendable { let captures: [SettingsCapture] }
-
-    public let vectors: [Vector]
-    let mouseSettings: MouseSettingsSection
-    let keyboardSettings: MouseSettingsSection?
-    public var settingsCaptures: [SettingsCapture] { mouseSettings.captures }
-    public var keyboardCaptures: [SettingsCapture] { keyboardSettings?.captures ?? [] }
-    enum CodingKeys: String, CodingKey {
-        case vectors, mouseSettings = "mouse_settings", keyboardSettings = "keyboard_settings"
-    }
-
-    public static func load(_ url: URL) throws -> ProtocolCaptures {
-        try JSONDecoder().decode(ProtocolCaptures.self, from: Data(contentsOf: url))
-    }
-
-    /// Batteries and mouse settings as the demo shows them (Omni captures; sends nothing).
-    public func demo() -> (batteries: [Battery], settings: MouseSettings) {
-        var s = MouseSettings(connection: .omni)
-        var batteries: [Battery] = []
-        // protocol.json names the device by kind; the demo shows each model's Omni capture
-        for target in Target.all where target.connection == .omni {
-            guard let reportID = target.reportID,
-                  let v = vectors.first(where: { $0.device == target.kind.rawValue && $0.reportId == Int(reportID) })
-            else { continue }
-            batteries.append(ReplyParser.interpret(replies: [v.bytes], target: target))
-            if target.device == MouseCapabilities.bundled.model.id { s.applyBattery(Array(v.bytes.dropFirst())) }
-        }
-        for capture in settingsCaptures {
-            guard let query = SettingsQuery(rawValue: capture.command) else { continue }
-            s.apply(query, Array(capture.bytes.dropFirst()))
-        }
-        return (batteries, s)
     }
 }

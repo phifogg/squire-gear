@@ -719,6 +719,22 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
   `builtin_key_presets`; firmware notices carry their device. A missing or stale module is an ImportError (no
   fallback); CI's Python job runs on Linux with the module, release.yml's tests take the built one. The packages
   no longer carry devices.json (built into the module). All 23 `--demo` screenshots identical before and after.
+- Step 4 (branch rust-phase-8-mac): the Swift core is gone: SquireHID (IOKit transport, sessions, device lock),
+  squire-probe (`squire --list` / `--debug` / `--repeat N` replace it), CoreSwitch, CoreChecks, CoreWriteCheck and
+  SquireCore's protocol, routes, allowlist, capabilities, parsers, Bluetooth rule, low-battery rule, presets file
+  and the devices.json copy. squire-py's JSON calls moved into squire-core `api` (squire-py re-exports them), so
+  both bindings share them; new there: `demo_with` (the --demo settings from protocol.json),
+  `Sessions::battery_from_reply`, `bluez::gatt_battery`; `options` gained `kb_profile` and kb_sleep's offset.
+  squire-ffi gives settings, devices, options and the demo as JSON (squire-py's fields), and typed: `planned`,
+  `packet`, the lighting check, gradient stops, presets, remembered lighting, the Bluetooth models and the 2A19
+  rule, `check_firmware` (read + request + compare) with its status / notice / shown / due rules,
+  `default_low_warning`. App/RustCore.swift is the app's one wrapper; BluetoothReader moved into App/ (CoreBluetooth
+  stays Swift). SquireCore keeps the window's logic only and does not link Rust: it decodes the core's JSON
+  (Models.swift); the lighting check, gradient stops and firmware rules come in as closures. `swift test` runs on
+  tests/golden/ui.json (devices, options, demo), which a squire-core golden test keeps equal to what the core gives.
+  One change: Show bytes lists a change the core refuses as "<title>: not sent (reason)" and then no save (before:
+  left out silently). State files and UserDefaults keys unchanged. All 30 `--demo` screenshots (15 views, drawing
+  and plain) identical to main's.
 - Later, outside this plan: Windows CLI (capture/compare), local API (MQTT, OpenRGB SDK), option B if A was taken.
 
 ## Open decisions (owner)
