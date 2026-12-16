@@ -15,6 +15,7 @@ pub mod edit;
 pub mod firmware;
 pub mod hex;
 pub mod lighting_memory;
+pub mod options;
 pub mod presets;
 pub mod protocol;
 pub mod registry;

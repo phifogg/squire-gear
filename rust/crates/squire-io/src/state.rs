@@ -35,3 +35,12 @@ pub fn write_state_file(name: &str, text: &str) -> std::io::Result<()> {
     std::fs::write(&tmp, text)?;
     std::fs::rename(&tmp, dir.join(name))
 }
+
+/// The notification state: `{"model id": true}` for each device told about its low battery.
+pub const NOTIFIED: &str = "notified.json";
+/// The firmware check: the daily switch, the last attempt and result, the updates already notified.
+pub const FIRMWARE: &str = "firmware.json";
+/// The keyboard lighting Squire last saved, per profile (the keyboard cannot report its colour).
+pub const KEYBOARD_LIGHTING: &str = "keyboard-lighting.json";
+/// The key presets people saved.
+pub const KEY_PRESETS: &str = "keyboard-keys.json";
