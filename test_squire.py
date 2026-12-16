@@ -2,6 +2,7 @@
 import os as _os  # noqa: E402
 import tempfile as _tempfile  # noqa: E402
 _os.environ["SQUIRE_STATE_DIR"] = _tempfile.mkdtemp(prefix="squire-test-state-")
+_os.environ["SQUIRE_CORE"] = "python"   # these tests check the Python core; test_rust_core.py the Rust one
 
 import json
 import os

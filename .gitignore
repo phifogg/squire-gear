@@ -9,3 +9,6 @@ linux/dist/
 
 # SwiftPM build cache when Swift tooling runs from the repo root (the package is in macos/)
 .build/
+
+# The Rust core as a Python module, built by rust/scripts/build-linux-py.sh
+squire_rust*.so

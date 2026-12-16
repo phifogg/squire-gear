@@ -33,4 +33,4 @@ class Polling(Capability):
 
     def change(self, hz: int) -> Change:
         return Change(self.command(hz), (READ,), lambda s: {"polling_hz": s.polling_hz},
-                      lambda after, _: after == {"polling_hz": hz})
+                      lambda after, _: after == {"polling_hz": hz}, edit={"kind": "polling", "hz": hz})
