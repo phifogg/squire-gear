@@ -5,4 +5,4 @@ tools/bump-version.sh sets and test_version.py keeps equal to the Mac app, the R
 The tray and the settings window import it from the folder squirelib/ sits in (the checkout, ~/.local/share or
 /usr/share/squire-gear); squirelib/build.py adds the build id of a non-release build.
 """
-__version__ = "0.8.0"
+__version__ = "0.9.0"
