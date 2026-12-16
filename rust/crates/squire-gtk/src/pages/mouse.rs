@@ -1,11 +1,12 @@
 //! The mouse page: the drawing with hotspots and callouts, the chips below it and, on the right, the editor of the
-//! selected zone (one per capability: led_zones; dpi, sensor and power follow in step 2). A model without a drawing
-//! gets the plain stage.
+//! selected zone (one editor per capability: led_zones, dpi, sensor, power). A model without a drawing gets the
+//! plain stage.
 
 use std::rc::Rc;
 
 use adw::prelude::*;
 use squire_core::battery::Battery;
+use squire_core::edit::Edit;
 use squire_core::settings::{Led, MouseSettings, Settings};
 
 use super::mouse_logic::{self as logic, MouseCaps, Pending};
@@ -28,7 +29,7 @@ impl MousePage {
     /// The page of mouse model `id`; the logo zone shown first where there is one.
     pub fn new(id: &str) -> Self {
         let caps = MouseCaps::of(id);
-        let selected = if caps.zones.iter().any(|z| z == "logo") {
+        let selected = if caps.is_led("logo") {
             "logo".to_owned()
         } else {
             caps.page_zones().first().map(|z| z.0.clone()).unwrap_or_default()
@@ -40,24 +41,26 @@ impl MousePage {
         }
     }
 
-    /// Apply's writes: the changed LED zones, every one saved (one `50 03` with the last).
+    /// Apply's writes in order, every one saved (one `50 03` with the last).
     pub fn work(&self, s: &MouseSettings) -> Vec<Work> {
         self.pending
             .changes(&self.caps, s)
             .into_iter()
-            .map(|zone| Work {
-                edit: logic::led_edit(&zone, &self.pending.leds[&zone]),
-                key: zone,
-                saved: true,
+            .filter_map(|key| {
+                Some(Work {
+                    edit: self.pending.edit_of(&key)?,
+                    key,
+                    saved: true,
+                })
             })
             .collect()
     }
 
-    /// A written zone becomes the value read.
+    /// A written change becomes the value read.
     pub fn accept(&mut self, s: &mut MouseSettings, work: &Work) {
-        if let Some(led) = self.pending.leds.shift_remove(&work.key) {
-            s.leds.insert(work.key.clone(), led);
-        }
+        logic::apply(&self.caps, s, &work.edit);
+        self.pending.leds.shift_remove(&work.key);
+        self.pending.other.shift_remove(&work.key);
     }
 }
 
@@ -71,7 +74,7 @@ pub struct Shown {
 impl Window {
     fn mouse_page(&self, device: &str) -> Option<std::cell::RefMut<'_, MousePage>> {
         std::cell::RefMut::filter_map(self.state.borrow_mut(), |st| match st.pages.get_mut(device) {
-            Some(Page::Mouse(p)) => Some(p),
+            Some(Page::Mouse(p)) => Some(&mut **p),
             _ => None,
         })
         .ok()
@@ -88,7 +91,7 @@ impl Window {
     fn mouse_card(self: &Rc<Self>, shown: &Shown, zone: &str, title: &str, width: i32) -> gtk::Button {
         let (selected, value) = {
             let page = self.mouse_page(&shown.device).expect("a mouse page");
-            let preview = page.pending.preview(&shown.settings);
+            let preview = page.pending.preview(&page.caps, &shown.settings);
             (page.selected == zone, logic::zone_summary(&page.caps, &preview, zone))
         };
         let (button, label) = widgets::card(title, &value, width, selected);
@@ -105,7 +108,7 @@ impl Window {
             (
                 page.caps.clone(),
                 page.selected.clone(),
-                page.pending.preview(&shown.settings),
+                page.pending.preview(&page.caps, &shown.settings),
             )
         };
         let title = widgets::stage_title(&shown.settings.name, shown.battery.as_ref());
@@ -178,12 +181,12 @@ impl Window {
             .title(logic::zone_title(&zone))
             .description(logic::zone_kind(&zone))
             .build();
-        if caps.zones.contains(&zone) {
-            self.led_zone_editor(&shown.device, &group, &zone, s);
-        } else {
-            for (title, value) in read_only_rows(&zone, s) {
-                group.add(&value_row(&title, &value));
-            }
+        match zone.as_str() {
+            z if caps.is_led(z) => self.led_zone_editor(&shown.device, &group, z, s),
+            "dpi" => self.dpi_editor(&shown.device, &group, s),
+            "sensor" => self.sensor_editor(&shown.device, &group, s),
+            "power" => self.power_editor(&shown.device, &group, s, shown.battery.as_ref()),
+            _ => group.add(&value_row("Not read", "")),
         }
         page.add(&group);
         let info = adw::PreferencesGroup::builder().title("Device").build();
@@ -219,6 +222,34 @@ impl Window {
         self.update_preview();
     }
 
+    /// A DPI, sensor or power edit (`stages`: the active stage / count pair, which keep each other consistent).
+    pub(crate) fn edit_mouse_setting(
+        self: &Rc<Self>,
+        device: &str,
+        change: impl FnOnce(&mut Pending, &MouseCaps, &MouseSettings),
+    ) {
+        let settings = match self.state.borrow().reading.settings.get(device) {
+            Some(Settings::Mouse(s)) => s.clone(),
+            _ => return,
+        };
+        if let Some(mut page) = self.mouse_page(device) {
+            let caps = page.caps.clone();
+            change(&mut page.pending, &caps, &settings);
+        }
+        self.update_preview();
+    }
+
+    /// The pending edits and the settings as they will be, for an editor.
+    pub(crate) fn mouse_preview_of(
+        &self,
+        device: &str,
+        s: &MouseSettings,
+    ) -> Option<(MouseCaps, Pending, MouseSettings)> {
+        let page = self.mouse_page(device)?;
+        let preview = page.pending.preview(&page.caps, s);
+        Some((page.caps.clone(), page.pending.clone(), preview))
+    }
+
     /// After an edit: the drawing, callouts / chips and the LED editor's rows follow the pending edits.
     pub(crate) fn mouse_preview(&self, device: &str) {
         let st = self.state.borrow();
@@ -227,7 +258,7 @@ impl Window {
         else {
             return;
         };
-        let preview = page.pending.preview(s);
+        let preview = page.pending.preview(&page.caps, s);
         let live = self.live.borrow();
         if let Some(picture) = &live.drawing {
             picture.set_paintable(Some(&texture(&drawing::mouse_svg(&preview))));
@@ -247,54 +278,56 @@ impl Window {
 
     /// `--screenshot … ZONE edit`: a sample edit, not sent. True when the page changed.
     pub(crate) fn mouse_demo_edit(self: &Rc<Self>, device: &str, zone: &str) -> bool {
-        let editable = self
-            .mouse_page(device)
-            .is_some_and(|p| p.caps.zones.iter().any(|z| z == zone) && !p.pending.leds.contains_key(zone));
-        if editable {
+        let Some((is_led, untouched)) = self.mouse_page(device).map(|p| {
+            (
+                p.caps.is_led(zone),
+                !p.pending.leds.contains_key(zone) && p.pending.other.is_empty(),
+            )
+        }) else {
+            return false;
+        };
+        if !untouched {
+            return false;
+        }
+        if is_led {
             self.edit_led(device, zone, |l| {
                 l.mode = "static".into();
                 l.brightness = 100;
                 l.color = "#3d8bff".into();
             });
+            return true;
         }
-        editable
-    }
-}
-
-/// DPI, sensor and power as read (their editors follow in step 2).
-fn read_only_rows(zone: &str, s: &MouseSettings) -> Vec<(String, String)> {
-    let opt = |v: Option<String>| v.unwrap_or_else(|| "–".into());
-    match zone {
-        "dpi" => {
-            let mut rows: Vec<(String, String)> = s
-                .dpi
-                .iter()
-                .enumerate()
-                .map(|(i, d)| (format!("Stage {}", i + 1), opt(d.map(|d| format!("{d} DPI")))))
-                .collect();
-            rows.push(("Active stage".into(), opt(s.dpi_stage.map(|v| v.to_string()))));
-            rows.push(("Stages".into(), opt(s.dpi_stage_count.map(|v| v.to_string()))));
-            rows
-        }
-        "sensor" => vec![
-            ("Polling rate".into(), opt(s.polling_hz.map(|v| format!("{v} Hz")))),
-            (
-                "Angle snapping".into(),
-                opt(s.angle_snapping.map(|v| if v { "On" } else { "Off" }.into())),
-            ),
-            ("Angle tuning".into(), opt(s.angle_tuning.map(|v| format!("{v}°")))),
-            ("Lift-off distance".into(), opt(s.liftoff.clone())),
-        ],
-        "power" => vec![
-            (
-                "Power off".into(),
-                s.power_off_minutes.map_or("Never".into(), |m| format!("After {m} min")),
-            ),
-            (
-                "Low-battery warning".into(),
-                opt(s.low_warning.map(|v| format!("{v} %"))),
-            ),
-        ],
-        _ => vec![("Not read".into(), String::new())],
+        // DPI: stage 3 to 700, active stage 3; sensor: lift-off high; power: off after 10 min, warning 30 %
+        let edits: Vec<(&str, Edit)> = match zone {
+            "dpi" => vec![(
+                "dpi_3",
+                Edit::Dpi {
+                    stage: 3,
+                    dpi: 700,
+                    color: None,
+                },
+            )],
+            "sensor" => vec![("liftoff", Edit::Liftoff { liftoff: "high".into() })],
+            "power" => vec![(
+                "power",
+                Edit::Power {
+                    off_minutes: Some(10),
+                    low_warning: 30,
+                },
+            )],
+            _ => return false,
+        };
+        self.edit_mouse_setting(device, |pending, caps, s| {
+            for (key, mut edit) in edits {
+                if let Edit::Dpi { stage, color, .. } = &mut edit {
+                    *color = s.dpi_colors.get(*stage as usize - 1).cloned();
+                }
+                pending.edit_other(s, key, edit);
+            }
+            if zone == "dpi" {
+                pending.edit_stages(caps, s, Some(3), None);
+            }
+        });
+        true
     }
 }
