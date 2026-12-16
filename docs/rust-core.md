@@ -676,6 +676,26 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
 ### Phase 8: retire the old cores
 - Remove the Python core (or keep only the PyO3 shim) and the Swift core; CLAUDE.md layout, checklist and README
   updated; golden snapshots stay as Rust test vectors.
+- Decided (owner, 2026-12-16): start now on main, release as 0.9.0 only after 0.8.0 has run a few weeks; until then
+  0.8.x keeps both fallbacks (`SQUIRE_CORE=python`, `defaults write ... core swift`; a 0.8.x fix branches from
+  v0.8.0). Python side on Linux, the Swift side in a session on the Mac. linux/install.sh requires cargo (the
+  packages stay the way without a Rust toolchain).
+- Steps, one PR each:
+  1. The Python CLI goes: the Rust CLI's output is tested against golden `cli.json` (a fake Omni in squire-core
+     behind the `testing` feature, shared with squire-py's tests), squire.py keeps only `__version__`,
+     squirelib's `writes` and `swiftbar` go, linux/install.sh builds the Rust CLI and module (cargo required).
+  2. squire-py gives the Linux UI what it still takes from the Python core: each capability's options (zones,
+     modes, speeds, gradients, directions, DPI range, surfaces, power and sleep codes, key ids), settings parsed
+     from captures (`--demo`), a command framed for its route (Show bytes), the lighting value check, presets,
+     the remembered lighting, the low-battery rule and the firmware comparison and state.
+  3. squirelib becomes the shim over it: capability objects only build edits; transport/, protocol, session,
+     registry's checker, the parsers, bluetooth and the `SQUIRE_CORE` switch go. The Python core's tests go
+     (Rust has them); the UI tests run on the module. Golden files become fixed Rust vectors (export_golden.py and
+     test_golden.py go; a behaviour change edits them by hand in the same PR).
+  4. Mac session: the app's pages, editors and settings models on the uniffi types; CoreSwitch, CoreChecks,
+     CoreWriteCheck, SquireHID and squire-probe (`squire --repeat N` replaces it) go; SquireCore keeps UI-only
+     logic (sidebar rules, page zones, key layout) or moves into App/; `swift test` keeps those tests.
+  5. CLAUDE.md, README, CONTRIBUTING, CI and release.yml follow each step; 0.9.0 after the owner's go.
 - Later, outside this plan: Windows CLI (capture/compare), local API (MQTT, OpenRGB SDK), option B if A was taken.
 
 ## Open decisions (owner)

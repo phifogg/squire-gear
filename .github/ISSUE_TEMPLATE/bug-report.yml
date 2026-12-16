@@ -28,7 +28,7 @@ body:
         - macOS settings window
         - Linux top bar (tray)
         - Linux settings window
-        - Command line (squire.py)
+        - Command line (squire)
         - SwiftBar plugin
         - Installer / packages
     validations:

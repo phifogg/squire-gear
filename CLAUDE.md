@@ -14,9 +14,8 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
 
 ## Layout
 ```
-squire.py          the CLI (--json, --swiftbar, --notify, --list, --settings, --keyboard-settings, --check-firmware,
-                   --debug, --dry-run, --set-*, --version) + __version__ (release.yml, install.sh, build-packages.sh read it with sed);
-                   nothing else: window, tray and tests import from squirelib (the CLI works on core.MOUSE / KEYBOARD)
+squire.py          __version__ only (release.yml, install.sh, build-packages.sh read it with sed; tray and window
+                   import it); the CLI is the Rust binary `squire` since phase 8 (rust/crates/squire-cli)
 devices.json       device models: ids, routes, commands + confirmation status, capability parameters + reply offsets
 protocol.json      real replies / writes captured from hardware = shared test vectors (Python and Swift tests)
 squirelib/         registry.py (loads + checks devices.json, stdlib only; `python3 -m squirelib.registry`)
@@ -26,7 +25,7 @@ squirelib/         registry.py (loads + checks devices.json, stdlib only; `pytho
                    read-back check), session.py (Sessions: packet() gate, query, read_*, write_verified),
                    core.py (DEVICES, CAPABILITIES, TARGETS, SESSIONS, read_all, read_*_settings, apply_change),
                    settings.py (Mouse/KeyboardSettings), bluetooth.py (BlueZ levels), writes.py (set_* for the CLI),
-                   lighting_memory.py (keyboard-lighting.json), presets.py (key presets), notify.py, swiftbar.py,
+                   lighting_memory.py (keyboard-lighting.json), presets.py (key presets), notify.py,
                    firmware.py (update check against Gear Link; the only module that talks to a server),
                    build.py (full_version(): __version__ + the build id from BUILD next to squire.py or a checkout),
                    board.py (ASUS motherboard name + BIOS from Linux DMI /sys/class/dmi/id: display only, in --list
@@ -65,7 +64,8 @@ macos/             SwiftPM package + XcodeGen app project (project.yml)
 tools/             bump-version.sh (sets the version in every place test_version.py checks), build-id.sh (the
                    build id of a non-release build, see Rules), export_golden.py
                    (writes tests/golden/*.json: the Python core's answers the Rust core must give; test_golden.py
-                   keeps them equal, so a behaviour change = re-export + reviewed diff in the same PR)
+                   keeps them equal, so a behaviour change = re-export + reviewed diff in the same PR; cli.json is
+                   no longer exported: the Rust CLI's reference, edited by hand)
 rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phases 1-3, no I/O: registry +
                    checker, protocol, routes, allowlist gate, capabilities with builders / parsers / Change, settings,
                    battery + low-battery rule, bluez, firmware, presets, lighting_memory, transport (traits + Clock),
@@ -79,7 +79,8 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    squire-py (phase 7: Python module squire_rust for the Linux tray + window, PyO3 abi3, binding
                    behind feature `python`; scripts/build-linux-py.sh; JSON with squirelib's dataclass fields;
                    squire-core `edit` = the serde Edit both bindings use);
-                   squire-cli (binary `squire`: every squire.py flag since phase 5, plus --repeat N; shipped as
+                   squire-cli (binary `squire`, the only CLI since phase 8: reads, writes, presets, --list, --debug,
+                   --swiftbar, --check-firmware, --repeat N; its output against tests/golden/cli.json; shipped as
                    /usr/bin/squire in the per-architecture Linux packages and as Squire.app/Contents/Helpers/squire,
                    built by scripts/build-macos-cli.sh); [profile.release] strips binaries;
                    rust-toolchain.toml = the pinned release and MSRV (test_version.py keeps rust-version equal),
@@ -108,12 +109,12 @@ Squire.app/Contents/MacOS/Squire --compare-low-battery   # both cores' low-batte
 Squire.app/Contents/MacOS/Squire --compare-firmware   # Gear Link request once per core, answers compared (online)
 defaults write io.github.phifogg.squire core swift   # hidden switch: the app uses the Swift core (delete = Rust, the default)
 ./install.sh [--build] ~/SwiftBar              # SwiftBar plugin on the app's CLI (--build: from this checkout; macOS)
-# Linux (system python3, no hidapi):
-python3 squire.py --list | --debug | --settings [--json] | --keyboard-settings [--json]   # read-only
-python3 squire.py --check-firmware [--json]    # reads + one request to gearlink.asus.com
+# Linux (system python3 for tray + window; the CLI from rust/):
+cd rust && cargo run -q -p squire-cli -- --list | --debug | --settings [--json] | --keyboard-settings [--json]   # read-only
+cd rust && cargo run -q -p squire-cli -- --check-firmware [--json]    # reads + one request to gearlink.asus.com
 python3 linux/squire_tray.py --debug
 python3 linux/squire_settings.py [--demo] [--plain] [--screenshot PATH [ZONE|firmware|board]]   # close the installed one first (same app id)
-./linux/install.sh [--no-udev] [--no-start]
+./linux/install.sh [--no-udev] [--no-start]        # needs cargo (builds the CLI and squire_rust)
 linux/build-packages.sh deb                    # local .deb -> linux/dist/
 ```
 On Linux only the Python part applies; `macos/` needs macOS + Xcode (CI runs `swift test`).
@@ -359,7 +360,10 @@ check for the Keris + its Omni); details in git history and PRs.
 - [ ] OpenRGB upstream: it knows the older Keris and the original Falchion, not 1c0c / 1b04 / 1ace; packets match
       ours. Check GitLab for an open MR first, then (1) wired Keris II Origin, (2) wired Falchion RX LP, (3) the Omni
       last (talk to the maintainers first)
-- [ ] Coexist with OpenRGB: device_lock does not cover it; hint when it runs or port 6742 is open
+- [ ] Coexist with OpenRGB and ratbagd (libratbag / Piper): device_lock covers neither; hint when one runs (OpenRGB:
+      process or port 6742; ratbagd: D-Bus name `org.freedesktop.ratbag1`). ratbagd opens the Omni's hidraw nodes
+      too and does not check reply report IDs, so a Squire reply can land in its query; its asus driver sends
+      `50 02` five times on every probe (libratbag #1776 test 2026-12-15, protocol.json `mouse_settings.probes`)
 - [ ] Local API: (1) MQTT with HA discovery (battery % + charging, read-only, can start on top of `--json`),
       (2) OpenRGB-SDK-compatible server (writes from a client need a new rule from the owner; decide with Rust),
       (3) maybe a D-Bus service on Linux

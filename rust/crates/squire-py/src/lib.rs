@@ -333,93 +333,13 @@ mod tests {
         assert_eq!(version(), env!("CARGO_PKG_VERSION"));
     }
 
-    // --- a fake Omni answering with protocol.json's captures ---------------------------------------------------
+    // --- a fake Omni answering with protocol.json's captures (squire-core's testing feature) ---------------------
 
-    use std::cell::RefCell;
-    use std::collections::VecDeque;
-    use std::num::NonZeroU32;
+    use squire_core::testing::FakeOmni;
 
-    use squire_core::transport::{DeviceInfo, HidDevice, OpenError, DRAIN_TIMEOUT_MS};
-
-    /// The Omni's vendor interface: a packet gets the first capture echoing its report ID and first three command
-    /// bytes; a write (51) or save (50) without one is echoed.
-    struct Omni {
-        replies: Vec<Vec<u8>>,
-        sent: RefCell<Vec<Vec<u8>>>,
-    }
-
-    struct OmniDev<'a> {
-        omni: &'a Omni,
-        pending: VecDeque<Vec<u8>>,
-    }
-
-    impl HidDevice for OmniDev<'_> {
-        fn write(&mut self, data: &[u8]) -> Result<usize, String> {
-            self.omni.sent.borrow_mut().push(data.to_vec());
-            self.pending = self
-                .omni
-                .replies
-                .iter()
-                .find(|r| r[..4] == data[..4])
-                .cloned()
-                .or_else(|| [0x51, 0x50].contains(&data[1]).then(|| data.to_vec()))
-                .into_iter()
-                .collect();
-            Ok(data.len())
-        }
-
-        fn read(&mut self, timeout_ms: NonZeroU32) -> Result<Vec<u8>, String> {
-            if timeout_ms == DRAIN_TIMEOUT_MS {
-                return Ok(Vec::new());
-            }
-            Ok(self.pending.pop_front().unwrap_or_default())
-        }
-    }
-
-    impl Transport for Omni {
-        fn enumerate(&self, vendor_id: u16, product_id: u16) -> Vec<DeviceInfo> {
-            if product_id != 0x1ace {
-                return Vec::new();
-            }
-            vec![DeviceInfo {
-                path: "omni".into(),
-                vendor_id,
-                product_id,
-                usage_page: 0xff00,
-                interface: Some(2),
-            }]
-        }
-
-        fn open(&self, _: &str) -> Result<Box<dyn HidDevice + '_>, OpenError> {
-            Ok(Box::new(OmniDev {
-                omni: self,
-                pending: VecDeque::new(),
-            }))
-        }
-    }
-
-    fn protocol() -> Value {
-        serde_json::from_str(include_str!("../../../../protocol.json")).expect("protocol.json parses")
-    }
-
-    /// The Omni battery capture of `device` (keyboard | mouse) and every settings capture of `section`.
-    fn omni(device: &str, section: &str) -> Omni {
-        let protocol = protocol();
-        let mut replies: Vec<Vec<u8>> = protocol["vectors"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|v| v["device"] == device && v["connection"] == "omni")
-            .map(|v| hex::parse(v["reply"].as_str().unwrap()).unwrap())
-            .take(1)
-            .collect();
-        for c in protocol[section]["captures"].as_array().unwrap() {
-            replies.push(hex::parse(c["reply"].as_str().unwrap()).unwrap());
-        }
-        Omni {
-            replies,
-            sent: RefCell::new(Vec::new()),
-        }
+    /// The Omni with `device` (keyboard | mouse) on it: its battery capture and every capture of `section`.
+    fn omni(device: &str, section: &str) -> FakeOmni {
+        FakeOmni::with(&[(device, section)])
     }
 
     fn keys(v: &Value) -> Vec<&str> {
@@ -514,7 +434,7 @@ mod tests {
         assert_eq!(out["saved"], true);
         assert_eq!(out["after"], json!({"polling_hz": hz}));
         assert_eq!(out["settings"]["polling_hz"], hz);
-        let sent = device.sent.borrow();
+        let sent = device.sent();
         assert_eq!(sent.last().unwrap()[..3], [0x03, 0x50, 0x03], "the save goes last");
     }
 
@@ -525,6 +445,6 @@ mod tests {
         let device = omni("mouse", "mouse_settings");
         let result = write_with(s, &device, MOUSE, r#"{"kind": "polling", "hz": 999}"#, true);
         assert!(matches!(result, Err(Error::Refused(_))));
-        assert!(device.sent.borrow().is_empty());
+        assert!(device.sent().is_empty());
     }
 }

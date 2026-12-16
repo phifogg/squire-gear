@@ -19,7 +19,8 @@ Files (byte strings as hex, "51 37 00", like protocol.json):
   parses.json     every protocol.json reply parsed (battery, mouse and keyboard settings, BlueZ), firmware versions
   changes.json    typical edits: packets built on a read, the reads, and the read-back verdict for several answers
   state.json      key presets (built-in, file read / save), remembered keyboard lighting, low-battery notices
-  cli.json        squire.py output (--json and text) against the fake receiver
+  cli.json        not written here any more: the Rust CLI's output against a fake Omni (squire-cli's test); written
+                  from squire.py until phase 8, edited by hand since
 """
 import contextlib
 import copy
@@ -638,73 +639,6 @@ def state() -> dict:
             "low_battery": low}
 
 
-# --- CLI ---------------------------------------------------------------------------------------------------------
-
-class _FakeReceiver:
-    """An Omni receiver with both devices on it, answering each read with its protocol.json capture."""
-
-    def __init__(self):
-        self.replies = {}
-        for kind, rid in (("mouse", 3), ("keyboard", 2)):
-            model = core.DEVICES.by_kind(kind)
-            v = next(v for v in PROTOCOL["vectors"] if v["device"] == kind and v["report_id"] == rid)
-            self.replies[(rid, model.read("battery"))] = unhex(v["reply"])
-        for c in PROTOCOL["mouse_settings"]["captures"]:
-            self.replies.setdefault((3, core.MOUSE.read(c["command"])), unhex(c["reply"]))
-        for c in PROTOCOL["keyboard_settings"]["captures"]:
-            self.replies.setdefault((2, core.KEYBOARD.read(c["command"])), unhex(c["reply"]))
-
-    def enumerate(self, vendor_id, pid):
-        if pid != core.PID_OMNI:
-            return []
-        return [{"path": b"fake-omni", "vendor_id": vendor_id, "product_id": pid, "usage_page": 0xFF00,
-                 "interface_number": core.HID_INTERFACES[pid]}]
-
-    def device(self):
-        receiver = self
-
-        class Device:
-            pending = []
-
-            def open_path(self, path):
-                pass
-
-            def write(self, data):
-                data = bytes(data)
-                reply = next((r for (rid, cmd), r in receiver.replies.items()
-                              if data[0] == rid and data[1:].rstrip(b"\0") == cmd.rstrip(b"\0")), None)
-                self.pending = [reply] if reply else []
-                return len(data)
-
-            def read(self, size, timeout):
-                assert timeout > 0
-                return list(self.pending.pop(0)) if self.pending else []
-
-            def close(self):
-                pass
-
-        return Device()
-
-
-def cli() -> dict:
-    import squire
-    runs = []
-    for argv in (["--json"], ["--settings", "--json"], ["--keyboard-settings", "--json"], [], ["--settings"],
-                 ["--keyboard-settings"], ["--swiftbar"]):
-        out = io.StringIO()
-        # An empty state folder per run: nothing remembered (lighting, notices) from another run or test.
-        state = {"SQUIRE_STATE_DIR": tempfile.mkdtemp(prefix="squire-golden-cli-")}
-        with mock.patch.object(session, "load_backend", _FakeReceiver), mock.patch.object(sys, "argv", ["squire.py", *argv]), \
-                mock.patch.object(core, "IS_LINUX", False), mock.patch.dict(os.environ, state), \
-                contextlib.redirect_stdout(out):
-            code = squire.main()
-        text = out.getvalue()
-        runs.append({"argv": argv, "exit": code,
-                     **({"json": json.loads(text)} if "--json" in argv else {"stdout": text.splitlines()})})
-    return {"_comment": "squire.py against a fake Omni receiver with both devices on it (protocol.json captures).",
-            "runs": runs}
-
-
 # --- files -------------------------------------------------------------------------------------------------------
 
 def render(obj, indent: int = 0) -> str:
@@ -723,7 +657,7 @@ def snapshots() -> dict:
     """{file name: text} of every golden file."""
     built = builders()
     data = {"allowlist.json": allowlist(built), "framing.json": framing(built), "builders.json": built,
-            "parses.json": parses(), "changes.json": changes(), "state.json": state(), "cli.json": cli()}
+            "parses.json": parses(), "changes.json": changes(), "state.json": state()}
     return {name: render(value) + "\n" for name, value in data.items()}
 
 
