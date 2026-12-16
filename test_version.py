@@ -103,13 +103,16 @@ class BuildIdTests(unittest.TestCase):
             self.assertEqual(self.build.build_id(), got.stdout.strip())
 
     def test_every_build_sets_it(self):
-        """The packages (version, CLI, BUILD file), both installers (Linux: BUILD file, macOS: the CLI build) and the
+        """The packages (version, CLI, BUILD file), both installers (Linux: BUILD file + the CLI build, macOS: the CLI build) and the
         release workflow's CLI."""
         packages = (ROOT / "linux/build-packages.sh").read_text()
         for needle in ("tools/build-id.sh", 'SQUIRE_BUILD="$BUILD_ID"', "rust/target/package/BUILD",
                        'VERSION="$VERSION+$BUILD_ID"'):
             self.assertIn(needle, packages)
-        self.assertRegex((ROOT / "linux/install.sh").read_text(), r'tools/build-id\.sh" > "\$APP_DIR/BUILD"')
+        linux = (ROOT / "linux/install.sh").read_text()   # BUILD for tray + window, the same id for the CLI
+        for needle in ('BUILD_ID="$("$REPO/tools/build-id.sh")"', 'echo "$BUILD_ID" > "$APP_DIR/BUILD"',
+                       'SQUIRE_BUILD="$BUILD_ID" cargo build'):
+            self.assertIn(needle, linux)
         self.assertIn('SQUIRE_BUILD="$("$HERE/tools/build-id.sh")" "$HERE/rust/scripts/build-macos-cli.sh"',
                       (ROOT / "install.sh").read_text())   # the Mac's SwiftBar CLI, built from a checkout
         self.assertIn("SQUIRE_BUILD: ${{ needs.version.outputs.suffix }}",

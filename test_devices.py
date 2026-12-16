@@ -14,7 +14,7 @@ from pathlib import Path
 
 import squire
 from squirelib import (  # noqa: E402,F401
-    capabilities, core, lighting_memory, notify, protocol, registry, routes, session, settings, swiftbar, transport)
+    capabilities, core, lighting_memory, notify, protocol, registry, routes, session, settings, transport)
 from squirelib.capabilities import kb_lighting  # noqa: E402,F401
 from squirelib.transport import bluez  # noqa: E402,F401
 import squirelib.bluetooth  # noqa: E402,F401  (bluetooth, presets, state, writes: fully qualified, the tests use
@@ -380,6 +380,14 @@ class PackagingTests(unittest.TestCase):
         text = (ROOT / "linux/install.sh").read_text()
         self.assertIn("devices.json", text)
         self.assertIn("find squirelib -name '*.py'", text)   # subpackages too
+
+    def test_linux_installer_builds_the_rust_cli_and_needs_cargo(self):
+        # phase 8: no Python CLI; without cargo it stops before copying anything and points to the packages
+        text = (ROOT / "linux/install.sh").read_text()
+        self.assertIn('install -m 0755 "$REPO/rust/target/release/squire" "$BIN_DIR/squire"', text)
+        self.assertIn("rust/scripts/build-linux-py.sh", text)
+        self.assertNotIn('python3 "$APP_DIR/squire.py"', text)
+        self.assertLess(text.index("if ! command -v cargo"), text.index('mkdir -p "$APP_DIR"'))
 
     def test_swiftbar_plugin_runs_the_rust_cli(self):
         # macOS install.sh: no Python copy; the plugin runs the app's CLI or one built from the checkout

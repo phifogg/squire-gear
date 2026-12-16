@@ -171,7 +171,9 @@ the top bar icon; Ubuntu enables it by default.
 
 Needs `python3-gi`, `gir1.2-gtk-3.0`, `gir1.2-ayatanaappindicator3-0.1` (top bar),
 `gir1.2-gtk-4.0`, `gir1.2-adw-1` (settings window) and `libnotify-bin`; Ubuntu Desktop has them
-installed, and the installer tells you if one is missing.
+installed, and the installer tells you if one is missing. It also needs [rustup](https://rustup.rs):
+the command line tool and the core are built from `rust/` (without a Rust toolchain, use the
+packages above).
 
 ```sh
 git clone https://github.com/phifogg/squire-gear.git
@@ -180,10 +182,8 @@ cd squire-gear
 ```
 
 The installer copies Squire to `~/.local/share/squire-gear/`, adds a **Squire** launcher to the
-app grid and the command `~/.local/bin/squire`, and starts the app. With
-[rustup](https://rustup.rs) installed it also builds the Rust core the top bar app and the
-settings window run on, as the packages do; without it they use the Python core, which does the
-same. It asks before it uses `sudo`
+app grid and the command `~/.local/bin/squire`, builds the Rust core the top bar app and the
+settings window run on, as the packages do, and starts the app. It asks before it uses `sudo`
 for one thing: the udev rule `/etc/udev/rules.d/70-squire-gear.rules`, which lets the logged-in
 user read the vendor interfaces of the Omni receiver and the wired devices without root. The
 keyboard and mouse input interfaces stay untouched.
