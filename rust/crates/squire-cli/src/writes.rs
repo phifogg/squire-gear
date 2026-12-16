@@ -13,10 +13,7 @@ use squire_core::text;
 
 use crate::{output, Args};
 
-/// The remembered lighting per profile (the keyboard cannot report colour or brightness).
-const LIGHTING_FILE: &str = "keyboard-lighting.json";
-/// The key presets.
-const PRESETS_FILE: &str = "keyboard-keys.json";
+use squire_io::state::{KEYBOARD_LIGHTING as LIGHTING_FILE, KEY_PRESETS as PRESETS_FILE};
 
 /// What the result of a write needs besides the change: the lighting value to remember once saved, or the note
 /// that per-key colours cannot be read back.

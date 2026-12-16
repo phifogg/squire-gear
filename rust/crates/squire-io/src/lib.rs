@@ -10,6 +10,7 @@
 pub mod bluez;
 pub mod board;
 pub mod descriptor;
+pub mod firmware;
 #[cfg(target_os = "macos")]
 pub mod hidapi_backend;
 #[cfg(target_os = "linux")]

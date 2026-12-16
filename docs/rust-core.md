@@ -696,6 +696,17 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
      CoreWriteCheck, SquireHID and squire-probe (`squire --repeat N` replaces it) go; SquireCore keeps UI-only
      logic (sidebar rules, page zones, key layout) or moves into App/; `swift test` keeps those tests.
   5. CLAUDE.md, README, CONTRIBUTING, CI and release.yml follow each step; 0.9.0 after the owner's go.
+- Step 1 done (PR #61): squire.py holds only the version, the Rust CLI is tested against cli.json.
+- Step 2 (branch rust-phase-8-ui): squire-core `options` (each capability's choices as JSON, for both bindings),
+  `testing::FakeOmni`; squire-io `firmware::run` / `load_state` / `set_daily` and `notify::notify_low_battery`
+  (moved out of the CLI, which uses them now) and the state file names; squire-py `options`, `parse_settings`,
+  `packet`, `lighting_value`, `key_presets` / `save_key_preset` / `delete_key_preset`, `remembered_lighting` /
+  `remember_lighting`, `notify_low_battery`, `send_notification`, `firmware_run` / `firmware_state` /
+  `set_firmware_daily` / `firmware_due` / `firmware_status`; squirelib/rust.py wraps them. test_rust_core.py
+  compares each with the Python core (options, the demo parse, framing, lighting values over every effect and
+  option, presets and remembered lighting read across both, firmware status and schedule); not compared from
+  Python: `notify_low_battery` (it would show real notifications; its rule is the golden state.json one). Nothing
+  in the window uses them yet: step 3.
 - Later, outside this plan: Windows CLI (capture/compare), local API (MQTT, OpenRGB SDK), option B if A was taken.
 
 ## Open decisions (owner)

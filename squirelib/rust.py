@@ -11,6 +11,7 @@ Which core runs:
   from-source install without cargo, macOS) or for a fake device (tests pass `hid`).
 """
 import json
+from dataclasses import asdict
 import os
 from typing import Optional
 
@@ -100,3 +101,87 @@ def fetch_gearlink(pids: list[int]):
         return json.loads(module().fetch_gearlink(pids))
     except RuntimeError as error:
         raise OSError(str(error)) from error
+
+
+# --- what the windows take besides reads and writes (docs/rust-core.md phase 8, step 2) --------------------------
+# Plain conversions: JSON in and out, the core's choices and rules. Step 3 makes squirelib use them instead of its
+# own capability modules, presets, lighting memory, notices and firmware state.
+
+def options(device: str) -> dict:
+    """The choices the window offers for each capability of `device` (squire_core::options)."""
+    return json.loads(module().options(device))
+
+
+def parse_settings(device: str, kind: str, connection: str, replies: list) -> object:
+    """Settings filled from (read name, payload bytes from the echoed command on) pairs, without a device: --demo."""
+    data = module().parse_settings(device, connection, json.dumps([[name, p.hex(" ")] for name, p in replies]))
+    return settings_of(kind, json.loads(data))
+
+
+def packet(device: str, connection: str, command: bytes) -> bytes:
+    """`command` framed for the device's route over `connection`, through the allowlist gate: Show bytes."""
+    return bytes.fromhex(module().packet(device, connection, command.hex(" ")))
+
+
+def lighting_value(device: str, value: dict) -> dict:
+    """A lighting value checked and normalised as it would be written; ValueError if it would be refused."""
+    return json.loads(module().lighting_value(device, json.dumps(value)))
+
+
+def key_presets(device: str, iso=None) -> dict:
+    """{name: {key id: "#rrggbb"}}: the saved presets, then the built-in ones."""
+    return {name: {int(k): c for k, c in keys.items()} for name, keys in json.loads(module().key_presets(device, iso))}
+
+
+def save_key_preset(device: str, name: str, keys: dict) -> None:
+    """Save {key id: "#rrggbb"} as preset `name`; ValueError for an empty or a built-in name."""
+    module().save_key_preset(device, name, json.dumps({str(k): c for k, c in keys.items()}))
+
+
+def delete_key_preset(device: str, name: str) -> bool:
+    return module().delete_key_preset(device, name)
+
+
+def remembered_lighting(device: str, profile, effect):
+    """What Squire last saved to `profile`, if the keyboard still runs `effect`; None otherwise."""
+    return json.loads(module().remembered_lighting(device, profile, effect))
+
+
+def remember_lighting(device: str, profile: int, value: dict) -> None:
+    module().remember_lighting(device, int(profile), json.dumps(value))
+
+
+def notify_low_battery(results: list[Battery]) -> list[str]:
+    """The low-battery rule on one poll: notifies (notify-send) and returns the devices notified."""
+    return module().notify_low_battery(json.dumps([asdict(b) for b in results]))
+
+
+def send_notification(title: str, body: str) -> None:
+    module().send_notification(title, body)
+
+
+def firmware_run() -> tuple[list[dict], list[tuple[str, str]]]:
+    """One firmware check, recorded in firmware.json: (checks, (title, body) of the updates to notify now). A failed
+    request is an OSError, after the attempt was recorded."""
+    try:
+        data = json.loads(module().firmware_run())
+    except RuntimeError as error:
+        raise OSError(str(error)) from error
+    return data["checks"], [tuple(n) for n in data["notices"]]
+
+
+def firmware_state() -> dict:
+    return json.loads(module().firmware_state())
+
+
+def set_firmware_daily(enabled: bool) -> None:
+    module().set_firmware_daily(bool(enabled))
+
+
+def firmware_due(now: float) -> bool:
+    return module().firmware_due(float(now))
+
+
+def firmware_status(check: dict) -> tuple[str, str]:
+    """(ok | newer | update | unknown, short text) of one check."""
+    return tuple(module().firmware_status(json.dumps(check)))
