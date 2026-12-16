@@ -2,7 +2,7 @@
 
 Status (2026-12-16): phases 0-8 done. Since 0.9.0 the Rust core is the only core: the CLI `squire`, the Mac app
 (uniffi) and the Linux tray + window (PyO3 module under Python GTK code) all run on it. Spike D tried the Linux UI
-in Rust (gtk4-rs + ksni); **phase 9** ports it, pending the owner's go. After that: a Windows app (CLAUDE.md,
+in Rust (gtk4-rs + ksni); **phase 9** ports it (owner's go, 2026-12-16). After that: a Windows app (CLAUDE.md,
 Direction). Each phase needs the owner's go.
 
 ## Why
@@ -106,44 +106,44 @@ apps); not in the workspace's `default-members`, so CI, release and the Mac buil
 ## Phase 9: the Linux tray + window in Rust
 Goal: Python leaves the Linux side. One binary runs the tray and the window in one process; squire-py, squirelib,
 the Python GTK code and their tests go; the packages depend on GTK 4 + libadwaita instead of python3 and the gir
-bindings. Same layout and behaviour as today (CLAUDE.md, Direction), checked by `--demo` screenshots against the
-Python window until it is removed.
+bindings. Same layout and behaviour as today (CLAUDE.md, Direction); `--demo` screenshots of both windows side by side
+help the review, differences are fine where the UX is as good or better.
 
 Steps, one PR each (the Python apps keep shipping until step 6):
 1. **Structure + tray.** From the spike: a page per kind behind one trait, editors per capability, drawings per
-   model id, shared widgets and CSS; a screenshot script that takes every `--demo` view of both windows and
-   compares them. The tray complete: notify when low, launch at login (same autostart file), top bar percentages /
+   model id, shared widgets and CSS, libadwaita `v1_4`, binary `squire-gear` with app id `io.github.phifogg.Squire`;
+   a script that takes every `--demo` view of both windows side by side. The tray complete: notify when low, launch at login (same autostart file), top bar percentages /
    icon only (same settings.json), Debug submenu, About, the daily firmware check (firmware.json, as today).
 2. **Mouse page complete**: DPI (values, colours, active stage, count), sensor (polling, angle snapping / tuning,
    surface, lift-off), power; their logic tests ported from test_squire_settings.py.
 3. **Keyboard page**: drawing with the key layout per ISO / ANSI, lighting editor (effects, speeds, colours,
    gradients, quicksand), per-key editor with presets, sleep and warning, the remembered lighting per profile.
-4. **Firmware and motherboard pages**, "No devices found", Bluetooth-only and asleep pages; every `--demo` view
-   identical to the Python window (or each difference listed and accepted by the owner).
-5. **Packaging switch**: the binary replaces `/usr/bin/squire-tray` and `squire-settings` (both desktop entries
-   kept, pointing at it), nfpm.yaml, linux/install.sh, release.yml (GTK dev packages on the build host, the
+4. **Firmware and motherboard pages**, "No devices found", Bluetooth-only and asleep pages.
+5. **Packaging switch**: `/usr/bin/squire-gear` replaces `squire-tray` and `squire-settings`, one desktop entry
+   `io.github.phifogg.Squire.desktop` replaces both (the autostart entry runs `squire-gear --tray`), nfpm.yaml, linux/install.sh, release.yml (GTK dev packages on the build host, the
    libadwaita floor below), the install job starts the window with `--demo --screenshot` on every distribution.
    Hardware check on the .deb: tray + Settings… with both devices, every write kind once via Apply on the Omni
    and on the cable.
-6. **Removal**: squire-py, squirelib, linux/*.py and settings/, test_rust_core.py, test_squire_settings.py,
-   test_squire_tray.py, the module's build script and its release steps; CLAUDE.md, README, CONTRIBUTING follow.
+6. **Removal**: squire-py, squirelib, linux/*.py and settings/, every test_*.py (test_version.py and
+   test_devices.py become tools/ scripts or Rust tests), squire.py once nothing reads it (the version then lives in
+   rust/Cargo.toml), the module's build script and its release steps; CLAUDE.md, README, CONTRIBUTING follow.
    Release as 0.10.0.
 
-Done when: the .deb carries no Python, tray and window run in one process on Ubuntu 26.04 with both devices, every
-`--demo` view matches, CI builds and tests the crate on Linux.
+Done when: the .deb carries no Python, tray and window run in one process on Ubuntu 24.04 and 26.04 with both
+devices, every function of today's tray and window is there, CI builds and tests the crate on Linux.
 
-## Open decisions (owner)
-1. **Go for phase 9.**
-2. **libadwaita floor**: (a) build the GTK binary on Ubuntu 26.04 and require libadwaita >= 1.6, which drops
-   Ubuntu 22.04 / 24.04 and Debian 12 for the tray and window (the CLI still builds on 22.04); or (b) build with
-   `v1_4` and fall back where 1.5 / 1.6 APIs are missing (AlertDialog -> MessageDialog, Spinner -> Gtk.Spinner),
-   keeping 24.04 (1.5) but not 22.04 (1.1) or Debian 12 (1.2). Suggestion: (b) until spring 2027, when 22.04 and
-   Debian 12 leave the matrix anyway (CLAUDE.md roadmap).
-3. **Names**: binary `squire-gear` (tray; `--settings` opens the window) and one app id
-   `io.github.phifogg.Squire` for both desktop entries, or keep `io.github.phifogg.Squire.Settings` for the window.
-4. **Repository checks without Python**: test_version.py and test_devices.py (packaging) do not ship; suggestion:
-   keep them as Python checks in CI, or move them into a Rust test / shell script. `squire.py` stays as the version
-   file only while something reads it.
+## Decisions for phase 9 (owner, 2026-12-16)
+1. **Go.**
+2. **libadwaita 1.4**: the crate builds with `v1_4` and uses only APIs up to 1.4 (`adw::MessageDialog`,
+   `gtk::Spinner`), no version-dependent code: Ubuntu 24.04 (1.5) and newer. Ubuntu 22.04 (1.1) and Debian 12 (1.2)
+   get the CLI only; fallbacks for them only if someone asks.
+3. **One name**: one binary `squire-gear`, one app id `io.github.phifogg.Squire` (= the metainfo's), one desktop
+   entry (GNOME ties a window to its .desktop file by app id). Started from the app grid: tray + window, or the
+   window raised in the running one; the login autostart starts the tray only (`--tray`).
+4. **Repository checks** (test_version.py, test_devices.py) move to shell scripts in tools/ or Rust tests; Python
+   leaves the repository's checks too.
+5. **Not pixel-perfect**: the windows need not match the Python window's screenshots. The functionality must be
+   there and the UX good; changes are fine. The screenshot comparison is a review aid, not a gate.
 
 ## Risks
 - Re-confirming writes on hardware takes owner time; a mistake there is the only way to send a wrong byte.

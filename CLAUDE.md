@@ -335,7 +335,7 @@ check for the Keris + its Omni); details in git history and PRs.
 - [ ] Stage 5: a second model as proof, ideally another ASUS mouse on the same protocol (a Reddit user may test;
       the owner asks then)
 - [ ] Rust core phase 9 (docs/rust-core.md): the Linux tray + window in Rust (gtk4-rs + ksni, one process), Python
-      gone from Linux; spike D done 2026-12-16, waits for the owner's go and the open decisions there
+      gone from Linux; spike D done, go 2026-12-16 (libadwaita 1.4, one name io.github.phifogg.Squire, no Python checks)
 - [ ] Windows app (after the Rust migration): tray with battery levels + low-battery warning on the Rust core
       (hidapi already covers Windows); settings window later. Device data from G-Helper (see below)
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
