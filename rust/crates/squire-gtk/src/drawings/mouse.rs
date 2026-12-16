@@ -26,11 +26,6 @@ pub const LINES: [(&str, i32, i32, i32); 3] = [
 /// The settings below the drawing.
 pub const CHIPS: [&str; 3] = ["dpi", "sensor", "power"];
 
-/// The model ids that have a drawing; any other gets the plain stage (one card per zone).
-pub fn has_drawing(model: &str) -> bool {
-    model == "keris-ii-origin"
-}
-
 /// SVG fill and opacity for a zone, as the mouse would roughly look.
 fn led_paint(led: Option<&Led>, gradient: &str) -> (String, f64) {
     let Some(led) = led else { return ("none".into(), 0.0) };
@@ -80,15 +75,5 @@ C 60 358 24 344 14 304 C 4 254 6 184 12 114 C 18 44 50 12 100 12 Z";
 <path d="{SHIELD}" fill="{logo}" fill-rule="evenodd" opacity="{logo_o}"/>
 </g>
 </svg>"##
-    )
-}
-
-/// A colour dot for the read-only rows.
-pub fn swatch_svg(color: &str) -> String {
-    if color == "#000000" || color == "none" {
-        return r##"<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36"><circle cx="18" cy="18" r="15" fill="none" stroke="#7a828e" stroke-width="2" stroke-dasharray="4 3"/></svg>"##.into();
-    }
-    format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36"><circle cx="18" cy="18" r="15" fill="{color}" stroke="#00000033" stroke-width="1"/></svg>"##
     )
 }

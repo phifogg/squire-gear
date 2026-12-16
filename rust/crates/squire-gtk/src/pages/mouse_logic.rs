@@ -1,6 +1,6 @@
-//! The mouse page's logic, no GTK: the zones a model offers, the short values under callouts and chips, the LED
-//! edits pending, what Apply writes and the bytes Show bytes lists. The spike edits the LED zones; DPI, sensor and
-//! power show the values read.
+//! The mouse page's logic, no GTK: the zones a model offers, the short values under callouts and chips, the edits
+//! pending, what Apply writes and the bytes Show bytes lists. LED zones are editable; DPI, sensor and power show the
+//! values read until step 2 of phase 9.
 
 use indexmap::IndexMap;
 use squire_core::edit::Edit;

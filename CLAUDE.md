@@ -63,7 +63,8 @@ macos/             SwiftPM package (SquireCore + its tests) + XcodeGen app proje
                        name needs a case
   scripts/             build-release.sh (universal, ad-hoc signed zip), make-icon.swift
 tools/             bump-version.sh (sets the version in every place test_version.py checks), build-id.sh (the
-                   build id of a non-release build, see Rules)
+                   build id of a non-release build, see Rules), linux-ui-screenshots.sh (every --demo view of the
+                   Python and the Rust window side by side, phase 9)
 tests/golden/      fixed vectors the Rust core must answer (exported once from the retired Python core; cli.json =
                    the CLI's output): a deliberate behaviour change edits them by hand in the same PR
 rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phases 1-3, no I/O: registry +
@@ -86,9 +87,11 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    squire-core `edit` = the serde Edit both bindings use; since phase 8 also options, demo parsing,
                    Show-bytes packets, lighting values, presets, remembered lighting, notices, firmware run + state;
                    step 3: devices, planned (an edit's packets on given settings), gradient_stops, builtin presets);
-                   squire-gtk (spike D: the Linux tray (ksni) + window (gtk4-rs + libadwaita) in one process; not in
-                   default-members, `cargo build -p squire-gtk` needs libgtk-4-dev + libadwaita-1-dev; phase 9 ports
-                   the rest), squire-cli (binary `squire`, the only CLI since phase 8: reads, writes, presets, --list, --debug,
+                   squire-gtk (phase 9: binary `squire-gear`, the Linux tray (ksni) + window (gtk4-rs +
+                   libadwaita 1.4) in one process, app id io.github.phifogg.Squire; `--tray` = tray only, no argument
+                   = tray + window, `--settings` = window only; window/ (generic), pages/ (one per kind; keyboard,
+                   firmware, board still to come), editors/, drawings/, widgets.rs, tray.rs, notifier.rs; not in
+                   default-members, `cargo build -p squire-gtk` needs libgtk-4-dev + libadwaita-1-dev), squire-cli (binary `squire`, the only CLI since phase 8: reads, writes, presets, --list, --debug,
                    --swiftbar, --check-firmware, --repeat N; its output against tests/golden/cli.json; shipped as
                    /usr/bin/squire in the per-architecture Linux packages and as Squire.app/Contents/Helpers/squire,
                    built by scripts/build-macos-cli.sh); [profile.release] strips binaries;
@@ -115,6 +118,8 @@ cd rust && cargo run -q -p squire-cli -- --list | --debug | --settings [--json] 
 cd rust && cargo run -q -p squire-cli -- --check-firmware [--json]    # reads + one request to gearlink.asus.com
 python3 linux/squire_tray.py --debug
 python3 linux/squire_settings.py [--demo] [--plain] [--screenshot PATH [ZONE|firmware|board]]   # close the installed one first (same app id)
+cd rust && cargo run -q -p squire-gtk -- [--tray | --settings] [--demo] [--screenshot PATH [ZONE] [edit] [nobytes]]
+tools/linux-ui-screenshots.sh [OUT] [VIEW ...]   # Python vs Rust window, side by side (default linux/dist/)
 ./linux/install.sh [--no-udev] [--no-start]        # needs cargo (builds the CLI and squire_rust)
 linux/build-packages.sh deb                    # local .deb -> linux/dist/
 ```
