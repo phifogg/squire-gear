@@ -10,6 +10,7 @@
 //! Errors: `ValueError` for an edit or value the core refuses (as squirelib's builders raise), `RuntimeError`
 //! for anything else (no transport, devices.json, Gear Link).
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
@@ -20,13 +21,16 @@ use pyo3::prelude::*;
 use serde_json::Value;
 use squire_core::battery::Battery;
 use squire_core::bluez::parse_bluez_objects;
-use squire_core::capabilities::Refused;
+use squire_core::capabilities::kb_lighting::{KbLighting, LightingOptions};
+use squire_core::capabilities::per_key::PerKey;
+use squire_core::capabilities::{DeviceCapabilities, Refused};
 use squire_core::edit::Edit;
 use squire_core::hex;
-use squire_core::registry::Registry;
+use squire_core::registry::{Connection, Registry};
 use squire_core::session::Sessions;
 use squire_core::settings::Settings;
 use squire_core::transport::Transport;
+use squire_core::{firmware, lighting_memory, presets};
 
 /// `set_debug(True)`: the sessions' log lines (paths, packets, replies) go to stderr, like squirelib's `debug=True`.
 static DEBUG: AtomicBool = AtomicBool::new(false);
@@ -173,6 +177,164 @@ pub fn commands_with(
     Ok(commands.iter().map(|c| hex::format(c)).collect())
 }
 
+// --- what the Linux window takes besides reads and writes (docs/rust-core.md phase 8, step 2) ---------------------
+
+fn caps_of<'a>(sessions: &'a Sessions, device: &str) -> Result<&'a DeviceCapabilities, Error> {
+    sessions
+        .allowlist()
+        .capabilities(device)
+        .ok_or_else(|| failed(format!("unknown device {device}")))
+}
+
+fn per_key_of<'a>(sessions: &'a Sessions, device: &str) -> Result<&'a PerKey, Error> {
+    caps_of(sessions, device)?
+        .per_key()
+        .ok_or_else(|| Error::Refused(format!("{device} has no per-key colours")))
+}
+
+fn lighting_of<'a>(sessions: &'a Sessions, device: &str) -> Result<&'a KbLighting, Error> {
+    caps_of(sessions, device)?
+        .kb_lighting()
+        .ok_or_else(|| Error::Refused(format!("{device} has no keyboard lighting")))
+}
+
+/// The choices the window offers for each of `device`'s capabilities (squire_core::options).
+pub fn options_with(sessions: &Sessions, device: &str) -> Result<String, Error> {
+    to_json(&squire_core::options::options(caps_of(sessions, device)?))
+}
+
+/// Settings filled from replies the way a read fills them, without a device (`--demo` with protocol.json's
+/// captures): `replies` is JSON `[[read name, payload hex], ...]`, each payload from the echoed command on.
+pub fn parse_settings_with(
+    sessions: &Sessions,
+    device: &str,
+    connection: &str,
+    replies: &str,
+) -> Result<String, Error> {
+    let model = sessions
+        .registry()
+        .by_id(device)
+        .ok_or_else(|| failed(format!("unknown device {device}")))?;
+    let caps = caps_of(sessions, device)?;
+    let replies: Vec<(String, String)> = serde_json::from_str(replies).map_err(failed)?;
+    let mut settings = Settings::new(model.kind(), model.name(), connection);
+    for (read, payload) in &replies {
+        caps.parse(
+            &mut settings,
+            read,
+            &hex::parse(payload).ok_or_else(|| failed(format!("not hex: {payload}")))?,
+        );
+    }
+    to_json(&settings_json(&settings)?)
+}
+
+/// `command` as it goes out to `device` over `connection` (report ID, padded to the route's first report length),
+/// built through the allowlist gate like every packet sent: Show bytes. Hex.
+pub fn packet_with(sessions: &Sessions, device: &str, connection: &str, command: &str) -> Result<String, Error> {
+    let connection: Connection = serde_json::from_value(Value::String(connection.into())).map_err(failed)?;
+    let target = sessions
+        .target(device, connection)
+        .ok_or_else(|| failed(format!("{device} has no {} route", connection.as_str())))?;
+    let length = *target
+        .report_lengths
+        .first()
+        .ok_or_else(|| failed("a route without a length"))?;
+    let command = hex::parse(command).ok_or_else(|| Error::Refused(format!("not hex: {command}")))?;
+    Ok(hex::format(&sessions.packet(
+        target.report_id,
+        &command,
+        length,
+        true,
+        device,
+    )?))
+}
+
+/// A lighting value checked and normalised the way it is written (`value` holds the LightingValue fields; missing
+/// options take the effect's defaults). Refused like the write would refuse it.
+pub fn lighting_value_with(sessions: &Sessions, device: &str, value: &str) -> Result<String, Error> {
+    let value: Value = serde_json::from_str(value).map_err(failed)?;
+    let effect = value["effect"]
+        .as_str()
+        .ok_or_else(|| Error::Refused("a lighting value needs an effect".into()))?;
+    let brightness = value["brightness"]
+        .as_i64()
+        .ok_or_else(|| Error::Refused("a lighting value needs a brightness".into()))?;
+    let options: LightingOptions = serde_json::from_value(value.clone()).map_err(failed)?;
+    to_json(&lighting_of(sessions, device)?.value(effect, brightness, &options)?)
+}
+
+/// The key presets of `device` as `[[name, {key id: "#rrggbb"}], ...]`: the saved ones, then the built-in ones
+/// (a built-in name cannot be saved over, so it wins).
+pub fn key_presets_with(
+    sessions: &Sessions,
+    device: &str,
+    iso: Option<bool>,
+    file: Option<&str>,
+) -> Result<String, Error> {
+    let per_key = per_key_of(sessions, device)?;
+    let builtin = presets::builtin_key_presets(per_key, iso);
+    let mut all: Vec<(String, presets::KeyPreset)> = presets::key_presets(file, per_key)
+        .into_iter()
+        .filter(|(name, _)| !builtin.iter().any(|(b, _)| b == name))
+        .collect();
+    all.extend(builtin);
+    to_json(&all)
+}
+
+/// The presets file after saving `keys` (JSON `{key id: "#rrggbb"}`) as `name`.
+pub fn save_key_preset_with(
+    sessions: &Sessions,
+    device: &str,
+    name: &str,
+    keys: &str,
+    file: Option<&str>,
+) -> Result<String, Error> {
+    let keys: BTreeMap<String, String> = serde_json::from_str(keys).map_err(failed)?;
+    let keys: BTreeMap<u8, String> = keys
+        .into_iter()
+        .map(|(k, c)| {
+            k.parse::<u8>()
+                .map(|k| (k, c))
+                .map_err(|_| Error::Refused(format!("key id {k}")))
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(presets::save_key_preset(
+        file,
+        name,
+        &keys,
+        per_key_of(sessions, device)?,
+    )?)
+}
+
+/// The remembered lighting of `profile` if the keyboard still runs `effect`, as JSON (`null`: none or stale).
+pub fn remembered_lighting_with(
+    sessions: &Sessions,
+    device: &str,
+    profile: Option<i64>,
+    effect: Option<&str>,
+    file: Option<&str>,
+) -> Result<String, Error> {
+    to_json(&lighting_memory::remembered(
+        file,
+        profile,
+        effect,
+        lighting_of(sessions, device)?,
+    ))
+}
+
+/// What a firmware check's row shows: (ok | newer | update | unknown, short text).
+pub fn firmware_status(check: &str) -> Result<(String, String), Error> {
+    let check: firmware::Check = serde_json::from_str(check).map_err(failed)?;
+    let (status, text) = firmware::status(&check);
+    let kind = match status {
+        firmware::Status::Ok => "ok",
+        firmware::Status::Newer => "newer",
+        firmware::Status::Update => "update",
+        firmware::Status::Unknown => "unknown",
+    };
+    Ok((kind.into(), text.into()))
+}
+
 // --- the module (feature "python") ---------------------------------------------------------------------------------------------------
 
 /// The product version the module was built from; squirelib uses the module only when it equals `__version__`.
@@ -255,6 +417,168 @@ fn fetch_gearlink(py: Python<'_>, pids: Vec<u16>) -> PyResult<String> {
     .map_err(PyErr::from)
 }
 
+/// The choices the window offers for each capability of `device`, as JSON.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn options(device: String) -> PyResult<String> {
+    Ok(options_with(sessions()?, &device)?)
+}
+
+/// Settings filled from `replies` (JSON `[[read, payload hex], ...]`) without a device: `--demo`.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn parse_settings(device: String, connection: String, replies: String) -> PyResult<String> {
+    Ok(parse_settings_with(sessions()?, &device, &connection, &replies)?)
+}
+
+/// `command` (hex) framed for `device`'s route over `connection`, through the allowlist gate: Show bytes.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn packet(device: String, connection: String, command: String) -> PyResult<String> {
+    Ok(packet_with(sessions()?, &device, &connection, &command)?)
+}
+
+/// A lighting value (JSON) checked and normalised as it would be written; a ValueError if it would be refused.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn lighting_value(device: String, value: String) -> PyResult<String> {
+    Ok(lighting_value_with(sessions()?, &device, &value)?)
+}
+
+/// The key presets (saved, then built-in) as JSON `[[name, {key id: colour}], ...]`.
+#[cfg(feature = "python")]
+#[pyfunction]
+#[pyo3(signature = (device, iso=None))]
+fn key_presets(device: String, iso: Option<bool>) -> PyResult<String> {
+    let file = squire_io::state::read_state_file(squire_io::state::KEY_PRESETS);
+    Ok(key_presets_with(sessions()?, &device, iso, file.as_deref())?)
+}
+
+/// Save `keys` (JSON `{key id: colour}`) as preset `name`; a ValueError for a missing or built-in name.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn save_key_preset(device: String, name: String, keys: String) -> PyResult<()> {
+    use squire_io::state::{read_state_file, write_state_file, KEY_PRESETS};
+    let text = save_key_preset_with(
+        sessions()?,
+        &device,
+        &name,
+        &keys,
+        read_state_file(KEY_PRESETS).as_deref(),
+    )?;
+    write_state_file(KEY_PRESETS, &text).map_err(|e| PyErr::from(failed(e)))
+}
+
+/// Delete preset `name`; False if there was none.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn delete_key_preset(device: String, name: String) -> PyResult<bool> {
+    use squire_io::state::{read_state_file, write_state_file, KEY_PRESETS};
+    let per_key = per_key_of(sessions()?, &device)?;
+    match presets::delete_key_preset(read_state_file(KEY_PRESETS).as_deref(), &name, per_key) {
+        Some(text) => write_state_file(KEY_PRESETS, &text)
+            .map(|()| true)
+            .map_err(|e| PyErr::from(failed(e))),
+        None => Ok(false),
+    }
+}
+
+/// The lighting Squire last saved to `profile` if the keyboard still runs `effect` (JSON, `null` if none).
+#[cfg(feature = "python")]
+#[pyfunction]
+#[pyo3(signature = (device, profile, effect))]
+fn remembered_lighting(device: String, profile: Option<i64>, effect: Option<String>) -> PyResult<String> {
+    let file = squire_io::state::read_state_file(squire_io::state::KEYBOARD_LIGHTING);
+    Ok(remembered_lighting_with(
+        sessions()?,
+        &device,
+        profile,
+        effect.as_deref(),
+        file.as_deref(),
+    )?)
+}
+
+/// Remember `value` (a lighting value, JSON) as what `profile` was saved with.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn remember_lighting(device: String, profile: i64, value: String) -> PyResult<()> {
+    use squire_io::state::{read_state_file, write_state_file, KEYBOARD_LIGHTING};
+    let value: squire_core::capabilities::kb_lighting::LightingValue =
+        serde_json::from_str(&lighting_value_with(sessions()?, &device, &value)?)
+            .map_err(|e| PyErr::from(failed(e)))?;
+    let text = lighting_memory::remember(read_state_file(KEYBOARD_LIGHTING).as_deref(), profile, &value);
+    write_state_file(KEYBOARD_LIGHTING, &text).map_err(|e| PyErr::from(failed(e)))
+}
+
+/// The low-battery rule on one poll (JSON list of Battery fields): notifies and returns the devices notified.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn notify_low_battery(batteries: String) -> PyResult<Vec<String>> {
+    let batteries: Vec<Battery> = serde_json::from_str(&batteries).map_err(|e| PyErr::from(failed(e)))?;
+    Ok(squire_io::notify::notify_low_battery(&batteries))
+}
+
+/// A desktop notification (notify-send).
+#[cfg(feature = "python")]
+#[pyfunction]
+fn send_notification(title: String, body: String) {
+    squire_io::notify::send_notification(&title, &body);
+}
+
+/// One firmware check, recorded in firmware.json: JSON `{"checks": [...], "notices": [[title, body], ...]}`
+/// (the updates to notify now). A RuntimeError if the request failed (the attempt is recorded).
+#[cfg(feature = "python")]
+#[pyfunction]
+fn firmware_run(py: Python<'_>) -> PyResult<String> {
+    py.detach(|| {
+        let sessions = sessions()?;
+        let transport = squire_io::system().map_err(failed)?;
+        let (checks, fresh) = squire_io::firmware::run(
+            sessions,
+            transport.as_ref(),
+            squire_io::firmware::now(),
+            &squire_io::net::fetch_gearlink,
+        )
+        .map_err(failed)?;
+        let notices: Vec<(String, String)> = fresh.iter().map(firmware::notice).collect();
+        to_json(&serde_json::json!({"checks": checks, "notices": notices}))
+    })
+    .map_err(PyErr::from)
+}
+
+/// firmware.json's data as JSON (`{}` without a file).
+#[cfg(feature = "python")]
+#[pyfunction]
+fn firmware_state() -> PyResult<String> {
+    Ok(to_json(&squire_io::firmware::load_state())?)
+}
+
+/// Turn the daily firmware check on or off.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn set_firmware_daily(enabled: bool) {
+    squire_io::firmware::set_daily(enabled);
+}
+
+/// Whether the daily check is due at `now` (seconds since 1970) by firmware.json's times.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn firmware_due(now: f64) -> bool {
+    let state = squire_io::firmware::load_state();
+    firmware::is_due(
+        state.get("checked").and_then(Value::as_f64),
+        state.get("attempted").and_then(Value::as_f64),
+        now,
+    )
+}
+
+/// What a firmware row shows for one check (JSON): (ok | newer | update | unknown, short text).
+#[cfg(feature = "python")]
+#[pyfunction(name = "firmware_status")]
+fn firmware_status_py(check: String) -> PyResult<(String, String)> {
+    Ok(firmware_status(&check)?)
+}
+
 /// The module squirelib/rust.py imports.
 #[cfg(feature = "python")]
 #[pymodule]
@@ -267,6 +591,22 @@ fn squire_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(write, m)?)?;
     m.add_function(wrap_pyfunction!(commands, m)?)?;
     m.add_function(wrap_pyfunction!(fetch_gearlink, m)?)?;
+    m.add_function(wrap_pyfunction!(options, m)?)?;
+    m.add_function(wrap_pyfunction!(parse_settings, m)?)?;
+    m.add_function(wrap_pyfunction!(packet, m)?)?;
+    m.add_function(wrap_pyfunction!(lighting_value, m)?)?;
+    m.add_function(wrap_pyfunction!(key_presets, m)?)?;
+    m.add_function(wrap_pyfunction!(save_key_preset, m)?)?;
+    m.add_function(wrap_pyfunction!(delete_key_preset, m)?)?;
+    m.add_function(wrap_pyfunction!(remembered_lighting, m)?)?;
+    m.add_function(wrap_pyfunction!(remember_lighting, m)?)?;
+    m.add_function(wrap_pyfunction!(notify_low_battery, m)?)?;
+    m.add_function(wrap_pyfunction!(send_notification, m)?)?;
+    m.add_function(wrap_pyfunction!(firmware_run, m)?)?;
+    m.add_function(wrap_pyfunction!(firmware_state, m)?)?;
+    m.add_function(wrap_pyfunction!(set_firmware_daily, m)?)?;
+    m.add_function(wrap_pyfunction!(firmware_due, m)?)?;
+    m.add_function(wrap_pyfunction!(firmware_status_py, m)?)?;
     Ok(())
 }
 
@@ -324,6 +664,84 @@ mod tests {
         assert!(matches!(
             commands_with(s, "no-such-model", r#"{"kind": "polling", "hz": 1000}"#, None),
             Err(Error::Failed(_))
+        ));
+    }
+
+    /// The demo parse fills the settings exactly as a read of the same replies does (apart from `raw`).
+    #[test]
+    fn parse_settings_equals_a_read() {
+        let s = sessions().unwrap();
+        for (device, kind, section) in [
+            (MOUSE, "mouse", "mouse_settings"),
+            (KEYBOARD, "keyboard", "keyboard_settings"),
+        ] {
+            let mut read: Value =
+                serde_json::from_str(&read_settings_with(s, &omni(kind, section), device).unwrap()).unwrap();
+            let replies: Vec<(String, String)> = read["raw"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(name, hex)| (name.clone(), hex.as_str().unwrap().to_owned()))
+                .collect();
+            let replies = serde_json::to_string(&replies).unwrap();
+            let mut parsed: Value =
+                serde_json::from_str(&parse_settings_with(s, device, "omni", &replies).unwrap()).unwrap();
+            read["raw"] = json!({});
+            parsed["raw"] = json!({});
+            assert_eq!(parsed, read, "{device}");
+        }
+    }
+
+    /// Show bytes frames through the allowlist gate: the route's report ID and length; a refused command is refused.
+    #[test]
+    fn packet_is_framed_for_the_route() {
+        let s = sessions().unwrap();
+        let omni_packet = packet_with(s, MOUSE, "omni", "51 31 04 00 03").unwrap();
+        assert!(omni_packet.starts_with("03 51 31 04 00 03 00"), "{omni_packet}");
+        assert_eq!(omni_packet.split(' ').count(), 64);
+        let wired = packet_with(s, MOUSE, "wired", "51 31 04 00 03").unwrap();
+        assert!(wired.starts_with("00 51 31 04 00 03"), "{wired}");
+        assert!(matches!(packet_with(s, MOUSE, "omni", "50 02"), Err(Error::Refused(_))));
+    }
+
+    /// The lighting check normalises like the write and refuses what the write refuses.
+    #[test]
+    fn lighting_values() {
+        let s = sessions().unwrap();
+        let value: Value = serde_json::from_str(
+            &lighting_value_with(
+                s,
+                KEYBOARD,
+                r##"{"effect": "breathing", "brightness": 60, "color": "#00FF00"}"##,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(value["color"], "#00ff00");
+        assert_eq!(value["speed"], "normal", "the effect's default speed");
+        assert!(matches!(
+            lighting_value_with(s, KEYBOARD, r#"{"effect": "lava", "brightness": 60}"#),
+            Err(Error::Refused(_))
+        ));
+        assert!(matches!(
+            lighting_value_with(s, MOUSE, r#"{"effect": "static", "brightness": 60}"#),
+            Err(Error::Refused(_))
+        ));
+    }
+
+    /// Saved presets come first, the built-in ones after; a saved preset can be read back.
+    #[test]
+    fn presets_saved_then_builtin() {
+        let s = sessions().unwrap();
+        let file = save_key_preset_with(s, KEYBOARD, "mine", r##"{"9": "#ff0000"}"##, None).unwrap();
+        let all: Vec<(String, Value)> =
+            serde_json::from_str(&key_presets_with(s, KEYBOARD, Some(true), Some(&file)).unwrap()).unwrap();
+        assert_eq!(all[0].0, "mine");
+        assert_eq!(all[0].1, json!({"9": "#ff0000"}));
+        assert!(all.len() > 1, "the built-in presets follow");
+        assert!(matches!(
+            save_key_preset_with(s, KEYBOARD, &all[1].0, r##"{"9": "#ff0000"}"##, None),
+            Err(Error::Refused(_))
         ));
     }
 
