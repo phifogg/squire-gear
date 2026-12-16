@@ -212,34 +212,37 @@ sudo rm /etc/udev/rules.d/70-squire-gear.rules
 
 ## Alternative: command line and SwiftBar
 
-The original Python version still works and is where new protocol ideas are tried out first.
-It is a small script with a [SwiftBar](https://github.com/swiftbar/SwiftBar) plugin.
+Instead of the app's menu bar icon, the `squire` command line tool can feed a
+[SwiftBar](https://github.com/swiftbar/SwiftBar) plugin.
 
-Requirements: Python 3 (`brew install python`) and SwiftBar (`brew install --cask swiftbar`).
+Requirements: SwiftBar (`brew install --cask swiftbar`) and either Squire.app in `~/Applications` or
+`/Applications` (it carries the tool) or [rustup](https://rustup.rs) to build the tool from the checkout.
 
 ```sh
 git clone https://github.com/phifogg/squire-gear.git
 cd squire-gear
-./install.sh ~/SwiftBar
+./install.sh ~/SwiftBar            # uses Squire.app's squire
+./install.sh --build ~/SwiftBar    # builds squire from this checkout instead
 ```
 
-`install.sh` creates its own Python environment with
-[`hidapi`](https://pypi.org/project/hidapi/) in `~/Library/Application Support/squire-gear/`,
-copies the script there and adds the plugin `squire-gear.5m.sh` (refresh every 5 minutes) to
-the given folder. It creates the folder if it does not exist yet. Then set SwiftBar's plugin
-folder to the same path. The plugin runs `squire.py --swiftbar --notify`; allow notifications
-for SwiftBar when macOS asks. In this version the menu bar text is orange below 30 %, red
-below 15 %, and a dash when a device is asleep or off.
+`install.sh` adds the plugin `squire-gear.5m.sh` (refresh every 5 minutes) to the given folder. It
+creates the folder if it does not exist yet. Then set SwiftBar's plugin folder to the same path. The
+plugin runs `Squire.app/Contents/Helpers/squire --swiftbar --notify` (so it follows app updates), or
+with `--build` (or without the app) the tool built into
+`~/Library/Application Support/squire-gear/bin/squire`. Allow notifications for SwiftBar when macOS
+asks. The menu bar text is orange below 30 %, red below 15 %, and a dash when a device is asleep or
+off. Up to 0.8.0 the plugin ran a Python copy with its own environment; `install.sh` names its
+leftover files and how to remove them.
 
-Command line (on Linux: `~/.local/bin/squire` with the same options, no virtual environment):
+Command line (on Linux: `squire` from the packages, `~/.local/bin/squire` after `linux/install.sh`):
 
 ```sh
-APP="$HOME/Library/Application Support/squire-gear"
-"$APP/venv/bin/python" "$APP/squire.py"            # text output
-"$APP/venv/bin/python" "$APP/squire.py" --json     # JSON
-"$APP/venv/bin/python" "$APP/squire.py" --list     # list ASUS HID collections, sends nothing
-"$APP/venv/bin/python" "$APP/squire.py" --debug    # show raw replies
-"$APP/venv/bin/python" "$APP/squire.py" --notify   # also send the low-battery notification
+SQUIRE="$HOME/Applications/Squire.app/Contents/Helpers/squire"   # or .../squire-gear/bin/squire
+"$SQUIRE"            # text output
+"$SQUIRE" --json     # JSON
+"$SQUIRE" --list     # list ASUS HID collections, sends nothing
+"$SQUIRE" --debug    # show raw replies
+"$SQUIRE" --notify   # also send the low-battery notification
 ```
 
 Settings from the command line (shown for Linux; `squire --help` lists every option). Reads

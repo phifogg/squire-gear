@@ -103,13 +103,15 @@ class BuildIdTests(unittest.TestCase):
             self.assertEqual(self.build.build_id(), got.stdout.strip())
 
     def test_every_build_sets_it(self):
-        """The packages (version, CLI, BUILD file), both installers and the release workflow's CLI."""
+        """The packages (version, CLI, BUILD file), both installers (Linux: BUILD file, macOS: the CLI build) and the
+        release workflow's CLI."""
         packages = (ROOT / "linux/build-packages.sh").read_text()
         for needle in ("tools/build-id.sh", 'SQUIRE_BUILD="$BUILD_ID"', "rust/target/package/BUILD",
                        'VERSION="$VERSION+$BUILD_ID"'):
             self.assertIn(needle, packages)
-        for installer in ("install.sh", "linux/install.sh"):
-            self.assertRegex((ROOT / installer).read_text(), r'tools/build-id\.sh" > "\$APP_DIR/BUILD"', installer)
+        self.assertRegex((ROOT / "linux/install.sh").read_text(), r'tools/build-id\.sh" > "\$APP_DIR/BUILD"')
+        self.assertIn('SQUIRE_BUILD="$("$HERE/tools/build-id.sh")" "$HERE/rust/scripts/build-macos-cli.sh"',
+                      (ROOT / "install.sh").read_text())   # the Mac's SwiftBar CLI, built from a checkout
         self.assertIn("SQUIRE_BUILD: ${{ needs.version.outputs.suffix }}",
                       (ROOT / ".github/workflows/release.yml").read_text())
         self.assertIn('env::var("SQUIRE_BUILD")', (ROOT / "rust/crates/squire-cli/build.rs").read_text())

@@ -1,7 +1,9 @@
 #!/bin/bash
-# Installs Squire into ~/Library/Application Support/squire-gear (own venv with hidapi)
-# and, if a SwiftBar plugin folder is known, adds the menu bar plugin.
-# Usage: ./install.sh [SwiftBar-plugin-folder]
+# Adds the SwiftBar menu bar plugin, which runs the `squire` command line tool (Rust). The tool comes from
+# Squire.app (~/Applications or /Applications, Contents/Helpers/squire; the plugin follows app updates), or with
+# --build (or without the app) is built from this checkout with cargo into
+# ~/Library/Application Support/squire-gear/bin/squire.
+# Usage: ./install.sh [--build] [SwiftBar-plugin-folder]
 set -euo pipefail
 
 if [ "$(uname -s)" = Linux ]; then
@@ -9,8 +11,16 @@ if [ "$(uname -s)" = Linux ]; then
 fi
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-APP_DIR="$HOME/Library/Application Support/squire-gear"
-PLUGIN_DIR="${1:-}"
+APP_DIR="$HOME/Library/Application Support/squire-gear"   # also the state folder: never removed
+BUILD=0
+PLUGIN_DIR=""
+for arg in "$@"; do
+  case "$arg" in
+    --build) BUILD=1 ;;
+    -*) echo "Unknown option: $arg" >&2; exit 2 ;;
+    *) PLUGIN_DIR="$arg" ;;
+  esac
+done
 
 if [ -z "$PLUGIN_DIR" ]; then
   PLUGIN_DIR="$(defaults read com.ameba.SwiftBar PluginDirectory 2>/dev/null || true)"
@@ -19,20 +29,28 @@ elif [ ! -d "$PLUGIN_DIR" ]; then
   mkdir -p "$PLUGIN_DIR"
 fi
 
-echo "→ Installing to: $APP_DIR"
-mkdir -p "$APP_DIR"
-if [ ! -x "$APP_DIR/venv/bin/python" ]; then
-  python3 -m venv "$APP_DIR/venv"
+CLI=""
+if [ "$BUILD" = 0 ]; then
+  for app in "$HOME/Applications/Squire.app" "/Applications/Squire.app"; do
+    if [ -x "$app/Contents/Helpers/squire" ]; then
+      CLI="$app/Contents/Helpers/squire"
+      break
+    fi
+  done
 fi
-"$APP_DIR/venv/bin/pip" install --quiet --upgrade pip hidapi
-install -m 0755 "$HERE/squire.py" "$APP_DIR/squire.py"
-install -m 0644 "$HERE/devices.json" "$APP_DIR/devices.json"     # device models, read by squire.py
-"$HERE/tools/build-id.sh" > "$APP_DIR/BUILD"      # which build this is: --version shows 0.7.0+<id>
-rm -rf "$APP_DIR/squirelib"
-(cd "$HERE" && find squirelib -name '*.py') | while read -r f; do   # squirelib/ and its subpackages
-  mkdir -p "$APP_DIR/$(dirname "$f")"
-  install -m 0644 "$HERE/$f" "$APP_DIR/$f"
-done
+if [ -z "$CLI" ]; then
+  if ! command -v cargo >/dev/null 2>&1 && [ ! -x "$HOME/.cargo/bin/cargo" ]; then
+    echo "Squire.app not found and no cargo to build the command line tool." >&2
+    echo "Install Squire.app (https://github.com/phifogg/squire-gear/releases) or rustup (https://rustup.rs)." >&2
+    exit 1
+  fi
+  echo "→ Building the command line tool from this checkout"
+  SQUIRE_BUILD="$("$HERE/tools/build-id.sh")" "$HERE/rust/scripts/build-macos-cli.sh"
+  mkdir -p "$APP_DIR/bin"
+  install -m 0755 "$HERE/rust/target/macos-cli/squire" "$APP_DIR/bin/squire"
+  CLI="$APP_DIR/bin/squire"
+fi
+echo "→ Command line tool: $CLI ($("$CLI" --version))"
 
 if [ -n "$PLUGIN_DIR" ] && [ -d "$PLUGIN_DIR" ]; then
   PLUGIN="$PLUGIN_DIR/squire-gear.5m.sh"
@@ -44,9 +62,16 @@ if [ -n "$PLUGIN_DIR" ] && [ -d "$PLUGIN_DIR" ]; then
 # <xbar.author>Daniel Draes</xbar.author>
 # <xbar.author.github>phifogg</xbar.author.github>
 # <xbar.desc>Battery level and charging state of ASUS ROG Falchion RX Low Profile and Keris II Origin (Omni receiver), read-only.</xbar.desc>
-# <xbar.dependencies>python3,hidapi</xbar.dependencies>
 # <xbar.abouturl>https://github.com/phifogg/squire-gear</xbar.abouturl>
-exec "$APP_DIR/venv/bin/python" "$APP_DIR/squire.py" --swiftbar --notify
+CLI="$CLI"
+if [ ! -x "\$CLI" ]; then
+  echo "⚠︎ Squire"
+  echo "---"
+  echo "Command line tool not found: \$CLI"
+  echo "Run install.sh again"
+  exit 0
+fi
+exec "\$CLI" --swiftbar --notify
 EOF
   chmod 0755 "$PLUGIN"
   echo "→ SwiftBar plugin: $PLUGIN"
@@ -59,7 +84,17 @@ else
   echo "→ No SwiftBar plugin folder found. Later run: ./install.sh \"<plugin-folder>\""
 fi
 
+# Up to 0.8.0 the plugin ran a Python copy with its own venv; the state files next to it stay.
+old=()
+for f in venv squire.py squirelib devices.json BUILD; do
+  [ -e "$APP_DIR/$f" ] && old+=("\"$APP_DIR/$f\"")
+done
+if [ "${#old[@]}" -gt 0 ]; then
+  echo "→ Note: the Python version is no longer used. Remove it with:"
+  echo "    rm -r ${old[*]}"
+fi
+
 echo
 echo "Test:"
-echo "  \"$APP_DIR/venv/bin/python\" \"$APP_DIR/squire.py\" --list"
-echo "  \"$APP_DIR/venv/bin/python\" \"$APP_DIR/squire.py\" --debug"
+echo "  \"$CLI\" --list"
+echo "  \"$CLI\" --debug"
