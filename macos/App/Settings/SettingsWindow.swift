@@ -246,7 +246,7 @@ struct SettingsView: View {
 }
 
 struct DeviceSidebarRow: View {
-    let model: DeviceModels.Model
+    let model: DeviceModel
     /// Only for the icon.
     let kind: Battery.Kind
     let battery: Battery?

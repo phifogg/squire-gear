@@ -8,6 +8,7 @@
 #![warn(missing_docs)]
 
 pub mod allowlist;
+pub mod api;
 pub mod battery;
 pub mod bluez;
 pub mod capabilities;

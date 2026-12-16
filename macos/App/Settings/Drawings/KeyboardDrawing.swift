@@ -9,6 +9,7 @@ import SquireCore
 /// its id (painting in the editor).
 struct KeyboardDrawing: View {
     let settings: KeyboardSettings
+    let caps: KeyboardCapabilities
     var light: KeyboardLight? = nil
     var keys: [UInt8: String]? = nil
     var onPaint: ((UInt8) -> Void)? = nil
@@ -26,7 +27,7 @@ struct KeyboardDrawing: View {
             canvas
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                    if let id = KeyboardEditing.keyAt(settings, x: value.location.x, y: value.location.y) { onPaint(id) }
+                    if let id = KeyboardEditing.keyAt(settings, caps: caps, x: value.location.x, y: value.location.y) { onPaint(id) }
                 })
         } else {
             canvas
@@ -50,13 +51,13 @@ struct KeyboardDrawing: View {
         }
         var stops: [(Double, String)]
         if KeyboardLighting.gradientEffects.contains(light.effect),
-           let gradient = try? KeyboardLighting.stops(light.gradient) {
+           let gradient = try? caps.lighting.stops(light.gradient) {
             stops = gradient.map { (Double($0.0) / 100, $0.1) }
             if ["left", "up-left", "down-left", "right-to-left"].contains(light.direction ?? "") {
                 stops = stops.reversed().map { (1 - $0.0, $0.1) }
             }
         } else if light.effect == "quicksand" {
-            let scale = KeyboardLighting.quicksandScale
+            let scale = caps.lighting.quicksandScale
             stops = scale.enumerated().map { (Double($0.offset) / Double(scale.count - 1), $0.element) }
         } else {
             stops = [(0, "ff5a5a"), (0.5, "3ccf7a"), (1, "3d8bff")]
@@ -93,7 +94,7 @@ struct KeyboardDrawing: View {
         let unlitFill = GraphicsContext.Shading.color(Color(hex: 0x14171B))
         let keyStroke = GraphicsContext.Shading.color(Color(hex: 0x3A404A))
         let unlitLegend = Color(hex: 0x9AA3AE)
-        let ids = KeyboardLayout.ids(for: settings)
+        let ids = KeyboardLayout.ids(for: settings, caps: caps)
         for (r, row) in KeyboardLayout.rows(for: settings).enumerated() {
             var x = pad
             for (i, key) in row.enumerated() {

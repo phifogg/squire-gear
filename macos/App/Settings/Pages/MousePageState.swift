@@ -3,10 +3,10 @@ import SquireCore
 
 /// The state of one mouse model's page (like linux/settings/pages/mouse.py MousePage): its capabilities, what was read,
 /// the zone shown and the edits not sent yet. Every edit becomes a change of this model's capabilities; Show bytes and
-/// Apply use this model's routes and allowlist.
+/// Apply go through the Rust core, which builds and checks this model's packets.
 @MainActor
 final class MousePageState: ObservableObject {
-    let model: DeviceModels.Model
+    let model: DeviceModel
     let caps: MouseCapabilities
     /// The zones this page offers, from the model's capabilities (PageZones).
     let zones: [SettingsZone]
@@ -24,15 +24,15 @@ final class MousePageState: ObservableObject {
     init(caps: MouseCapabilities) {
         self.caps = caps
         model = caps.model
-        zones = SettingsZone.zones(caps.model)
+        zones = SettingsZone.zones(caps.model, ledZones: caps.ledZones.zones)
         if let first = zones.first { zone = first }
     }
 
     var id: String { model.id }
     var name: String { model.name }
 
-    /// Read off the main thread (IOKit pumps a run loop for up to a second).
-    nonisolated static func read(_ id: String) -> MouseSettings { CoreSwitch.readMouseSettings(id) }
+    /// Read off the main thread (it blocks for up to a second).
+    nonisolated static func read(_ id: String) -> MouseSettings { RustCore.readMouseSettings(id) }
 
     func load(_ settings: MouseSettings, battery: Battery?) {
         self.settings = settings
@@ -61,7 +61,7 @@ final class MousePageState: ObservableObject {
     }
 
     func canLink(_ zone: LEDZone) -> Bool {
-        settings.map { SettingsEditing.canLink($0, pending: pending, zone: zone) } ?? false
+        settings.map { SettingsEditing.canLink($0, pending: pending, zone: zone, caps: caps) } ?? false
     }
 
     /// Turning it on copies this zone to the others.
@@ -100,7 +100,16 @@ final class MousePageState: ObservableObject {
     }
 
     var plannedPackets: [String] {
-        settings.map { SettingsEditing.plannedPackets($0, pending: pending, other: other, caps: caps) } ?? []
+        guard let settings else { return [] }
+        let (device, connection) = (id, settings.connection)
+        return SettingsEditing.plannedPackets(
+            settings, pending: pending, other: other, caps: caps,
+            // each write sees the mouse as the earlier ones left it (the core reads it again right before each write)
+            packets: { change, current in
+                try RustCore.packets(Edit(change), device: device, settings: try? JSONEncoder().encode(current),
+                                     connection: connection)
+            },
+            save: RustCore.saveLine(device: device, connection: connection))
     }
 
     // MARK: Apply
@@ -113,7 +122,7 @@ final class MousePageState: ObservableObject {
         for (i, change) in work.enumerated() {
             let result = demo
                 ? demoResult(change, caps: caps)   // nothing is sent
-                : CoreSwitch.writeMouse(change, save: i == work.count - 1, device: device)
+                : RustCore.writeMouse(change, save: i == work.count - 1, device: device)
             results.append((change, result))
             if result.status != .ok { break }
         }

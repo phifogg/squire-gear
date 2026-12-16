@@ -18,7 +18,7 @@ struct FirmwarePage: View {
                 }
                 .onChange(of: daily) { _ in updates.checkFirmwareIfDue() }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(updates.isCheckingFirmware ? "Checking…" : Firmware.statusLine(updates.firmwareState))
+                    Text(updates.isCheckingFirmware ? "Checking…" : Firmware.statusLine(updates.firmwareState, rules: RustCore.firmwareRules))
                     if let error = updates.firmwareError {
                         Text(error).font(.caption).foregroundStyle(.red)
                     }
@@ -57,7 +57,7 @@ struct FirmwarePage: View {
             } header: {
                 Text("Versions")
             } footer: {
-                Text(Firmware.howToUpdate + " Squire does not install firmware.").foregroundStyle(.secondary)
+                Text(firmwareHowToUpdate() + " Squire does not install firmware.").foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -83,9 +83,10 @@ struct FirmwarePage: View {
     }
 
     private var rows: [Firmware.Row] {
-        let installed = Dictionary(uniqueKeysWithValues: DeviceModels.bundled.ids.compactMap { id in
+        let installed = Dictionary(uniqueKeysWithValues: RustCore.models.ids.compactMap { id in
             store.firmware(of: id).map { (id, $0) }
         })
-        return Firmware.pageRows(DeviceModels.bundled, state: updates.firmwareState, installed: installed)
+        return Firmware.pageRows(RustCore.models, state: updates.firmwareState, installed: installed,
+                                  rules: RustCore.firmwareRules)
     }
 }

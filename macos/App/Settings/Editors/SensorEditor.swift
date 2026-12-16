@@ -1,7 +1,7 @@
 import SwiftUI
 import SquireCore
 
-/// Polling (51 31 04), lift-off and surface (51 35), angle snapping and tuning (51 31 06 / 0b); debounce shown only.
+/// Polling, lift-off and surface, angle snapping and tuning; debounce shown only.
 struct SensorEditor: View {
     @ObservedObject var page: MousePageState
     let settings: MouseSettings
@@ -17,7 +17,7 @@ struct SensorEditor: View {
             }
         } else {
             InfoRow("Polling rate", settings.pollingHz.map { "\($0) Hz" } ?? "–",
-                    subtitle: "raw 0x\(ReplyParser.hex([settings.pollingRaw ?? 0]))")
+                    subtitle: "raw 0x\(String(format: "%02x", settings.pollingRaw ?? 0))")
         }
         if SettingsEditing.canEditLiftoff(settings, caps: page.caps), let liftoff = preview.liftoff {
             Picker(selection: Binding(get: { liftoff }, set: { value in page.editOther { $0.liftoff = value } })) {

@@ -1585,3 +1585,59 @@ fn mouse_command_is_refused_on_the_keyboard_path() {
     assert!(s.write_verified(&fake, &built, KB, false, false).is_err());
     assert!(!fake.sent(1, 3).iter().any(|c| c.starts_with("51")));
 }
+
+// --- batteries without a device ---------------------------------------------------------------------------------
+
+fn protocol_json() -> Value {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../protocol.json");
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// Every battery vector of protocol.json reads as its `expect` from the reply alone (`--demo`).
+#[test]
+fn battery_from_a_captured_reply() {
+    let s = sessions();
+    let p = protocol_json();
+    let vectors = p["vectors"].as_array().unwrap();
+    assert!(vectors.len() >= 6);
+    for v in vectors {
+        let device = if v["device"] == "keyboard" { KB } else { MS };
+        let connection = if v["connection"] == "wired" {
+            Connection::Wired
+        } else {
+            Connection::Omni
+        };
+        let reply = hex::parse(v["reply"].as_str().unwrap()).unwrap();
+        let b = s.battery_from_reply(device, connection, &reply).unwrap();
+        let expect = &v["expect"];
+        assert_eq!(b.status, "ok", "{v}");
+        assert_eq!(Some(json!(b.percent)), expect.get("percent").cloned(), "{v}");
+        assert_eq!(json!(b.charging), expect["charging"], "{v}");
+        assert_eq!(json!(b.low_warning), expect["low_warning"], "{v}");
+        assert_eq!(b.connection, connection.as_str());
+    }
+    let other = s.battery_from_reply(MS, Connection::Omni, &[0x03, 0x12, 0x01]).unwrap();
+    assert_eq!(other.status, "error", "a reply to another query");
+}
+
+/// The GATT captures read as their `expect`; 0 is asleep, above 100 or nothing an error.
+#[test]
+fn gatt_battery_levels() {
+    let registry = Registry::bundled().unwrap();
+    let p = protocol_json();
+    for c in p["bluetooth"]["captures"].as_array().unwrap() {
+        if c["characteristic"] != "2A19" {
+            continue;
+        }
+        let device = if c["device"] == "keyboard" { KB } else { MS };
+        let level = hex::parse(c["value"].as_str().unwrap()).unwrap();
+        let b = squire_core::bluez::gatt_battery(&registry, device, &level).unwrap();
+        assert_eq!(json!(b.percent), c["expect"]["percent"]);
+        assert_eq!((b.connection.as_str(), b.status.as_str()), ("bluetooth", "ok"));
+    }
+    let status = |level: &[u8]| squire_core::bluez::gatt_battery(&registry, MS, level).unwrap().status;
+    assert_eq!(status(&[0]), "asleep");
+    assert_eq!(status(&[101]), "error");
+    assert_eq!(status(&[]), "error");
+    assert!(squire_core::bluez::gatt_battery(&registry, "no-such-model", &[50]).is_none());
+}

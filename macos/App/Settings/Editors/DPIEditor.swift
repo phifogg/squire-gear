@@ -1,7 +1,7 @@
 import SwiftUI
 import SquireCore
 
-/// DPI stages (51 31 00..03), active stage (51 31 09) and stage count (51 31 0a).
+/// DPI stages, the active stage and the stage count.
 struct DPIEditor: View {
     @ObservedObject var page: MousePageState
     let settings: MouseSettings

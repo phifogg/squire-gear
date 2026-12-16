@@ -81,7 +81,7 @@ body:
         It lists the ASUS HID interfaces and sends nothing.
 
         - Linux: `squire --list`
-        - macOS: `Squire.app/Contents/Helpers/squire --list` (Squire.app in `~/Applications` or `/Applications`), or `swift run squire-probe` from `macos/` in a checkout
+        - macOS: `Squire.app/Contents/Helpers/squire --list` (Squire.app in `~/Applications` or `/Applications`), or `cargo run -q -p squire-cli -- --list` from `rust/` in a checkout
       render: text
     validations:
       required: true

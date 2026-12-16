@@ -1,9 +1,8 @@
 import Foundation
 import SquireCore
-import SquireHID
 import UserNotifications
 
-/// Polls keyboard and mouse in the background and publishes the result. Read-only: see HIDMouseReader.
+/// Polls keyboard and mouse in the background and publishes the result. Read-only: the Rust core reads.
 @MainActor
 final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = BatteryStore()
@@ -61,10 +60,10 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
     func refresh() {
         guard !isRefreshing else { return }
         isRefreshing = true
-        // Device reads block for up to ~1 s (either core): keep them off the main thread.
+        // Device reads block for up to ~1 s: keep them off the main thread.
         let bluetooth = self.bluetooth
         pollQueue.async {
-            let batteries = CoreSwitch.poll(bluetooth: bluetooth)
+            let batteries = RustCore.poll(bluetooth: bluetooth)
             DispatchQueue.main.async { self.apply(batteries) }
         }
     }
@@ -74,11 +73,11 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
         lastUpdate = Date()
         self.batteries = batteries
         guard UserDefaults.standard.bool(forKey: Self.notifyKey) else { return }
-        let outcome = CoreSwitch.lowBattery(batteries, state: notificationState)
+        let outcome = RustCore.lowBattery(batteries, notified: notificationState.notified)
         for notice in outcome.notices {
             post(title: notice.title, body: notice.body, identifier: "low-\(notice.device)")
         }
-        saveState(outcome.state)
+        saveState(NotificationState(notified: outcome.notified))
     }
 
     private func post(title: String, body: String, identifier: String) {
@@ -102,52 +101,37 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
     /// The daily check, only when the user turned it on.
     func checkFirmwareIfDue() {
         guard UserDefaults.standard.bool(forKey: Self.checkFirmwareKey),
-              Firmware.isDue(firmwareState, now: Date().timeIntervalSince1970) else { return }
+              RustCore.firmwareIsDue(firmwareState, now: Date().timeIntervalSince1970) else { return }
         checkFirmware(manual: false)
     }
 
-    /// Reads the installed versions (the settings reads, read-only) on the poll queue, then asks Gear Link once.
+    /// Reads the installed versions (the settings reads, read-only) and asks Gear Link once, on the poll queue.
     /// `manual` (Check now in the settings window): a failure is shown there (`firmwareError`). New versions are
     /// notified either way, once each.
     func checkFirmware(manual: Bool) {
         guard !isCheckingFirmware else { return }
         isCheckingFirmware = true
-        let models = DeviceModels.bundled
         pollQueue.async {
-            var installed: [String: Firmware.Installed] = [:]
-            for model in models.devices where model.firmwareUpdates != nil {
-                switch model.batteryKind {
-                case .mouse:
-                    let s = CoreSwitch.readMouseSettings(model.id)
-                    installed[model.id] = Firmware.Installed(firmware: s.firmware, receiverFirmware: s.receiverFirmware)
-                case .keyboard:
-                    let s = CoreSwitch.readKeyboardSettings(model.id)
-                    installed[model.id] = Firmware.Installed(firmware: s.firmware, receiverFirmware: s.receiverFirmware)
-                case nil:
-                    break
-                }
-            }
-            Task { @MainActor in await self.finishFirmwareCheck(installed: installed, manual: manual) }
+            let result = Result { try RustCore.checkFirmware() }
+            Task { @MainActor in self.finishFirmwareCheck(result, manual: manual) }
         }
     }
 
-    private func finishFirmwareCheck(installed: [String: Firmware.Installed], manual: Bool) async {
-        let models = DeviceModels.bundled
+    private func finishFirmwareCheck(_ result: Result<[Firmware.Check], Error>, manual: Bool) {
         let now = Date().timeIntervalSince1970
         var state = firmwareState
-        do {
-            let published = try await CoreSwitch.fetchFirmware()
-            let checks = Firmware.compare(models, installed: installed, published: published)
-            let fresh = Firmware.record(checks, in: &state, now: now)
+        switch result {
+        case .success(let checks):
+            let fresh = Firmware.record(checks, in: &state, now: now, rules: RustCore.firmwareRules)
             for check in fresh {
-                let text = Firmware.notice(check)
+                let text = RustCore.firmwareNotice(check)
                 post(title: text.title, body: text.body, identifier: "firmware-\(check.device)")
             }
-            firmwareError = Firmware.succeeded(checks) || !manual ? nil
+            firmwareError = RustCore.firmwareRules.succeeded(checks) || !manual ? nil
                 : "No device answered (asleep or not connected?). Move the mouse, then check again."
-        } catch {
+        case .failure(let error):
             state.attempted = now   // retry in an hour
-            firmwareError = manual ? "Check failed: \(error.localizedDescription)" : nil
+            firmwareError = manual ? "Check failed: \(RustCore.message(error))" : nil
         }
         saveFirmwareState(state)
         isCheckingFirmware = false
@@ -192,4 +176,9 @@ final class BatteryStore: NSObject, ObservableObject, UNUserNotificationCenterDe
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .sound])
     }
+}
+
+/// Which devices have already been notified of a low battery (UserDefaults, between runs).
+private struct NotificationState: Equatable, Codable {
+    var notified: Set<String> = []
 }

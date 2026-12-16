@@ -73,7 +73,7 @@ body:
 
         - Linux: `squire --debug` (tray: `python3 linux/squire_tray.py --debug` from a checkout)
         - macOS: `Squire.app/Contents/Helpers/squire --debug` (Squire.app in `~/Applications` or `/Applications`),
-          or `swift run squire-probe` from `macos/` in a checkout
+          or `cargo run -q -p squire-cli -- --debug` from `rust/` in a checkout
       render: text
 
   - type: textarea

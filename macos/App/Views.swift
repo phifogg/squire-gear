@@ -7,7 +7,7 @@ import SquireCore
 func batteryColor(for battery: Battery) -> Color {
     guard let percent = battery.percent else { return .gray }
     if battery.charging { return .green }
-    if percent <= (battery.lowWarning ?? SquireProtocol.defaultLowWarning) { return .red }
+    if percent <= (battery.lowWarning ?? Int(defaultLowWarning())) { return .red }
     return percent <= 30 ? .orange : .accentColor
 }
 
@@ -31,7 +31,7 @@ struct MenuBarLabel: View {
     private var percentages: some View {
         HStack(spacing: 8) {
             // one part per model in devices.json order ("–" while it is not found), like the Linux tray label
-            ForEach(DeviceModels.bundled.devices, id: \.id) { model in
+            ForEach(RustCore.models.devices, id: \.id) { model in
                 part(model.batteryKind == .keyboard ? "keyboard" : "computermouse",
                      store.batteries.first { $0.device == model.id })
             }
@@ -98,7 +98,7 @@ struct PopoverView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Debug").font(.caption).bold().foregroundStyle(.secondary)
                     Text("Notifications: \(store.notificationStatus)").font(.caption).foregroundStyle(.secondary)
-                    Text("Core: \(CoreSwitch.label)").font(.caption).foregroundStyle(.secondary)
+                    Text("Core: \(RustCore.label)").font(.caption).foregroundStyle(.secondary)
                     HStack {
                         Button("Send test notification") { store.sendTestNotification() }
                         Button("Reset state") { store.resetNotificationState() }
@@ -196,7 +196,7 @@ struct DeviceRow: View {
         // Bluetooth reports only the level: no charging flag, no device warning level.
         if battery.connection == .bluetooth { return "\(connection) · level only, no charging state" }
         if battery.lowWarning == 0 { return "\(connection) · no low-battery warning" }
-        return "\(connection) · warning at \(battery.lowWarning ?? SquireProtocol.defaultLowWarning)%"
+        return "\(connection) · warning at \(battery.lowWarning ?? Int(defaultLowWarning()))%"
     }
 
     private var statusText: String {

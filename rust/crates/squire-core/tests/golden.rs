@@ -794,3 +794,38 @@ fn protocol_writes() {
         }
     }
 }
+
+/// tests/golden/ui.json: what the Mac app's Swift tests take from the core (the model list, each model's options and
+/// the `--demo` data from protocol.json), so they run without linking it. It must equal what the core gives;
+/// `SQUIRE_WRITE_UI=1 cargo test -p squire-core --test golden` rewrites it after a deliberate change.
+#[test]
+fn ui_fixture() {
+    use squire_core::api;
+    use squire_core::session::Sessions;
+    let sessions = Sessions::new(Registry::bundled().unwrap()).unwrap();
+    let parse = |text: String| -> Value { serde_json::from_str(&text).unwrap() };
+    let protocol: Value = serde_json::from_str(
+        &std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../protocol.json")).unwrap(),
+    )
+    .unwrap();
+    let options: serde_json::Map<String, Value> = sessions
+        .registry()
+        .devices()
+        .iter()
+        .map(|d| (d.id().to_owned(), parse(api::options_with(&sessions, d.id()).unwrap())))
+        .collect();
+    let ours = serde_json::json!({
+        "devices": parse(api::devices_with(&sessions).unwrap()),
+        "options": options,
+        "demo": parse(api::demo_with(&sessions, &protocol).unwrap()),
+    });
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../tests/golden/ui.json");
+    if std::env::var_os("SQUIRE_WRITE_UI").is_some() {
+        std::fs::write(&path, serde_json::to_string_pretty(&ours).unwrap() + "\n").unwrap();
+    }
+    assert_eq!(
+        ours,
+        golden("ui.json"),
+        "tests/golden/ui.json is out of date (SQUIRE_WRITE_UI=1 rewrites it)"
+    );
+}
