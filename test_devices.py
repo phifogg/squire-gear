@@ -374,14 +374,20 @@ class LayerTests(unittest.TestCase):
 
 
 class PackagingTests(unittest.TestCase):
-    """squire.py does not start without devices.json and squirelib/: every installer must copy them."""
+    """squire.py does not start without devices.json and squirelib/: the Linux installer must copy them."""
 
-    def test_installers_copy_the_model(self):
-        for script in ("install.sh", "linux/install.sh"):
-            text = (ROOT / script).read_text()
-            with self.subTest(script=script):
-                self.assertIn("devices.json", text)
-                self.assertIn("find squirelib -name '*.py'", text)   # subpackages too
+    def test_linux_installer_copies_the_model(self):
+        text = (ROOT / "linux/install.sh").read_text()
+        self.assertIn("devices.json", text)
+        self.assertIn("find squirelib -name '*.py'", text)   # subpackages too
+
+    def test_swiftbar_plugin_runs_the_rust_cli(self):
+        # macOS install.sh: no Python copy; the plugin runs the app's CLI or one built from the checkout
+        text = (ROOT / "install.sh").read_text()
+        self.assertIn('exec "\\$CLI" --swiftbar --notify', text)
+        self.assertIn("Contents/Helpers/squire", text)
+        self.assertIn("rust/scripts/build-macos-cli.sh", text)
+        self.assertNotIn("venv/bin/python", text)
 
     def test_nfpm_has_every_squirelib_file(self):
         text = (ROOT / "linux/packaging/nfpm.yaml").read_text()

@@ -26,7 +26,7 @@ jobs:
           python-version: "3.x"
       - run: pip install pyyaml          # for the packaging tests
       # Linux: the Rust core's Python module, so test_rust_core.py compares it with the Python builders (skipped
-      # without it, as on macOS, where the SwiftBar plugin keeps the Python core)
+      # without it, as on macOS)
       - if: runner.os == 'Linux'
         run: (cd rust && rustup toolchain install) && rust/scripts/build-linux-py.sh
       - run: python -m unittest -v
