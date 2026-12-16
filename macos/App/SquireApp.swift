@@ -4,11 +4,28 @@ import SquireCore
 @main
 struct SquireApp: App {
     @StateObject private var store = BatteryStore.shared
+    /// No menu bar item for a screenshot run or a second copy (a build or `--demo` run next to the installed app):
+    /// macOS keeps the slot of a second item of the same app after it quits, as an empty gap next to the first.
+    @State private var showsMenuBarItem = !(CommandLine.arguments.contains("--screenshot") || Self.anotherCopyRuns)
+
+    /// Another process with this bundle id, e.g. the installed app while a build runs.
+    private static let anotherCopyRuns: Bool = {
+        guard let id = Bundle.main.bundleIdentifier else { return false }
+        let me = ProcessInfo.processInfo.processIdentifier
+        return NSRunningApplication.runningApplications(withBundleIdentifier: id).contains { $0.processIdentifier != me }
+    }()
 
     init() {
         // Development aid: prints the Rust core's version and quits; sends nothing.
         if CommandLine.arguments.contains("--rust-core") {
             print("Rust core \(coreVersion())")
+            exit(0)
+        }
+        // a plain second launch has nothing to show: hand over to the copy already running
+        if Self.anotherCopyRuns && !CommandLine.arguments.contains("--settings")
+            && !CommandLine.arguments.contains("--screenshot") {
+            NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+                .first { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }?.activate()
             exit(0)
         }
         BatteryStore.shared.start()   // poll from launch, not only when the popover opens
@@ -81,7 +98,7 @@ struct SquireApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra {
+        MenuBarExtra(isInserted: $showsMenuBarItem) {
             PopoverView(store: store)
         } label: {
             MenuBarLabel(store: store)
