@@ -5,6 +5,7 @@
 mod output;
 mod writes;
 
+use std::io::Write;
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -16,6 +17,7 @@ use squire_core::firmware::{self, Installed};
 use squire_core::registry::{Connection, Kind, Registry};
 use squire_core::session::{path_repr, Sessions};
 use squire_core::text;
+use squire_core::transport::Transport;
 use squire_io::SystemTransport;
 
 /// Squire: battery and settings of ASUS ROG peripherals (Falchion RX Low Profile, Keris II Origin).
@@ -334,14 +336,32 @@ fn run(args: &Args) -> Result<u8, String> {
     if args.check_firmware {
         return Ok(check_firmware(&sessions, transport.as_ref(), args.json));
     }
+    let bluetooth = || read_bluetooth(&registry, log.as_ref());
+    reads(
+        args,
+        &sessions,
+        transport.as_ref(),
+        &bluetooth,
+        &mut std::io::stdout().lock(),
+    )
+}
+
+/// The reads (`--settings`, `--keyboard-settings`, the batteries with `--json`, `--swiftbar`, `--repeat`,
+/// `--notify`) on `transport`, printed to `out`. tests/golden/cli.json holds what they print against a fake Omni.
+fn reads(
+    args: &Args,
+    sessions: &Sessions,
+    transport: &dyn Transport,
+    bluetooth: &dyn Fn() -> Vec<Battery>,
+    out: &mut dyn Write,
+) -> Result<u8, String> {
+    let print = |out: &mut dyn Write, text: &str| writeln!(out, "{text}").map_err(|e| e.to_string());
     for (wanted, kind) in [(args.keyboard_settings, Kind::Keyboard), (args.settings, Kind::Mouse)] {
         if !wanted {
             continue;
         }
-        let device = device_of(kind)?;
-        let settings = sessions
-            .read_settings(transport.as_ref(), &device)
-            .map_err(|e| e.to_string())?;
+        let device = sessions.registry().by_kind(kind).map(|d| d.id().to_owned())?;
+        let settings = sessions.read_settings(transport, &device).map_err(|e| e.to_string())?;
         let caps = sessions.allowlist().capabilities(&device).ok_or("no capabilities")?;
         let text = match (&settings.mouse(), &settings.keyboard()) {
             (Some(m), _) if args.json => output::json(m, false),
@@ -350,36 +370,36 @@ fn run(args: &Args) -> Result<u8, String> {
             (_, Some(k)) => output::keyboard_settings(k),
             _ => unreachable!("settings are a mouse's or a keyboard's"),
         };
-        println!("{text}");
+        print(out, &text)?;
         return Ok(0);
     }
-    let bluetooth = || read_bluetooth(&registry, log.as_ref());
     if let Some(rounds) = args.repeat {
         for round in 1..=rounds.max(1) {
             let results = sessions
-                .read_all(transport.as_ref(), Some(&bluetooth))
+                .read_all(transport, Some(bluetooth))
                 .map_err(|e| e.to_string())?;
             let levels: Vec<String> = results
                 .iter()
                 .map(|b| format!("{} {} ({})", b.device, output::label(b, false), b.status))
                 .collect();
-            println!("{round}/{rounds}: {}", levels.join(", "));
+            print(out, &format!("{round}/{rounds}: {}", levels.join(", ")))?;
         }
         return Ok(0);
     }
     let results = sessions
-        .read_all(transport.as_ref(), Some(&bluetooth))
+        .read_all(transport, Some(bluetooth))
         .map_err(|e| e.to_string())?;
     if args.notify {
         notify_low_battery(&results);
     }
-    if args.json {
-        println!("{}", output::json(&results, false));
+    let text = if args.json {
+        output::json(&results, false)
     } else if args.swiftbar {
-        println!("{}", output::swiftbar(&results));
+        output::swiftbar(&results)
     } else {
-        println!("{}", output::battery_lines(&results));
-    }
+        output::battery_lines(&results)
+    };
+    print(out, &text)?;
     Ok(0)
 }
 
@@ -396,10 +416,46 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use clap::CommandFactory;
+    use clap::{CommandFactory, Parser};
+    use serde_json::Value;
+    use squire_core::registry::Registry;
+    use squire_core::session::Sessions;
+    use squire_core::testing::FakeOmni;
 
     #[test]
     fn arguments_are_consistent() {
         super::Args::command().debug_assert();
+    }
+
+    /// The reads print what tests/golden/cli.json holds: a fake Omni with both devices on it (protocol.json
+    /// captures), no Bluetooth. The file was written from squire.py; since phase 8 it is this CLI's reference.
+    #[test]
+    fn reads_print_the_golden_output() {
+        let golden: Value =
+            serde_json::from_str(include_str!("../../../../tests/golden/cli.json")).expect("cli.json parses");
+        let runs = golden["runs"].as_array().expect("runs");
+        assert!(runs.len() >= 7, "a run went missing");
+        for run in runs {
+            let argv: Vec<&str> = run["argv"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|a| a.as_str().unwrap())
+                .collect();
+            let args = super::Args::try_parse_from(std::iter::once("squire").chain(argv.iter().copied())).unwrap();
+            let sessions = Sessions::new(Registry::bundled().unwrap()).unwrap();
+            let omni = FakeOmni::with(&[("keyboard", "keyboard_settings"), ("mouse", "mouse_settings")]);
+            let mut out = Vec::new();
+            let code = super::reads(&args, &sessions, &omni, &Vec::new, &mut out).unwrap();
+            let text = String::from_utf8(out).unwrap();
+            assert_eq!(i64::from(code), run["exit"].as_i64().unwrap(), "{argv:?}");
+            if let Some(json) = run.get("json") {
+                let printed: Value = serde_json::from_str(&text).unwrap();
+                assert_eq!(&printed, json, "{argv:?}");
+            } else {
+                let lines: Vec<Value> = text.lines().map(|l| Value::String(l.to_owned())).collect();
+                assert_eq!(&Value::Array(lines), &run["stdout"], "{argv:?}");
+            }
+        }
     }
 }

@@ -16,7 +16,7 @@ import squire_settings as ui  # noqa: E402
 import squire_tray as tray  # noqa: E402
 import squire  # noqa: E402
 from squirelib import (  # noqa: E402,F401
-    capabilities, core, lighting_memory, notify, protocol, registry, routes, session, settings, swiftbar, transport)
+    capabilities, core, lighting_memory, notify, protocol, registry, routes, session, settings, transport)
 from squirelib.capabilities import kb_lighting  # noqa: E402,F401
 from squirelib.transport import bluez  # noqa: E402,F401
 import squirelib.bluetooth  # noqa: E402,F401  (bluetooth, presets, state, writes: fully qualified, the tests use

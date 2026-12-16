@@ -12,8 +12,8 @@ Open an issue with the [**New device**](https://github.com/phifogg/squire-gear/i
 2. **`squire --list` output**, once for each way the device connects, with the device awake (move the
    mouse or press a key first). This lists the ASUS HID interfaces (product ID, interface, usage
    pages) and **sends nothing to the device**.
-   - Linux: `squire --list` (from the .deb / .rpm or `linux/install.sh`), or `python3 squire.py --list`
-     in a checkout.
+   - Linux: `squire --list` (from the .deb / .rpm or `linux/install.sh`), or
+     `cargo run -q -p squire-cli -- --list` in `rust/` of a checkout.
    - macOS: with Squire.app installed,
      ```sh
      ~/Applications/Squire.app/Contents/Helpers/squire --list   # or /Applications/...

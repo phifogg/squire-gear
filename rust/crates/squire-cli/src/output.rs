@@ -246,3 +246,48 @@ pub fn mouse_settings(s: &MouseSettings, caps: &DeviceCapabilities) -> String {
     ));
     lines.join("\n")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::swiftbar;
+    use squire_core::battery::Battery;
+
+    fn battery(kind: &str, name: &str, percent: Option<u8>, status: &str) -> Battery {
+        Battery {
+            device: kind.into(),
+            name: name.into(),
+            connection: "omni".into(),
+            percent,
+            charging: false,
+            status: status.into(),
+            low_warning: None,
+            raw: String::new(),
+            kind: kind.into(),
+        }
+    }
+
+    /// The lowest level colours the title: red at 15 % and below.
+    #[test]
+    fn swiftbar_title_and_low_colour() {
+        let out = swiftbar(&[
+            battery("keyboard", "ROG Falchion RX LP", Some(82), "ok"),
+            battery("mouse", "ROG Keris II Origin", Some(12), "ok"),
+        ]);
+        let first = out.lines().next().unwrap();
+        assert!(first.contains("82%") && first.contains("12%"), "{first}");
+        assert!(first.contains("color=red"), "{first}");
+        assert!(out.contains("sfimage=computermouse"), "{out}");
+    }
+
+    #[test]
+    fn swiftbar_asleep_device() {
+        let out = swiftbar(&[battery("mouse", "ROG Keris II Origin", None, "asleep")]);
+        assert!(out.lines().next().unwrap().contains(":computermouse: –"), "{out}");
+        assert!(out.contains("asleep"), "{out}");
+    }
+
+    #[test]
+    fn swiftbar_nothing_found() {
+        assert!(swiftbar(&[]).contains("No ASUS devices"));
+    }
+}
