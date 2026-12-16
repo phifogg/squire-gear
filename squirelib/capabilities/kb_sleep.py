@@ -31,4 +31,5 @@ class KbSleep(Capability):
 
     def change(self, minutes: Optional[int]) -> Change:
         return Change(self.command(minutes), (self.read_name,), lambda s: {"sleep_minutes": s.sleep_minutes},
-                      lambda after, _: after == {"sleep_minutes": minutes})
+                      lambda after, _: after == {"sleep_minutes": minutes},
+                      edit={"kind": "kb_sleep", "minutes": minutes})

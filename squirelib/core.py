@@ -2,10 +2,14 @@
 sessions (every packet goes through SESSIONS.packet, the allowlist gate) and the reads and writes built on them.
 
 Devices are named by their model id ("keris-ii-origin") everywhere state is kept (sessions, capabilities, batteries);
-kind is only for icons and wording. KEYBOARD / MOUSE are the one model of each kind Squire supports today."""
+kind is only for icons and wording. KEYBOARD / MOUSE are the one model of each kind Squire supports today.
+
+The device reads, Apply (apply_change) and the firmware request run in the Rust core when squirelib/rust.py finds it
+(squire_rust, built from this version; SQUIRE_CORE=python picks this Python core); a fake device (`hid`) and dry
+runs always use the Python core."""
 from typing import Callable, Optional
 
-from . import capabilities, registry, routes, session
+from . import capabilities, registry, routes, rust, session
 from .session import Battery, WriteResult
 from .settings import KeyboardSettings, MouseSettings
 from .state import IS_LINUX
@@ -113,7 +117,7 @@ def read_mouse_settings(debug: bool = False, hid=None) -> MouseSettings:
     """Current settings of the Keris II Origin (active profile only; never switches profiles).
 
     Sends only the read commands in MOUSE_SETTINGS_QUERIES plus the battery query."""
-    return SESSIONS.read_settings(MOUSE.id, debug, hid)
+    return read_settings(MOUSE.id, debug, hid)
 
 
 def parse_keyboard_settings(s: KeyboardSettings, name: str, p: bytes) -> None:
@@ -124,7 +128,15 @@ def parse_keyboard_settings(s: KeyboardSettings, name: str, p: bytes) -> None:
 
 
 def read_keyboard_settings(debug: bool = False, hid=None) -> KeyboardSettings:
-    return SESSIONS.read_settings(KEYBOARD.id, debug, hid)
+    return read_settings(KEYBOARD.id, debug, hid)
+
+
+def read_settings(device: str, debug: bool = False, hid=None):
+    """Current settings of the device with this model id (active profile only; never switches profiles), in the
+    Rust core when it answers."""
+    if hid is None and rust.module():
+        return rust.read_settings(device, DEVICES.by_id(device).kind, debug)
+    return SESSIONS.read_settings(device, debug, hid)
 
 
 # --- Sessions (squirelib/session.py): every packet is built by SESSIONS.packet, the allowlist gate ---
@@ -146,7 +158,10 @@ def _read_all(debug: bool = False, hid=None) -> list[Battery]:
 def read_all(debug: bool = False, hid=None, bluetooth: Optional[Callable[[bool], list]] = None) -> list[Battery]:
     """HID first (Omni, cable); Bluetooth only fills in a device without a HID value.
 
-    bluetooth: reader for the Bluetooth levels; default read_bluetooth on Linux when no fake hid is given."""
+    bluetooth: reader for the Bluetooth levels; default read_bluetooth on Linux when no fake hid is given. The Rust
+    core, when it answers, reads both itself (hidraw, then BlueZ)."""
+    if hid is None and bluetooth is None and rust.module():
+        return rust.read_all(debug)
     with device_lock():
         results = _read_all(debug, hid)
     if bluetooth is None and hid is None and IS_LINUX:
@@ -166,6 +181,9 @@ def merge_bluetooth(hid: list[Battery], bluetooth: list[Battery]) -> list[Batter
 def apply_change(change, device: str, save: bool = False, dry_run: bool = False, debug: bool = False,
                  hid=None) -> WriteResult:
     """Run one capability Change (caps[...].change(...)) through write_verified on the device with this model id:
-    awake check, read, write, read back, save only on a match. The settings window and squirelib.writes use it."""
+    awake check, read, write, read back, save only on a match. The settings window and squirelib.writes use it.
+    The Rust core runs it when it answers and the change carries its edit (every capability's does)."""
+    if hid is None and not dry_run and change.edit is not None and rust.module():
+        return rust.write(device, change.edit, save, debug)
     return write_verified(change.command, change.reads, change.extract, change.matches, save, dry_run, debug, hid,
                           device=device)

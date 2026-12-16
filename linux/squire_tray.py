@@ -21,7 +21,7 @@ except ImportError:  # running from the repository: squire.py lives one folder u
 
 import json  # noqa: E402
 
-from squirelib import core, firmware, notify  # noqa: E402  (squirelib/ sits next to squire.py)
+from squirelib import core, firmware, notify, rust  # noqa: E402  (squirelib/ sits next to squire.py)
 from squirelib.routes import connection_label  # noqa: E402
 from squirelib.session import Battery  # noqa: E402
 from squirelib.state import state_dir  # noqa: E402
@@ -398,7 +398,7 @@ def run() -> int:
                 checks, fresh, error = [], [], None
                 try:
                     checks, fresh = firmware.run(core.DEVICES.devices, receivers,
-                                                 lambda model: core.SESSIONS.read_settings(model, DEBUG), time.time())
+                                                 lambda model: core.read_settings(model, DEBUG), time.time())
                 except Exception as e:  # network, server or device: report, keep the app alive
                     error = str(e)
                 GLib.idle_add(self.firmware_done, checks, fresh, error)
@@ -483,6 +483,8 @@ def main() -> int:
     if lock is None:
         print("Squire is already running.", file=sys.stderr)
         return 0
+    if DEBUG:   # which core reads (squirelib/rust.py): the Rust one unless SQUIRE_CORE=python or its module is missing
+        print(f"squire: core {rust.name()}" + (f" ({rust.why_not})" if rust.why_not else ""), file=sys.stderr)
     return run()
 
 

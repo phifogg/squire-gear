@@ -33,7 +33,7 @@ from squirelib.board import read_board  # noqa: E402
 from squirelib.capabilities import kb_lighting  # noqa: E402
 from squirelib.core import (  # noqa: E402
     BLUETOOTH_PIDS, CAPABILITIES, DEVICES, KEYBOARD, MOUSE, SESSIONS, VID, read_all, read_keyboard_settings,
-    read_mouse_settings)
+    read_mouse_settings, read_settings)
 from squirelib import firmware  # noqa: E402
 from squirelib.notify import check_low_battery  # noqa: E402
 from squirelib.presets import builtin_key_presets, delete_key_preset, key_presets, save_key_preset  # noqa: E402
@@ -94,7 +94,7 @@ def check_firmware(debug: bool = False, as_json: bool = False) -> int:
     """--check-firmware: the installed versions (settings reads) against ASUS Gear Link. Asks the server only here."""
     receivers = {rid: r["name"] for rid, r in DEVICES.receivers.items()}
     try:
-        checks, _ = firmware.run(DEVICES.devices, receivers, lambda model: SESSIONS.read_settings(model, debug),
+        checks, _ = firmware.run(DEVICES.devices, receivers, lambda model: read_settings(model, debug),
                                  time.time())
     except (OSError, ValueError) as error:
         print(f"firmware check failed: {error}", file=sys.stderr)

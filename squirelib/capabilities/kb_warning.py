@@ -30,4 +30,5 @@ class KbWarning(Capability):
 
     def change(self, percent: int) -> Change:
         return Change(self.command(percent), (self.read_name,), lambda s: {"low_warning": s.low_warning},
-                      lambda after, _: after == {"low_warning": percent})
+                      lambda after, _: after == {"low_warning": percent},
+                      edit={"kind": "kb_warning", "percent": percent})

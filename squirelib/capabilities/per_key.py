@@ -79,4 +79,6 @@ class PerKey(Capability):
     def change(self, colours: dict) -> Change:
         """Nothing to read back except the effect in 12 00 [9]; the profile must stay the same."""
         return Change(self.packets(colours), ("profile",), lambda s: {"light_mode": s.light_mode, "profile": s.profile},
-                      lambda after, before: bool(after and before) and after["profile"] == before["profile"])
+                      lambda after, before: bool(after and before) and after["profile"] == before["profile"],
+                      edit={"kind": "kb_keys",
+                            "colours": {str(key): "#" + bytes(colour).hex() for key, colour in colours.items()}})

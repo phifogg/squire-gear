@@ -102,7 +102,8 @@ class Dpi(Capability):
 
         def matches(after, before):
             return bool(after and before) and after == {"dpi_xy": [dpi, dpi], "color": (color or before["color"]).lower()}
-        return Change(build, ("dpi_xy", "dpi_colors"), extract, matches)
+        return Change(build, ("dpi_xy", "dpi_colors"), extract, matches,
+                      edit={"kind": "dpi", "stage": stage, "dpi": dpi, "color": color})
 
     @staticmethod
     def _stages(s):
@@ -117,7 +118,8 @@ class Dpi(Capability):
                 raise ValueError(f"stage {stage} is not one of the {before['dpi_stage_count']} on the DPI button")
             return self.active_stage_command(stage)
         return Change(build, ("profile",), self._stages,
-                      lambda after, before: bool(after and before) and after == {**before, "dpi_stage": stage})
+                      lambda after, before: bool(after and before) and after == {**before, "dpi_stage": stage},
+                      edit={"kind": "active_stage", "stage": stage})
 
     def stage_count_change(self, count: int) -> Change:
         """How many stages the DPI button cycles through, read back from 12 00 [18]. Never fewer than the active
@@ -129,4 +131,5 @@ class Dpi(Capability):
                 raise ValueError(f"stage {before['dpi_stage']} is active: choose it or a lower one first")
             return self.stage_count_command(count)
         return Change(build, ("profile",), self._stages,
-                      lambda after, before: bool(after and before) and after == {**before, "dpi_stage_count": count})
+                      lambda after, before: bool(after and before) and after == {**before, "dpi_stage_count": count},
+                      edit={"kind": "stage_count", "count": count})

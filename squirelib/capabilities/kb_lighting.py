@@ -230,4 +230,5 @@ class KbLighting(Capability):
         """Write a normalised value; the read-back is the effect in 12 00 [9] (same profile, new effect)."""
         read = self.effect_read(value["effect"])
         return Change(self.packets(value), ("profile",), lambda s: {"light_mode": s.light_mode, "profile": s.profile},
-                      lambda after, before: bool(after and before) and after == {**before, "light_mode": read})
+                      lambda after, before: bool(after and before) and after == {**before, "light_mode": read},
+                      edit={"kind": "kb_lighting", "light": dict(value)})

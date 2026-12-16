@@ -32,11 +32,13 @@ class Change:
     """One write as its capability describes it. `command`: the bytes, a list of chunks sent in order (each echoed
     before the next), or a function of the value read just before (lift-off keeps the surface it reads). `reads`:
     the read names whose replies show the setting; `extract(settings)` picks the value from them, `matches(after,
-    before)` judges the read-back."""
+    before)` judges the read-back. `edit`: the same write for the Rust core (squire_core::edit's JSON, {"kind":
+    "led", ...}); squirelib.core.apply_change sends that when the Rust core answers (squirelib/rust.py)."""
     command: Union[bytes, list, Callable]
     reads: tuple
     extract: Callable
     matches: Callable
+    edit: Optional[dict] = None
 
     def commands(self, before=None) -> list:
         """Every packet this change sends, in order. A command built from the value read just before needs
