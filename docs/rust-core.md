@@ -649,17 +649,14 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
 - Tests: squire-py on a fake Omni (settings JSON = the dataclass fields in order, a write read back and saved, a
   refused edit sends nothing); test_rust_core.py: the switch, the routing, and 224 edits over every model's
   parameters building the same packets in both cores (CI builds the module on Linux).
-- On the devices (Linux, Omni, 2026-12-15): batteries and both settings reads identical in both cores, devices awake;
-  every write kind once via core.apply_change on the Rust core (mouse LED, power, polling, angle snapping / tuning,
-  lift-off, surface, DPI, active stage, stage count; keyboard sleep, warning, lighting, per-key), each read back and
-  restored, one save per device (`50 03`, `50 55`) after the restore; final read equal to the first.
-- Open: wired and Bluetooth reads, the .deb in daily use (tray + Settings…), the Swift app build with the moved
-  `Edit` (squire-ffi), the SwiftBar plugin on the Rust CLI (macOS).
-- Read on the owner's Linux machine (2026-12-15, Omni, both devices asleep): batteries and both settings reads
-  identical in both cores. Open: the same with both devices awake, on the cable and over Bluetooth; Apply in the
-  window on the Rust core (every write kind once, restored); the .deb installed (tray + Settings…, a day in the top
-  bar).
-- Open in this phase: the SwiftBar plugin on the Rust CLI instead of the Python venv (macOS).
+- On the devices (owner's Linux machine, 2026-12-15/16, awake): batteries and both settings reads identical in both
+  cores via the Omni and on the cable (each device), and the keyboard's battery over Bluetooth (BlueZ); the mouse on
+  Bluetooth was skipped (same code path). Every write kind once via core.apply_change on the Rust core, via the Omni
+  and on the cable (mouse LED, power, polling, angle snapping / tuning, lift-off, surface, DPI, active stage, stage
+  count; keyboard sleep, warning, lighting, per-key), each read back and restored, one save per device and route
+  (`50 03`, `50 55`) after the restore; final read equal to the first.
+- Open: the .deb in daily use (tray + Settings…, a day in the top bar), the Swift app build with the moved `Edit`
+  (squire-ffi, macOS CI), the SwiftBar plugin on the Rust CLI instead of the Python venv (macOS).
 
 ### Phase 8: retire the old cores
 - Remove the Python core (or keep only the PyO3 shim) and the Swift core; CLAUDE.md layout, checklist and README
