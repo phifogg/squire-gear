@@ -3,6 +3,7 @@
 //! save with the last saved one, and only if all of them matched.
 
 pub mod keyboard;
+pub mod keyboard_logic;
 pub mod mouse;
 pub mod mouse_logic;
 
@@ -28,8 +29,7 @@ pub enum Page {
     /// A mouse (pages/mouse.rs).
     Mouse(Box<mouse::MousePage>),
     /// A keyboard (pages/keyboard.rs).
-    #[allow(dead_code)] // read once step 3 ports the keyboard page
-    Keyboard(keyboard::KeyboardPage),
+    Keyboard(Box<keyboard::KeyboardPage>),
 }
 
 impl Page {
@@ -37,7 +37,7 @@ impl Page {
     pub fn new(model: &Model) -> Option<Self> {
         match model.kind.as_str() {
             "mouse" => Some(Self::Mouse(Box::new(mouse::MousePage::new(&model.id)))),
-            "keyboard" => Some(Self::Keyboard(keyboard::KeyboardPage::new(&model.id))),
+            "keyboard" => keyboard::KeyboardPage::new(&model.id).map(|p| Self::Keyboard(Box::new(p))),
             _ => None,
         }
     }
@@ -111,6 +111,7 @@ impl Page {
     pub fn work(&self, s: &Settings) -> Vec<Work> {
         match (self, s) {
             (Self::Mouse(p), Settings::Mouse(s)) => p.work(s),
+            (Self::Keyboard(p), Settings::Keyboard(_)) => p.work(),
             _ => Vec::new(),
         }
     }
@@ -119,14 +120,16 @@ impl Page {
     pub fn change_title(&self, key: &str) -> String {
         match self {
             Self::Mouse(p) => mouse_logic::change_title(&p.caps, key),
-            Self::Keyboard(_) => key.into(),
+            Self::Keyboard(_) => keyboard_logic::change_title(key).into(),
         }
     }
 
     /// Take a written and saved change over into the settings read.
     pub fn accept(&mut self, s: &mut Settings, work: &Work) {
-        if let (Self::Mouse(p), Settings::Mouse(s)) = (self, s) {
-            p.accept(s, work);
+        match (self, s) {
+            (Self::Mouse(p), Settings::Mouse(s)) => p.accept(s, work),
+            (Self::Keyboard(p), Settings::Keyboard(k)) => p.accept(k, work),
+            _ => {}
         }
     }
 
@@ -134,6 +137,7 @@ impl Page {
     pub fn apply_status(&self, s: &Settings) -> String {
         match (self, s) {
             (Self::Mouse(p), Settings::Mouse(s)) => mouse_logic::apply_status(&p.caps, s, &p.pending),
+            (Self::Keyboard(p), Settings::Keyboard(_)) => keyboard_logic::apply_status(&p.pending),
             _ => String::new(),
         }
     }
@@ -142,6 +146,7 @@ impl Page {
     pub fn planned(&self, s: &Settings) -> Vec<String> {
         match (self, s) {
             (Self::Mouse(p), Settings::Mouse(s)) => mouse_logic::planned_packets(&p.caps, s, &p.pending),
+            (Self::Keyboard(p), Settings::Keyboard(k)) => keyboard_logic::planned_packets(&p.caps, k, &p.pending),
             _ => Vec::new(),
         }
     }
@@ -150,13 +155,23 @@ impl Page {
     pub fn revert(&mut self) {
         match self {
             Self::Mouse(p) => p.pending = Default::default(),
-            Self::Keyboard(_) => {}
+            Self::Keyboard(p) => p.pending = Default::default(),
         }
     }
 
-    /// The toast after a successful Apply.
-    pub fn success_title(&self) -> String {
-        format!("Saved to the {}", self.noun())
+    /// The toast after a successful Apply of `work`.
+    pub fn success_title(&self, work: &[Work]) -> String {
+        match self {
+            Self::Keyboard(_) => keyboard::KeyboardPage::success_title(work),
+            Self::Mouse(_) => format!("Saved to the {}", self.noun()),
+        }
+    }
+
+    /// After a read: what the page derives from the settings (the keyboard's remembered lighting).
+    pub fn loaded(&mut self, s: &Settings, demo: bool) {
+        if let (Self::Keyboard(p), Settings::Keyboard(k)) = (self, s) {
+            p.loaded(k, demo);
+        }
     }
 }
 

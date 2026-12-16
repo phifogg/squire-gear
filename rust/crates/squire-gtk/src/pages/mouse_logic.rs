@@ -656,7 +656,7 @@ pub fn planned_packets(caps: &MouseCaps, s: &MouseSettings, pending: &Pending) -
     for (i, key) in keys.iter().enumerate() {
         let Some(edit) = pending.edit_of(key) else { continue };
         let before = pending.preview_of(caps, s, &keys[..i]);
-        match core::planned(&caps.id, &edit, &before) {
+        match core::planned(&caps.id, &edit, &before, &before.connection) {
             Ok(packets) => lines.extend(packets),
             Err(e) => lines.push(format!("{}: not sent ({e})", change_title(caps, key))),
         }
