@@ -15,6 +15,7 @@ use squire_core::session::WriteResult;
 use squire_core::settings::Settings;
 
 use crate::core::{self, Model, Reading};
+use crate::pages::keyboard::Shown as KeyboardShown;
 use crate::pages::{mouse::Shown, Page, Work};
 use crate::widgets::{icon_of, sidebar_text};
 
@@ -40,6 +41,9 @@ pub const CSS: &str = "
 .squire-callout.selected { outline: 2px solid @accent_bg_color; outline-offset: -2px; }
 .squire-line { min-height: 0; border-top: 1px dashed alpha(@view_fg_color, 0.45); }
 .squire-line.selected { border-top: 1px solid @accent_bg_color; }
+.squire-hotspot.outline-only.selected, .squire-hotspot.outline-only:hover { background: transparent; }
+.squire-vline { min-width: 0; border-left: 1px dashed alpha(@view_fg_color, 0.45); }
+.squire-vline.selected { border-left: 1px solid @accent_bg_color; }
 .squire-bytes { font-family: monospace; font-size: 0.9em; }
 ";
 
@@ -77,10 +81,10 @@ pub struct Live {
 
 /// The settings window.
 pub struct Window {
-    window: adw::ApplicationWindow,
+    pub(crate) window: adw::ApplicationWindow,
     content_view: adw::ToolbarView,
     banner: adw::Banner,
-    toasts: adw::ToastOverlay,
+    pub(crate) toasts: adw::ToastOverlay,
     refresh_button: gtk::Button,
     device_list: gtk::ListBox,
     pub(crate) options: Options,
@@ -228,6 +232,12 @@ impl Window {
             let mut st = self.state.borrow_mut();
             st.loading = false;
             st.reading = reading;
+            let State { pages, reading, .. } = &mut *st;
+            for (id, page) in pages.iter_mut() {
+                if let Some(s) = reading.settings.get(id) {
+                    page.loaded(s, self.options.demo);
+                }
+            }
         }
         self.refresh_button.set_sensitive(true);
         self.update_sidebar();
@@ -374,26 +384,26 @@ impl Window {
             self.show_status(&title, &text, Some(icon));
             return;
         }
-        if keyboard {
-            self.banner.set_revealed(false);
-            self.show_status(
-                "The keyboard page comes next",
-                "Phase 9 ports the keyboard page in its step 3; the Python window has it until then.",
-                Some(icon),
-            );
-            return;
-        }
-        let Some(Settings::Mouse(settings)) = settings else {
-            return;
-        };
         *self.live.borrow_mut() = Live::default();
-        let shown = Shown {
-            device: device.clone(),
-            settings,
-            battery,
+        let (stage, inspector) = match settings {
+            Some(Settings::Keyboard(settings)) if keyboard => {
+                let shown = KeyboardShown {
+                    device: device.clone(),
+                    settings,
+                    battery,
+                };
+                (self.keyboard_stage(&shown), self.keyboard_inspector(&shown))
+            }
+            Some(Settings::Mouse(settings)) => {
+                let shown = Shown {
+                    device: device.clone(),
+                    settings,
+                    battery,
+                };
+                (self.mouse_stage(&shown), self.mouse_inspector(&shown))
+            }
+            _ => return,
         };
-        let stage = self.mouse_stage(&shown);
-        let inspector = self.mouse_inspector(&shown);
         self.content_view
             .set_content(Some(&self.page_layout(&stage, &inspector)));
         self.update_preview();
@@ -428,6 +438,7 @@ impl Window {
             return;
         };
         self.mouse_preview(&device);
+        self.keyboard_preview(&device);
         let st = self.state.borrow();
         let (Some(page), Some(s)) = (st.pages.get(&device), st.reading.settings.get(&device)) else {
             return;
@@ -608,7 +619,7 @@ impl Window {
                     line
                 })
                 .collect();
-            (lines, page.success_title())
+            (lines, page.success_title(work))
         };
         if failure_lines.is_empty() {
             let demo = if self.options.demo { " (demo, nothing sent)" } else { "" };
@@ -657,6 +668,21 @@ impl Window {
             if mouse_zone {
                 self.select_mouse_zone(&device, zone);
                 return self.capture_later(400);
+            }
+            // a keyboard card not selected yet
+            let keyboard_zone = matches!(self.state.borrow().pages.get(&device),
+                Some(Page::Keyboard(p)) if zone.starts_with("kb_") && p.selected != *zone);
+            if keyboard_zone {
+                self.select_keyboard_zone(&device, zone);
+                return self.capture_later(400);
+            }
+            if zone == "keyboard" && self.keyboard_demo_edit(&device, &args[2..]) {
+                self.render();
+                if let Some(t) = &self.live.borrow().bytes_toggle {
+                    // per-key: the editor's rows instead of the bytes
+                    t.set_active(!args.iter().any(|a| a == "nobytes" || a == "perkey"));
+                }
+                return self.capture_later(600);
             }
             if args.iter().any(|a| a == "edit") && self.mouse_demo_edit(&device, zone) {
                 self.render();

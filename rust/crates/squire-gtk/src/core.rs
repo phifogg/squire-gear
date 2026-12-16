@@ -8,10 +8,12 @@ use std::sync::{Arc, OnceLock};
 use squire_core::api;
 use squire_core::battery::Battery;
 use squire_core::bluez::parse_bluez_objects;
-use squire_core::edit::Edit;
+use squire_core::capabilities::kb_lighting::{LightingOptions, LightingValue};
+use squire_core::edit::{Edit, LightingEdit};
+use squire_core::presets::KeyPreset;
 use squire_core::registry::Registry;
 use squire_core::session::{Sessions, WriteResult};
-use squire_core::settings::{MouseSettings, Settings};
+use squire_core::settings::Settings;
 
 /// protocol.json, built in: `--demo` shows its captures and sends nothing.
 const PROTOCOL: &str = include_str!("../../../../protocol.json");
@@ -147,17 +149,19 @@ fn read_demo() -> Reading {
 
 /// The packets `edit` sends to `device` when it holds `settings` (hex, each framed for the route it was read on,
 /// through the allowlist gate): Show bytes. `Err` = the core refuses the edit there.
-pub fn planned(device: &str, edit: &Edit, settings: &MouseSettings) -> Result<Vec<String>, String> {
+pub fn planned(
+    device: &str,
+    edit: &Edit,
+    settings: &impl serde::Serialize,
+    connection: &str,
+) -> Result<Vec<String>, String> {
     let sessions = sessions();
     let edit_json = serde_json::to_string(edit).map_err(|e| e.to_string())?;
     let settings_json = serde_json::to_string(settings).map_err(|e| e.to_string())?;
     let commands = api::planned_with(sessions, device, &edit_json, Some(&settings_json))
         .map_err(error_text)?
         .unwrap_or_default();
-    commands
-        .iter()
-        .map(|c| frame(device, &settings.connection, c))
-        .collect()
+    commands.iter().map(|c| frame(device, connection, c)).collect()
 }
 
 /// The save command of `device`, framed (Show bytes' last line).
@@ -207,7 +211,108 @@ pub fn write(device: &str, edit: &Edit, save: bool) -> WriteResult {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
-    sessions
+    let mut result = sessions
         .write_verified(transport.as_ref(), &change, device, save, false)
-        .unwrap_or_else(|e| fail(e.0))
+        .unwrap_or_else(|e| fail(e.0));
+    match edit {
+        Edit::KbLighting { light } => lighting_written(device, light, &mut result),
+        Edit::KbKeys { .. } if result.status == "ok" => {
+            let effect = result
+                .after
+                .as_ref()
+                .and_then(|a| a["light_mode"].as_str().map(str::to_owned));
+            result.message = format!(
+                "sent; effect now reads {}; key colours cannot be read back; lost at off/on",
+                effect.as_deref().unwrap_or("–")
+            );
+        }
+        _ => {}
+    }
+    result
+}
+
+/// After a keyboard lighting write: once saved, remember it for the profile read back (the keyboard cannot report
+/// its colour or brightness), and say that only the effect was read back.
+fn lighting_written(device: &str, light: &LightingEdit, result: &mut WriteResult) {
+    let profile = result.after.as_ref().and_then(|a| a["profile"].as_i64());
+    if let (true, Some(profile), Some(value)) = (
+        result.status == "ok" && result.saved,
+        profile,
+        lighting_value(device, light),
+    ) {
+        use squire_io::state::{read_state_file, write_state_file, KEYBOARD_LIGHTING};
+        let text =
+            squire_core::lighting_memory::remember(read_state_file(KEYBOARD_LIGHTING).as_deref(), profile, &value);
+        let _ = write_state_file(KEYBOARD_LIGHTING, &text);
+    }
+    if result.status == "ok" && result.message.is_empty() {
+        result.message = "effect read back; colour and brightness cannot be read from the keyboard".into();
+    }
+}
+
+/// A lighting edit as the keyboard gets it (checked and normalised), `None` if the core refuses it.
+pub fn lighting_value(device: &str, light: &LightingEdit) -> Option<LightingValue> {
+    let lighting = api::lighting_of(sessions(), device).ok()?;
+    lighting
+        .value(&light.effect, light.brightness, &lighting_options(light))
+        .ok()
+}
+
+/// The options of a lighting edit.
+pub fn lighting_options(light: &LightingEdit) -> LightingOptions {
+    LightingOptions {
+        color: light.color.clone(),
+        speed: light.speed.clone(),
+        gradient: light.gradient.clone(),
+        direction: light.direction.clone(),
+        thickness: light.thickness.clone(),
+        mode: light.mode.clone(),
+        color2: light.color2.clone(),
+        background: light.background.clone(),
+    }
+}
+
+/// The lighting Squire last saved to `profile` of keyboard `device`, if it still runs `effect`.
+pub fn remembered_lighting(device: &str, profile: Option<i64>, effect: Option<&str>) -> Option<LightingValue> {
+    let lighting = api::lighting_of(sessions(), device).ok()?;
+    let file = squire_io::state::read_state_file(squire_io::state::KEYBOARD_LIGHTING);
+    squire_core::lighting_memory::remembered(file.as_deref(), profile, effect, lighting)
+}
+
+/// The key presets of keyboard `device` for its layout: the saved ones, then the built-in ones, and the built-in
+/// names.
+pub fn key_presets(device: &str, iso: Option<bool>) -> (Vec<(String, KeyPreset)>, Vec<String>) {
+    let Ok(per_key) = api::per_key_of(sessions(), device) else {
+        return (Vec::new(), Vec::new());
+    };
+    let builtin = squire_core::presets::builtin_key_presets(per_key, iso);
+    let names: Vec<String> = builtin.iter().map(|(n, _)| n.clone()).collect();
+    let file = squire_io::state::read_state_file(squire_io::state::KEY_PRESETS);
+    let mut all: Vec<(String, KeyPreset)> = squire_core::presets::key_presets(file.as_deref(), per_key)
+        .into_iter()
+        .filter(|(name, _)| !names.contains(name))
+        .collect();
+    all.extend(builtin);
+    (all, names)
+}
+
+/// Save `keys` as preset `name` (a built-in or empty name is refused).
+pub fn save_key_preset(device: &str, name: &str, keys: &KeyPreset) -> Result<(), String> {
+    use squire_io::state::{read_state_file, write_state_file, KEY_PRESETS};
+    let per_key = api::per_key_of(sessions(), device).map_err(error_text)?;
+    let text = squire_core::presets::save_key_preset(read_state_file(KEY_PRESETS).as_deref(), name, keys, per_key)
+        .map_err(|e| e.0)?;
+    write_state_file(KEY_PRESETS, &text).map_err(|e| e.to_string())
+}
+
+/// Delete preset `name`.
+pub fn delete_key_preset(device: &str, name: &str) {
+    use squire_io::state::{read_state_file, write_state_file, KEY_PRESETS};
+    let Ok(per_key) = api::per_key_of(sessions(), device) else {
+        return;
+    };
+    if let Some(text) = squire_core::presets::delete_key_preset(read_state_file(KEY_PRESETS).as_deref(), name, per_key)
+    {
+        let _ = write_state_file(KEY_PRESETS, &text);
+    }
 }
