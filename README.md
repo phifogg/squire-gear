@@ -60,33 +60,24 @@ Per-key colours, mouse lights / DPI / sensor / power, and keyboard lighting effe
 
 ## Status
 
-Version 0.5.0. Tested on macOS with a Falchion RX Low Profile and a Keris II Origin.
-Battery percentage and charging state are confirmed for both devices, connected through the
-Omni receiver and over a USB cable.
+Version 0.8.0, tested on macOS and on Ubuntu 26.04 with GNOME with a Falchion RX Low Profile and a
+Keris II Origin, through the Omni receiver and over the USB cable. Every setting the window offers is
+confirmed on both devices: written, read back and saved. Over Bluetooth, the battery level of both
+devices is confirmed on both systems.
 
-Linux (since 0.2.1) is tested on Ubuntu 26.04 with GNOME, through the Omni receiver and over a
-USB cable (battery and settings reads for both devices, an LED write on the mouse).
+The macOS app (since 0.7), the `squire` command line tool and the Linux top bar app and settings
+window (since 0.8) share one core written in Rust. The Linux packages (amd64 and arm64) are installed
+and started on Debian 12, Ubuntu 22.04, 24.04 and 26.04 and Fedora for every release; arm64 and
+Fedora are not tested with the devices.
 
-The warning level for the notification is read from the device, so it follows changes made in
-Squire or Armoury Crate. If a reply carries no plausible level, 20 % is used; a level of
+The warning level for the low-battery notification is read from the device, so it follows changes
+made in Squire or Armoury Crate. If a reply carries no plausible level, 20 % is used; a level of
 "never" turns the notification off.
-
-The settings window (new in 0.3) is tested with the Keris II Origin on Linux through the Omni
-receiver and on macOS through the Omni receiver and the USB cable. Every setting it offers is
-confirmed on the device: written, read back and saved.
-
-The keyboard page (new in 0.4) is tested with the Falchion RX Low Profile through the Omni
-receiver on Linux and macOS. Every lighting effect and option, the sleep time and the
-low-battery warning are confirmed on the device; the bytes come from Armoury Crate captures.
-
-Per-key colours are confirmed on the device on Linux (through the Omni receiver and over the
-cable) and on macOS.
 
 Not tested yet:
 
 - Other ROG keyboards and mice. They may work if they use the same protocol, but the
   device IDs are not included.
-- Launch at login from a downloaded copy of the app.
 - Linux: desktops other than GNOME (KDE Plasma should work, it supports the same tray
   protocol).
 
