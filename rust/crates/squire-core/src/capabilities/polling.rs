@@ -61,6 +61,11 @@ impl Polling {
         self.params.rates.iter().map(|r| r.hz).collect()
     }
 
+    /// The code written for each of `write_hz()`, in the same order (the low 3 bits of the read).
+    pub fn write_codes(&self) -> Vec<u8> {
+        self.params.rates.iter().map(|r| r.value).collect()
+    }
+
     /// Poll at `hz`.
     pub fn command(&self, hz: i64) -> Result<Vec<u8>, Refused> {
         let rate = self

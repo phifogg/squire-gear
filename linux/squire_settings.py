@@ -36,7 +36,7 @@ from settings.pages.mouse import (  # noqa: E402,F401
 from settings.pages.keyboard import (  # noqa: E402,F401
     demo_keyboard, KEYBOARD_EFFECT_NAMES, same_effect, keyboard_effect_name, keyboard_groups, KB_ZONE_TITLES,
     keyboard_zone_summary, KB_KEYS, KB_SAVED_KEYS, KB_CHANGE_TITLES, kb_light_sent, kb_current, kb_edit, kb_changes,
-    kb_saved_changes, kb_key_colours, kb_change, kb_planned_packets, kb_apply_status,
+    kb_saved_changes, kb_change, kb_planned_packets, kb_apply_status,
     kb_preview)
 from settings.drawings.mouse import (  # noqa: E402,F401
     STAGE_W, STAGE_H, DRAWING, HOTSPOTS, CALLOUTS, LINES, CALLOUT_TITLES, CHIPS, _led_paint, SHIELD, mouse_svg)
@@ -79,9 +79,9 @@ def main() -> int:
         del args[i:i + 1 + len(common.SCREENSHOT)]
     common.DEMO = "--demo" in args
     common.PLAIN = "--plain" in args        # the plain page for every model (as for one without a drawing)
-    if "--debug" in args:   # which core reads and applies (squirelib/rust.py)
+    if "--debug" in args:   # the Rust core's module that reads and applies (squirelib/rust.py)
         from squirelib import rust
-        print(f"squire-settings {build.full_version()}: core {rust.name()}" + (f" ({rust.why_not})" if rust.why_not else ""), file=sys.stderr)
+        print(f"squire-settings {build.full_version()}: squire_rust {rust.module().version()}", file=sys.stderr)
     return run([sys.argv[0]] + [a for a in args if a not in ("--debug", "--demo", "--plain")])
 
 

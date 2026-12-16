@@ -22,8 +22,7 @@ except ImportError:  # running from the repository: squire.py lives one folder u
 import json  # noqa: E402
 
 from squirelib import build, core, firmware, notify, rust  # noqa: E402  (squirelib/ sits next to squire.py)
-from squirelib.routes import connection_label  # noqa: E402
-from squirelib.session import Battery  # noqa: E402
+from squirelib.results import Battery, connection_label  # noqa: E402
 from squirelib.state import state_dir  # noqa: E402
 
 APP_ID = "squire-gear"
@@ -116,9 +115,18 @@ def device_lines(b: Optional[Battery], fallback_name: str) -> list[str]:
     return [b.name, f"{bar(b.percent)}  {b.percent}%{(' ' + BOLT) if b.charging else ''}{state}", caption]
 
 
+def load_json(path: Path) -> dict:
+    """A JSON object from a file; {} when it is missing, unreadable or not an object."""
+    try:
+        data = json.loads(path.read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def load_settings(path: Path = SETTINGS_FILE) -> dict:
     settings = {"notify_when_low": True, "show_percentages": True}
-    data = notify._load_state(path)
+    data = load_json(path)
     for key in settings:
         if isinstance(data.get(key), bool):
             settings[key] = data[key]
@@ -389,16 +397,14 @@ def run() -> int:
         def maybe_check_firmware(self) -> None:
             """The daily check, only when the user turned it on in the settings window (state read every tick)."""
             state = firmware.load_state()
-            if self.checking_firmware or not firmware.daily(state) or not firmware.is_due(state, time.time()):
+            if self.checking_firmware or not firmware.daily(state) or not firmware.is_due(time.time()):
                 return
             self.checking_firmware = True
-            receivers = {rid: r["name"] for rid, r in core.DEVICES.receivers.items()}
 
             def worker():
                 checks, fresh, error = [], [], None
                 try:
-                    checks, fresh = firmware.run(core.DEVICES.devices, receivers,
-                                                 lambda model: core.read_settings(model, DEBUG), time.time())
+                    checks, fresh = firmware.run()
                 except Exception as e:  # network, server or device: report, keep the app alive
                     error = str(e)
                 GLib.idle_add(self.firmware_done, checks, fresh, error)
@@ -411,8 +417,8 @@ def run() -> int:
             if DEBUG:
                 print("squire: firmware", [(c.device, c.installed, c.published, c.update) for c in checks], error,
                       file=sys.stderr)
-            for c in fresh:
-                self.notifier.post(*firmware.notice(c), key=f"firmware-{c.device}")
+            for device, title, body in fresh:
+                self.notifier.post(title, body, key=f"firmware-{device}")
             return False
 
         def refresh(self) -> None:
@@ -483,8 +489,8 @@ def main() -> int:
     if lock is None:
         print("Squire is already running.", file=sys.stderr)
         return 0
-    if DEBUG:   # which core reads (squirelib/rust.py): the Rust one unless SQUIRE_CORE=python or its module is missing
-        print(f"squire {build.full_version()}: core {rust.name()}" + (f" ({rust.why_not})" if rust.why_not else ""), file=sys.stderr)
+    if DEBUG:   # the Rust core's module that reads (squirelib/rust.py)
+        print(f"squire {build.full_version()}: squire_rust {rust.module().version()}", file=sys.stderr)
     return run()
 
 

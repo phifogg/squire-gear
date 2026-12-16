@@ -17,24 +17,22 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
 squire.py          __version__ only (release.yml, install.sh, build-packages.sh read it with sed; tray and window
                    import it); the CLI is the Rust binary `squire` since phase 8 (rust/crates/squire-cli)
 devices.json       device models: ids, routes, commands + confirmation status, capability parameters + reply offsets
-protocol.json      real replies / writes captured from hardware = shared test vectors (Python and Swift tests)
-squirelib/         registry.py (loads + checks devices.json, stdlib only; `python3 -m squirelib.registry`)
-                   transport/ (hidraw.py, lock.py = device_lock, bluez.py = busctl), protocol.py (frame, echo search,
-                   ff aa, exchange), routes.py (Target per route, best_reading = Bluetooth merge), state.py,
-                   capabilities/ (one module per devices.json capability: builders, byte check, parser, Change =
-                   read-back check), session.py (Sessions: packet() gate, query, read_*, write_verified),
-                   core.py (DEVICES, CAPABILITIES, TARGETS, SESSIONS, read_all, read_*_settings, apply_change),
-                   settings.py (Mouse/KeyboardSettings), bluetooth.py (BlueZ levels), writes.py (set_* for the CLI),
-                   lighting_memory.py (keyboard-lighting.json), presets.py (key presets), notify.py,
-                   firmware.py (update check against Gear Link; the only module that talks to a server),
-                   build.py (full_version(): __version__ + the build id from BUILD next to squire.py or a checkout),
-                   board.py (ASUS motherboard name + BIOS from Linux DMI /sys/class/dmi/id: display only, in --list
-                   and the window; None off Linux or for another vendor);
-                   rust.py (the switch to the Rust core: squire_rust of this version answers reads, Apply and the
-                   firmware request; SQUIRE_CORE=python or no module = the Python core; a fake hid always Python);
-                   state.py: state_dir(), SQUIRE_STATE_DIR overrides it (every test module sets it to a temp folder)
-test_*.py          unit tests, no hardware (fake HID device; test_devices.py: checker, installers copy every file);
-                   they set SQUIRE_CORE=python, except test_rust_core.py (switch, routing, edit parity with Rust)
+protocol.json      real replies / writes captured from hardware = shared test vectors (Rust and Swift tests)
+squirelib/         the Linux tray and window's shim over the Rust core (since phase 8 step 3): rust.py (the module
+                   squire_rust; only the one built from this version, else ImportError), core.py (Model / DEVICES
+                   from the module, CAPABILITIES, read_all, read_settings, apply_change, parse_settings = --demo,
+                   frame = Show bytes), capabilities.py (each capability's choices from the core's options; change()
+                   builds a Change = model id + edit, its packets via rust.planned), kb_lighting.py (effect groups the
+                   window draws by), settings.py + results.py (dataclasses the core's JSON fills: Mouse/Keyboard-
+                   Settings, Battery, WriteResult, connection_label), presets.py, lighting_memory.py, notify.py (rule
+                   in Rust, the tray's notifier shows), firmware.py (wording: page rows, status line; check, schedule
+                   and state in Rust), build.py (full_version(): __version__ + the build id from BUILD next to
+                   squire.py or a checkout), board.py (ASUS motherboard name + BIOS from Linux DMI
+                   /sys/class/dmi/id: display only; None off Linux or for another vendor), state.py (state_dir(),
+                   SQUIRE_STATE_DIR overrides it: every test module sets it to a temp folder)
+test_*.py          unit tests, no hardware, on the built module (rust/scripts/build-linux-py.sh): the window and
+                   tray logic, test_rust_core.py = the shim (module check, routing, options, approved bytes per edit),
+                   test_devices.py = packaging; the core's own tests are Rust's
 install.sh         macOS: SwiftBar plugin squire-gear.5m.sh running the Rust CLI (Squire.app's Helpers/squire, or
                    --build: cargo into ~/Library/Application Support/squire-gear/bin); on Linux hands over to
                    linux/install.sh
@@ -48,7 +46,7 @@ linux/             squire_tray.py (AppIndicator + GTK 3: one indicator = one men
                    the Rust CLI and squire_rust.abi3.so)
 macos/             SwiftPM package + XcodeGen app project (project.yml)
   Sources/SquireCore   pure logic: DeviceModels (bundled Resources/devices.json, a copy kept equal by tests),
-                       Capabilities/ (mirrors squirelib/capabilities), Routes, Protocol, Commands (allowlist),
+                       Capabilities/ (mirrored the retired Python core), Routes, Protocol, Commands (allowlist),
                        Mouse/KeyboardSettings, SettingsEditing, KeyboardEditing, KeyboardWrites, KeyboardKeys,
                        Bluetooth, LowBattery, Firmware, CandidateSearch (Swift Testing, read protocol.json)
   Sources/SquireHID    IOKitTransport, HIDReader (sessions), BluetoothReader (CoreBluetooth, GATT 2A19 only), DeviceLock
@@ -62,27 +60,27 @@ macos/             SwiftPM package + XcodeGen app project (project.yml)
                        are still a fixed Swift enum (logo / wheel / side): another zone name needs a case
   scripts/             build-release.sh (universal, ad-hoc signed zip), make-icon.swift
 tools/             bump-version.sh (sets the version in every place test_version.py checks), build-id.sh (the
-                   build id of a non-release build, see Rules), export_golden.py
-                   (writes tests/golden/*.json: the Python core's answers the Rust core must give; test_golden.py
-                   keeps them equal, so a behaviour change = re-export + reviewed diff in the same PR; cli.json is
-                   no longer exported: the Rust CLI's reference, edited by hand)
+                   build id of a non-release build, see Rules)
+tests/golden/      fixed vectors the Rust core must answer (exported once from the retired Python core; cli.json =
+                   the CLI's output): a deliberate behaviour change edits them by hand in the same PR
 rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phases 1-3, no I/O: registry +
                    checker, protocol, routes, allowlist gate, capabilities with builders / parsers / Change, settings,
                    battery + low-battery rule, bluez, firmware, presets, lighting_memory, transport (traits + Clock),
                    session (Sessions: query, read_*, write_verified, best_reading), options (the choices a window
-                   offers per capability, JSON), testing (FakeOmni, feature `testing`, for the other crates' tests);
+                   offers per capability, JSON: also raw codes, gradient stops, key rows), testing (FakeOmni, feature `testing`, for the other crates' tests);
                    tests/ read tests/golden, tests/session.rs = fake devices);
                    squire-ffi + uniffi-bindgen (spike A: Swift bindings; scripts/build-macos-lib.sh, run by Xcode,
                    writes macos/Generated/),
                    hid-spike (spike B: battery reads via own IOKit or the hidapi crate, `--backend --repeat N`),
                    squire-io (phase 4, the OS: hidraw, hidapi on macOS, device lock, busctl, DMI, state_dir +
                    state files (their names: state::NOTIFIED, FIRMWARE, KEYBOARD_LIGHTING, KEY_PRESETS), notify
-                   (+ notify_low_battery: rule + notified.json), net = the firmware request via ureq + rustls/ring,
+                   (low_battery = rule + notified.json; notify_low_battery also shows them), net = the firmware request via ureq + rustls/ring,
                    firmware = one check recorded in firmware.json; CLI and squire-py share these);
                    squire-py (phase 7: Python module squire_rust for the Linux tray + window, PyO3 abi3, binding
                    behind feature `python`; scripts/build-linux-py.sh; JSON with squirelib's dataclass fields;
                    squire-core `edit` = the serde Edit both bindings use; since phase 8 also options, demo parsing,
-                   Show-bytes packets, lighting values, presets, remembered lighting, notices, firmware run + state);
+                   Show-bytes packets, lighting values, presets, remembered lighting, notices, firmware run + state;
+                   step 3: devices, planned (an edit's packets on given settings), gradient_stops, builtin presets);
                    squire-cli (binary `squire`, the only CLI since phase 8: reads, writes, presets, --list, --debug,
                    --swiftbar, --check-firmware, --repeat N; its output against tests/golden/cli.json; shipped as
                    /usr/bin/squire in the per-architecture Linux packages and as Squire.app/Contents/Helpers/squire,
@@ -94,10 +92,8 @@ docs/              rust-core.md (plan for one Rust core, phases + open decisions
 
 ## Commands
 ```sh
-python3 -m unittest -v                         # Python tests, no hardware
-rust/scripts/build-linux-py.sh                 # Linux: squire_rust.abi3.so next to squirelib (tray + window use it)
-SQUIRE_CORE=python python3 linux/squire_tray.py --debug   # the Python core for one run (--debug names the core)
-python3 tools/export_golden.py                 # after a deliberate behaviour change: rewrite tests/golden/
+rust/scripts/build-linux-py.sh                 # Linux: squire_rust.abi3.so next to squirelib (tray, window, tests)
+python3 -m unittest -v                         # Python tests (tray + window logic on the module), no hardware
 cd macos && swift test                         # Swift core tests (macOS only)
 cd rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test   # Rust core (CI: also
                                                # cargo doc with -D warnings, cargo-deny)
@@ -121,11 +117,11 @@ python3 linux/squire_settings.py [--demo] [--plain] [--screenshot PATH [ZONE|fir
 ./linux/install.sh [--no-udev] [--no-start]        # needs cargo (builds the CLI and squire_rust)
 linux/build-packages.sh deb                    # local .deb -> linux/dist/
 ```
-On Linux only the Python part applies; `macos/` needs macOS + Xcode (CI runs `swift test`).
+On Linux the Python and Rust parts apply; `macos/` needs macOS + Xcode (CI runs `swift test`).
 
 ## Architecture
 Goal: a new device = an entry in devices.json + captures in protocol.json (+ maybe a drawing); code only for a new
-capability. Same layers in Python and Swift:
+capability. Same layers in Rust (squire-core + squire-io; squirelib is only the Linux UI's shim) and Swift:
 1. **Transport**: moves bytes, lists devices, knows nothing about ASUS (hidraw, hidapi, IOKit, GATT, device_lock).
    The "vendor collections only" and timeout rules live here.
 2. **Route**: how one device is reached (transport, PID, interface, report ID). Priority cable, Omni, Bluetooth;
@@ -134,7 +130,7 @@ capability. Same layers in Python and Swift:
    match. Multi-chunk writes (each chunk echoed before the next), non-echo acks (`c0 81` -> `c0 82`), reads a write
    depends on made in the same session right before it (`12 06`, `12 04 03`). Echo match length per command:
    devices.json `"echo"` (default: the whole read incl. sub-command, 2 bytes of a write; lighting 4).
-4. **Model = data**: devices.json (stdlib checker in Python, strict Codable in Swift). Commands without "confirmed"
+4. **Model = data**: devices.json (checker in the Rust core, strict Codable in Swift). Commands without "confirmed"
    only run as --dry-run. The model id (`keris-ii-origin`) keys all state and UI (targets, batteries, sessions,
    capability maps, Swift `Allowlist.Table`, readers, SettingsStore); `kind` is only for icons and wording.
 5. **Capabilities = code**: one module per capability (battery, profile, led_zones, dpi, polling, sensor, surface,
@@ -142,16 +138,15 @@ capability. Same layers in Python and Swift:
    check, read-back Change. A device's write allowlist = confirmed prefix + the owning capability's `allows()`
    (longest prefix wins: `51 31 04` polling, `51 31 06/0b` sensor, `51 31 00..03/09/0a` dpi).
 UI: a page per model holds `caps = core.capabilities_of(model)` (Swift: `MouseCapabilities.of(id)` /
-`KeyboardCapabilities.of(id)`); each pending edit maps to one `Change`: Show bytes lists `Change.commands(before)`,
+`KeyboardCapabilities.of(id)`); each pending edit maps to one `Change`: Show bytes lists `Change.commands(settings)`,
 Apply runs `core.apply_change(change, model.id)`. Window helpers take `caps` first; no `set_*` in the windows. One
 editor per capability plus a drawing per model id; without a drawing the plain stage (one card per zone). The
 sidebar lists only devices found (incl. asleep, no access, Bluetooth only), "No devices found" + hint otherwise.
 Still bound to the bundled keyboard: `KeyboardLightMemory` (per profile, not per model) and the keyboard drawing.
-Tests: `MC` / `KC` = the mouse's / keyboard's capabilities, protocol.json builder names via `BUILDERS` in
-test_squire.py; patch a function where it lives.
+Tests: `MC` / `KC` = the mouse's / keyboard's capabilities; patch a function where it lives (Apply: `rust.write`).
 Testing on the .deb: /usr/share/squire-gear has every new file, squire (the Rust CLI) --version / --list / --debug /
 --settings / --keyboard-settings, tray + Settings… with both devices; on the Mac swift test, squire-probe, the app. A refactoring
-keeps behaviour snapshots (tests/golden/, checked by test_golden.py) and --demo screenshots identical.
+keeps behaviour snapshots (tests/golden/, checked by the Rust tests) and --demo screenshots identical.
 Checklist for every new file / folder: linux/install.sh, linux/packaging/nfpm.yaml (one entry per file, a test
 checks it), `.github/workflows/release.yml` `paths:`. After editing
 devices.json: `cp devices.json macos/Sources/SquireCore/Resources/devices.json` (tests fail on a difference).
@@ -167,21 +162,22 @@ No split of SquireCore into separate SwiftPM targets: a Rust core is planned (do
 - macOS window: SwiftUI in an AppKit-managed NSWindow (never opens at launch); while open the app is a regular app
   (Dock, Cmd-Tab), on close back to accessory. Colour row = NSColorWell wrapper (LEDColorWell), not ColorPicker
   (that one wrote edits back as clamped sRGB and made the wheel jump).
-- Linux window: separate GTK 4 process (GTK 3 tray and GTK 4 cannot share a process); squire.device_lock() (flock in
-  XDG_RUNTIME_DIR) serialises tray, window and CLI. Own desktop entry io.github.phifogg.Squire.Settings (= app id);
+- Linux window: separate GTK 4 process (GTK 3 tray and GTK 4 cannot share a process); the device lock (flock in
+  XDG_RUNTIME_DIR, squire-io) serialises tray, window and CLI. Own desktop entry io.github.phifogg.Squire.Settings (= app id);
   started from a VS Code terminal GNOME shows the VS Code icon, test from the app grid.
 - Rust (planning since 2026-12-08, docs/rust-core.md): one Rust core + CLI replacing squirelib and SquireCore /
-  SquireHID, tested against devices.json, protocol.json and golden snapshots exported from Python; UIs stay native
+  SquireHID, tested against devices.json, protocol.json and golden snapshots (exported once from Python); UIs stay native
   (uniffi into the Swift app; Linux via PyO3 now, gtk4-rs + ksni later: owner, 2026-12-15). Each phase needs the
   owner's go. The Mac app runs on Rust by default (phase 6); Linux tray + window on squire_rust (phase 7); the
-  SwiftBar plugin on the Rust CLI; the Python and Swift cores stay until phase 8 (fallbacks, tests).
+  SwiftBar plugin on the Rust CLI. Phase 8 (main, released as 0.9.0): the Python core is gone (squirelib = the
+  shim, step 3); the Swift core goes in a Mac session (step 4); v0.8.x keeps both fallbacks.
 - Windows (decided 2026-11-13: no app): G-Helper covers it. At most a CLI port as capture/compare tool; an app only
   together with Rust.
 - Icon: shield with a blade (`swift scripts/make-icon.swift` in `macos/`). No ASUS/ROG marks, fonts or artwork.
 
 ## Rules
 - **Read-only by default, allowlist per device.** Only commands from devices.json marked confirmed are sent;
-  `packet(..., device=...)` / `Packet.build(device:...)` check the device's own reads and writes, and the report ID
+  the sessions' `packet(..., device)` (Rust) / `Packet.build(device:...)` (Swift) check the device's own reads and writes, and the report ID
   must be the device's (02 keyboard, 03 mouse, none wired). A mouse command never reaches the keyboard and vice versa.
   Writes need `write=True` and `is_allowed_write(command, device)`; tests assert exact bytes; `--dry-run` prints them.
 - **Any new command, read or write, is shown to the owner before it is sent**, and only once its bytes are known from
@@ -242,7 +238,7 @@ No split of SquireCore into separate SwiftPM targets: a Rust core is planned (do
 - IOKit: never reuse an IOHIDDevice for more than one query (report callbacks cannot be removed: use-after-free).
   Fresh device from the service per query, never open the manager, free buffers only after the device is released.
   Regression check: `swift run squire-probe --repeat 60` must not crash.
-- **Network**: the only request is the firmware check (squirelib/firmware.py, SquireCore Firmware.swift; vectors
+- **Network**: the only request is the firmware check (squire-core / squire-io firmware, SquireCore Firmware.swift; vectors
   in protocol.json `firmware`): on `--check-firmware`, the top bar button of the settings window's "Firmware
   updates" page (sidebar entry below the devices; not in the menu, owner's choice), or daily if "Check daily" is on
   (off by default; owner 2026-12-04). The daily check runs in the tray / menu bar app: a day after a success, an

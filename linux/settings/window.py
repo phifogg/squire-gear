@@ -11,7 +11,7 @@ import time
 
 from squirelib import core, firmware, notify
 from squirelib.board import read_board
-from squirelib.session import WriteResult
+from squirelib.results import WriteResult
 
 from . import common
 from .pages import NO_DEVICES, is_present, pick, sidebar_text
@@ -407,12 +407,11 @@ class Window(Adw.ApplicationWindow):
             return
         self.checking_firmware, self.firmware_error = True, None
         self.render()
-        receivers = {rid: r["name"] for rid, r in core.DEVICES.receivers.items()}
 
         def worker():
             fresh, error = [], None
             try:
-                _, fresh = firmware.run(core.DEVICES.devices, receivers, core.read_settings, time.time())
+                _, fresh = firmware.run()
             except Exception as e:  # network, server or device: show it on the page
                 error = f"Check failed: {e}"
             GLib.idle_add(self.firmware_done, fresh, error)
@@ -421,8 +420,8 @@ class Window(Adw.ApplicationWindow):
 
     def firmware_done(self, fresh, error):
         self.checking_firmware, self.firmware_error = False, error
-        for c in fresh:   # marked as notified: the tray will not notify these again
-            notify.send_notification(*firmware.notice(c))
+        for _, title, body in fresh:   # marked as notified: the tray will not notify these again
+            notify.send_notification(title, body)
         if self.device == FIRMWARE:
             self.render()
         return False

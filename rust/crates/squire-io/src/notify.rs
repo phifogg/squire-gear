@@ -44,9 +44,20 @@ pub fn send_notification(title: &str, message: &str) {
 }
 
 /// The low-battery rule on one poll's results, with its state in the state folder: notifies each device once when
-/// it falls to its own warning level (reset by charging or recovering). Returns the devices notified. Shared by the
-/// CLI (`--notify`) and the Linux tray.
+/// it falls to its own warning level (reset by charging or recovering). Returns the devices notified. The CLI's
+/// `--notify`; the Linux tray takes `low_battery` and shows the notices itself.
 pub fn notify_low_battery(results: &[squire_core::battery::Battery]) -> Vec<String> {
+    low_battery(results)
+        .into_iter()
+        .map(|notice| {
+            send_notification(&notice.title, &notice.body);
+            notice.device
+        })
+        .collect()
+}
+
+/// The low-battery rule alone: the notices due on this poll, with notified.json updated as if they were shown.
+pub fn low_battery(results: &[squire_core::battery::Battery]) -> Vec<squire_core::battery::Notice> {
     use squire_core::battery::{check_low_battery, Notified};
 
     use crate::state::{read_state_file, write_state_file, NOTIFIED};
@@ -55,11 +66,7 @@ pub fn notify_low_battery(results: &[squire_core::battery::Battery]) -> Vec<Stri
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
     let before = state.clone();
-    let mut told = Vec::new();
-    for notice in check_low_battery(results, &mut state) {
-        send_notification(&notice.title, &notice.body);
-        told.push(notice.device);
-    }
+    let notices = check_low_battery(results, &mut state);
     if state != before {
         // spelled as the Python apps wrote it: {"model": true, ...}
         let entries: Vec<String> = state
@@ -68,5 +75,5 @@ pub fn notify_low_battery(results: &[squire_core::battery::Battery]) -> Vec<Stri
             .collect();
         let _ = write_state_file(NOTIFIED, &format!("{{{}}}", entries.join(", ")));
     }
-    told
+    notices
 }

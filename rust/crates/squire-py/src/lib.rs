@@ -1,14 +1,14 @@
 //! The Python module `squire_rust` (PyO3): the Rust core for the Linux tray and settings window (phase 7, option A
-//! of docs/rust-core.md). squirelib/rust.py loads it; squirelib.core routes the device reads, Apply and the firmware
-//! request through it, and the GTK code stays Python.
+//! of docs/rust-core.md). squirelib/rust.py loads it; squirelib is a shim over it since phase 8 step 3 (models,
+//! options, reads, Apply, Show bytes, presets, notices, firmware), and the GTK code stays Python.
 //!
 //! Values cross as JSON text with the field names of squirelib's dataclasses (Battery, MouseSettings,
 //! KeyboardSettings, WriteResult), which squire-core's structs already serialize to; an edit arrives as
-//! squire_core::edit's JSON. Calls that talk to a device take the device lock (the same flock file as squirelib and
-//! the CLI) and release the GIL while they block, so the tray's worker thread does not stall GTK.
+//! squire_core::edit's JSON. Calls that talk to a device take the device lock (the flock file the tray, window and
+//! CLI share) and release the GIL while they block, so the tray's worker thread does not stall GTK.
 //!
-//! Errors: `ValueError` for an edit or value the core refuses (as squirelib's builders raise), `RuntimeError`
-//! for anything else (no transport, devices.json, Gear Link).
+//! Errors: `ValueError` for an edit or value the core refuses, `RuntimeError` for anything else (no transport,
+//! devices.json, Gear Link).
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,7 +26,7 @@ use squire_core::capabilities::per_key::PerKey;
 use squire_core::capabilities::{DeviceCapabilities, Refused};
 use squire_core::edit::Edit;
 use squire_core::hex;
-use squire_core::registry::{Connection, Registry};
+use squire_core::registry::{Connection, Kind, Registry};
 use squire_core::session::Sessions;
 use squire_core::settings::Settings;
 use squire_core::transport::Transport;
@@ -38,7 +38,7 @@ static DEBUG: AtomicBool = AtomicBool::new(false);
 /// Why a call failed: refused by the core (a `ValueError` in Python) or anything else.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
-    /// The core refused the edit or value; the message is the one squirelib would raise.
+    /// The core refused the edit or value; the message says why.
     Refused(String),
     /// Anything else.
     Failed(String),
@@ -152,7 +152,7 @@ pub fn write_with(
 }
 
 /// The packets `edit` sends to `device` (hex, without report ID), without a device: `before` is the value read
-/// just before (squirelib's `Change.extract()`), needed only by an edit built on it.
+/// just before (the core's `Change::extract`), needed only by an edit built on it.
 pub fn commands_with(
     sessions: &Sessions,
     device: &str,
@@ -201,6 +201,69 @@ fn lighting_of<'a>(sessions: &'a Sessions, device: &str) -> Result<&'a KbLightin
 /// The choices the window offers for each of `device`'s capabilities (squire_core::options).
 pub fn options_with(sessions: &Sessions, device: &str) -> Result<String, Error> {
     to_json(&squire_core::options::options(caps_of(sessions, device)?))
+}
+
+/// The device models built into the module, in devices.json's order: JSON `[{id, name, kind, capabilities,
+/// firmware_source}, ...]` (`capabilities`: their names; `firmware_source`: whether Squire can check its firmware).
+pub fn devices_with(sessions: &Sessions) -> Result<String, Error> {
+    let models: Vec<Value> = sessions
+        .registry()
+        .devices()
+        .iter()
+        .map(|d| {
+            let caps: Vec<&str> = caps_of(sessions, d.id())
+                .map(|c| c.iter().map(|cap| cap.name()).collect())
+                .unwrap_or_default();
+            serde_json::json!({
+                "id": d.id(),
+                "name": d.name(),
+                "kind": d.kind().as_str(),
+                "capabilities": caps,
+                "firmware_source": d.firmware_updates().is_some(),
+            })
+        })
+        .collect();
+    to_json(&models)
+}
+
+/// The packets `edit` sends to `device` (hex, without report ID) when the device holds `settings` (JSON with the
+/// settings dataclass fields): an edit built on a value read first (surface, lift-off, DPI stages) is built on
+/// them, as Apply builds it on the read it makes just before (Show bytes). Without `settings` such an edit gives
+/// `None`, every other one its packets: building the change checks its values either way.
+pub fn planned_with(
+    sessions: &Sessions,
+    device: &str,
+    edit: &str,
+    settings: Option<&str>,
+) -> Result<Option<Vec<String>>, Error> {
+    let caps = caps_of(sessions, device)?;
+    let change = edit_of(edit)?.change(caps)?;
+    let commands = match (change.fixed_commands(), settings) {
+        (Some(commands), _) => commands.to_vec(),
+        (None, None) => return Ok(None),
+        (None, Some(settings)) => {
+            let model = sessions
+                .registry()
+                .by_id(device)
+                .ok_or_else(|| failed(format!("unknown device {device}")))?;
+            let settings = match model.kind() {
+                Kind::Mouse => Settings::Mouse(serde_json::from_str(settings).map_err(failed)?),
+                Kind::Keyboard => Settings::Keyboard(serde_json::from_str(settings).map_err(failed)?),
+            };
+            change.commands(&change.extract(&settings))?
+        }
+    };
+    Ok(Some(commands.iter().map(|c| hex::format(c)).collect()))
+}
+
+/// (position %, "rrggbb") per stop of a gradient preset or a custom `POS:RRGGBB,...` gradient, as JSON.
+pub fn gradient_stops_with(sessions: &Sessions, device: &str, gradient: Option<&str>) -> Result<String, Error> {
+    to_json(&lighting_of(sessions, device)?.gradient_stops(gradient)?)
+}
+
+/// The built-in key presets of `device` for the layout, as `[[name, {key id: "#rrggbb"}], ...]`.
+pub fn builtin_key_presets_with(sessions: &Sessions, device: &str, iso: Option<bool>) -> Result<String, Error> {
+    to_json(&presets::builtin_key_presets(per_key_of(sessions, device)?, iso))
 }
 
 /// Settings filled from replies the way a read fills them, without a device (`--demo` with protocol.json's
@@ -510,12 +573,48 @@ fn remember_lighting(device: String, profile: i64, value: String) -> PyResult<()
     write_state_file(KEYBOARD_LIGHTING, &text).map_err(|e| PyErr::from(failed(e)))
 }
 
-/// The low-battery rule on one poll (JSON list of Battery fields): notifies and returns the devices notified.
+/// The low-battery rule on one poll (JSON list of Battery fields): `[(device, title, body), ...]` to show now,
+/// with notified.json updated (the tray shows them through its own notifier).
 #[cfg(feature = "python")]
 #[pyfunction]
-fn notify_low_battery(batteries: String) -> PyResult<Vec<String>> {
+fn low_battery(batteries: String) -> PyResult<Vec<(String, String, String)>> {
     let batteries: Vec<Battery> = serde_json::from_str(&batteries).map_err(|e| PyErr::from(failed(e)))?;
-    Ok(squire_io::notify::notify_low_battery(&batteries))
+    Ok(squire_io::notify::low_battery(&batteries)
+        .into_iter()
+        .map(|n| (n.device, n.title, n.body))
+        .collect())
+}
+
+/// The device models (JSON, see `devices_with`).
+#[cfg(feature = "python")]
+#[pyfunction]
+fn devices() -> PyResult<String> {
+    Ok(devices_with(sessions()?)?)
+}
+
+/// The packets an edit sends when the device holds `settings` (JSON); None for an edit built on a read when no
+/// settings are given. Show bytes, and the check of a change's values when it is built.
+#[cfg(feature = "python")]
+#[pyfunction]
+#[pyo3(signature = (device, edit, settings=None))]
+fn planned(device: String, edit: String, settings: Option<String>) -> PyResult<Option<Vec<String>>> {
+    Ok(planned_with(sessions()?, &device, &edit, settings.as_deref())?)
+}
+
+/// A gradient's stops (JSON `[[position, "rrggbb"], ...]`).
+#[cfg(feature = "python")]
+#[pyfunction]
+#[pyo3(signature = (device, gradient=None))]
+fn gradient_stops(device: String, gradient: Option<String>) -> PyResult<String> {
+    Ok(gradient_stops_with(sessions()?, &device, gradient.as_deref())?)
+}
+
+/// The built-in key presets for a layout (JSON).
+#[cfg(feature = "python")]
+#[pyfunction]
+#[pyo3(signature = (device, iso=None))]
+fn builtin_key_presets(device: String, iso: Option<bool>) -> PyResult<String> {
+    Ok(builtin_key_presets_with(sessions()?, &device, iso)?)
 }
 
 /// A desktop notification (notify-send).
@@ -525,7 +624,7 @@ fn send_notification(title: String, body: String) {
     squire_io::notify::send_notification(&title, &body);
 }
 
-/// One firmware check, recorded in firmware.json: JSON `{"checks": [...], "notices": [[title, body], ...]}`
+/// One firmware check, recorded in firmware.json: JSON `{"checks": [...], "notices": [[device, title, body], ...]}`
 /// (the updates to notify now). A RuntimeError if the request failed (the attempt is recorded).
 #[cfg(feature = "python")]
 #[pyfunction]
@@ -540,7 +639,13 @@ fn firmware_run(py: Python<'_>) -> PyResult<String> {
             &squire_io::net::fetch_gearlink,
         )
         .map_err(failed)?;
-        let notices: Vec<(String, String)> = fresh.iter().map(firmware::notice).collect();
+        let notices: Vec<(String, String, String)> = fresh
+            .iter()
+            .map(|c| {
+                let (title, body) = firmware::notice(c);
+                (c.device.clone(), title, body)
+            })
+            .collect();
         to_json(&serde_json::json!({"checks": checks, "notices": notices}))
     })
     .map_err(PyErr::from)
@@ -600,7 +705,11 @@ fn squire_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(delete_key_preset, m)?)?;
     m.add_function(wrap_pyfunction!(remembered_lighting, m)?)?;
     m.add_function(wrap_pyfunction!(remember_lighting, m)?)?;
-    m.add_function(wrap_pyfunction!(notify_low_battery, m)?)?;
+    m.add_function(wrap_pyfunction!(low_battery, m)?)?;
+    m.add_function(wrap_pyfunction!(devices, m)?)?;
+    m.add_function(wrap_pyfunction!(planned, m)?)?;
+    m.add_function(wrap_pyfunction!(gradient_stops, m)?)?;
+    m.add_function(wrap_pyfunction!(builtin_key_presets, m)?)?;
     m.add_function(wrap_pyfunction!(send_notification, m)?)?;
     m.add_function(wrap_pyfunction!(firmware_run, m)?)?;
     m.add_function(wrap_pyfunction!(firmware_state, m)?)?;
@@ -743,6 +852,83 @@ mod tests {
             save_key_preset_with(s, KEYBOARD, &all[1].0, r##"{"9": "#ff0000"}"##, None),
             Err(Error::Refused(_))
         ));
+    }
+
+    /// The models in devices.json's order with their capability names; the firmware source only where known.
+    #[test]
+    fn devices_are_the_models() {
+        let models: Vec<Value> = serde_json::from_str(&devices_with(sessions().unwrap()).unwrap()).unwrap();
+        let ids: Vec<&str> = models.iter().map(|m| m["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, [KEYBOARD, MOUSE]);
+        assert_eq!(models[1]["kind"], "mouse");
+        assert!(models[1]["capabilities"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("led_zones")));
+        assert_eq!(
+            (
+                models[0]["firmware_source"].clone(),
+                models[1]["firmware_source"].clone()
+            ),
+            (json!(false), json!(true))
+        );
+    }
+
+    /// Show bytes: a fixed edit has its packets without settings; one built on a read needs them and takes the
+    /// surface it finds there; a refused value is refused when the change is built.
+    #[test]
+    fn planned_packets() {
+        let s = sessions().unwrap();
+        assert_eq!(
+            planned_with(s, MOUSE, r#"{"kind": "polling", "hz": 500}"#, None).unwrap(),
+            Some(vec!["51 31 04 00 02".to_owned()])
+        );
+        let liftoff = r#"{"kind": "liftoff", "liftoff": "high"}"#;
+        assert_eq!(planned_with(s, MOUSE, liftoff, None).unwrap(), None);
+        let mut on_balteus: Value =
+            serde_json::from_str(&parse_settings_with(s, MOUSE, "omni", "[]").unwrap()).unwrap();
+        on_balteus["surface_id"] = json!(11);
+        on_balteus["surface_params"] = json!("1a 32 20");
+        on_balteus["liftoff"] = json!("low");
+        let on_balteus = on_balteus.to_string();
+        assert_eq!(
+            planned_with(s, MOUSE, liftoff, Some(&on_balteus)).unwrap(),
+            Some(vec!["51 35 00 00 0b 01 00 1a 32 20".to_owned()])
+        );
+        assert!(matches!(
+            planned_with(s, MOUSE, r#"{"kind": "polling", "hz": 333}"#, None),
+            Err(Error::Refused(_))
+        ));
+    }
+
+    /// A preset's stops and a custom gradient's; a malformed one is refused.
+    #[test]
+    fn gradient_stops_of_presets_and_custom() {
+        let s = sessions().unwrap();
+        assert_eq!(
+            gradient_stops_with(s, KEYBOARD, Some("red")).unwrap(),
+            r#"[[14,"ff0029"],[100,"ff0029"]]"#
+        );
+        assert_eq!(
+            gradient_stops_with(s, KEYBOARD, Some("10:FF0000,100:00ff00")).unwrap(),
+            r#"[[10,"ff0000"],[100,"00ff00"]]"#
+        );
+        assert!(matches!(
+            gradient_stops_with(s, KEYBOARD, Some("10:ff0000")),
+            Err(Error::Refused(_))
+        ));
+    }
+
+    /// The built-in presets alone: the same names key_presets lists after the saved ones.
+    #[test]
+    fn builtin_presets_alone() {
+        let s = sessions().unwrap();
+        let builtin: Vec<(String, Value)> =
+            serde_json::from_str(&builtin_key_presets_with(s, KEYBOARD, Some(true)).unwrap()).unwrap();
+        let all: Vec<(String, Value)> =
+            serde_json::from_str(&key_presets_with(s, KEYBOARD, Some(true), None).unwrap()).unwrap();
+        assert_eq!(builtin, all);
+        assert!(builtin.iter().any(|(name, _)| name == "Fixed rainbow"));
     }
 
     /// The module's version is the product version.
