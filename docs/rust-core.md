@@ -1,7 +1,8 @@
 # Rust core: plan
 
 Status: phases 0-5 done (2026-12-09); the Rust CLI ships from 0.7.0. Phase 6 done (the Mac app's default core,
-2026-12-14); phase 7 in progress (Linux, option A, 2026-12-15). The decision of 2026-11-13 ("not
+2026-12-14); phase 7 (Linux, option A, 2026-12-15): the tray and window run on the Rust core from 0.8.0, open is
+the SwiftBar plugin on the Rust CLI (macOS). The decision of 2026-11-13 ("not
 now") is reopened by this plan; each phase below still needs the owner's go.
 
 ## Why
