@@ -30,7 +30,7 @@ impl Window {
                 return;
             };
             (
-                page.caps.write_modes.clone(),
+                page.caps.led_zones.write_modes.clone(),
                 page.pending.leds.get(zone).unwrap_or(read).clone(),
                 page.pending.linked,
             )

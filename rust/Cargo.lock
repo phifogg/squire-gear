@@ -1780,6 +1780,7 @@ dependencies = [
  "indexmap",
  "ksni",
  "libadwaita",
+ "serde",
  "serde_json",
  "squire-core",
  "squire-io",
