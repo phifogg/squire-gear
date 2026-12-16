@@ -87,14 +87,15 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    squire-core `edit` = the serde Edit both bindings use; since phase 8 also options, demo parsing,
                    Show-bytes packets, lighting values, presets, remembered lighting, notices, firmware run + state;
                    step 3: devices, planned (an edit's packets on given settings), gradient_stops, builtin presets);
-                   squire-gtk (phase 9: binary `squire-gear`, the Linux tray (ksni) + window (gtk4-rs +
-                   libadwaita 1.4) in one process, app id io.github.phifogg.Squire; `--tray` = tray only, no argument
-                   = tray + window, `--settings` = window only; window/ (generic), pages/ (one per kind, plus
-                   firmware.rs and board.rs), editors/ (one per capability), drawings/, widgets.rs, tray.rs, notifier.rs; not in
-                   default-members, `cargo build -p squire-gtk` needs libgtk-4-dev + libadwaita-1-dev), squire-cli (binary `squire`, the only CLI since phase 8: reads, writes, presets, --list, --debug,
-                   --swiftbar, --check-firmware, --repeat N; its output against tests/golden/cli.json; shipped as
-                   /usr/bin/squire in the per-architecture Linux packages and as Squire.app/Contents/Helpers/squire,
-                   built by scripts/build-macos-cli.sh); [profile.release] strips binaries;
+                   squire-gtk (phase 9: library, the Linux tray (ksni) + window (gtk4-rs + libadwaita 1.4) in one
+                   process, app id io.github.phifogg.Squire; `run(args)`: `--app` = tray + window, `--tray` = tray
+                   only, `--window` = window only; window/ (generic), pages/ (one per kind, plus firmware.rs and
+                   board.rs), editors/ (one per capability), drawings/, widgets.rs, tray.rs, notifier.rs; not in
+                   default-members, needs libgtk-4-dev + libadwaita-1-dev), squire-cli (binary `squire`, the only CLI
+                   since phase 8: reads, writes, presets, --list, --debug, --swiftbar, --check-firmware, --repeat N;
+                   its output against tests/golden/cli.json; feature `gui` (Linux) builds squire-gtk in and hands
+                   --app / --tray / --window to it: the one binary /usr/bin/squire of the per-architecture Linux
+                   packages; without it Squire.app/Contents/Helpers/squire, built by scripts/build-macos-cli.sh); [profile.release] strips binaries;
                    rust-toolchain.toml = the pinned release and MSRV (test_version.py keeps rust-version equal),
                    deny.toml = allowed licences
 docs/              rust-core.md (plan for one Rust core, phases + open decisions), screenshots/
@@ -118,7 +119,7 @@ cd rust && cargo run -q -p squire-cli -- --list | --debug | --settings [--json] 
 cd rust && cargo run -q -p squire-cli -- --check-firmware [--json]    # reads + one request to gearlink.asus.com
 python3 linux/squire_tray.py --debug
 python3 linux/squire_settings.py [--demo] [--plain] [--screenshot PATH [ZONE|firmware|board]]   # close the installed one first (same app id)
-cd rust && cargo run -q -p squire-gtk -- [--tray | --settings] [--demo] [--screenshot PATH [ZONE] [edit] [nobytes]]
+cd rust && cargo run -q -p squire-cli --features gui -- --app | --tray | --window [--demo] [--screenshot PATH [ZONE|firmware|board] [edit] [nobytes]]
 tools/linux-ui-screenshots.sh [OUT] [VIEW ...]   # Python vs Rust window, side by side (default linux/dist/)
 ./linux/install.sh [--no-udev] [--no-start]        # needs cargo (builds the CLI and squire_rust)
 linux/build-packages.sh deb                    # local .deb -> linux/dist/
@@ -151,8 +152,8 @@ editor per capability plus a drawing per model id; without a drawing the plain s
 sidebar lists only devices found (incl. asleep, no access, Bluetooth only), "No devices found" + hint otherwise.
 Still bound to the bundled keyboard: the remembered lighting (per profile, not per model) and the keyboard drawing.
 Tests: `MC` / `KC` = the mouse's / keyboard's capabilities; patch a function where it lives (Apply: `rust.write`).
-Testing on the .deb: /usr/share/squire-gear has every new file, squire (the Rust CLI) --version / --list / --debug /
---settings / --keyboard-settings, tray + Settings… with both devices; on the Mac swift test, Helpers/squire, the app. A refactoring
+Testing on the .deb: it carries every new file, squire --version / --list / --debug / --settings /
+--keyboard-settings, Squire from the app grid (tray + window) and Settings… with both devices; on the Mac swift test, Helpers/squire, the app. A refactoring
 keeps behaviour snapshots (tests/golden/, checked by the Rust tests) and --demo screenshots identical.
 Checklist for every new file / folder: linux/install.sh, linux/packaging/nfpm.yaml (one entry per file, a test
 checks it), `.github/workflows/release.yml` `paths:`. A change to devices.json or the options may change
@@ -168,9 +169,11 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
 - macOS window: SwiftUI in an AppKit-managed NSWindow (never opens at launch); while open the app is a regular app
   (Dock, Cmd-Tab), on close back to accessory. Colour row = NSColorWell wrapper (LEDColorWell), not ColorPicker
   (that one wrote edits back as clamped sRGB and made the wheel jump).
-- Linux window: separate GTK 4 process (GTK 3 tray and GTK 4 cannot share a process); the device lock (flock in
-  XDG_RUNTIME_DIR, squire-io) serialises tray, window and CLI. Own desktop entry io.github.phifogg.Squire.Settings (= app id);
-  started from a VS Code terminal GNOME shows the VS Code icon, test from the app grid.
+- Linux tray + window (since phase 9 step 5): one process of the `squire` binary (ksni speaks D-Bus itself, so no
+  GTK 3); the Python apps (separate processes: GTK 3 tray and GTK 4 cannot share one) stay in the repository until
+  step 6, not in the packages. The device lock (flock in XDG_RUNTIME_DIR, squire-io) serialises tray, window and CLI.
+  One desktop entry io.github.phifogg.Squire (= app id) runs `squire --app`; launch at login `squire --tray`.
+  Started from a VS Code terminal GNOME shows the VS Code icon, test from the app grid.
 - Rust (planning since 2026-12-08, docs/rust-core.md): one Rust core + CLI replacing squirelib and SquireCore /
   SquireHID, tested against devices.json, protocol.json and golden snapshots (exported once from Python); UIs stay native
   (uniffi into the Swift app; Linux via PyO3 now, gtk4-rs + ksni later: owner, 2026-12-15). Each phase needs the
@@ -352,10 +355,9 @@ check for the Keris + its Omni); details in git history and PRs.
       no source for now. Applying firmware stays out (Windows tools only; a flasher of our own could brick a device)
 - [ ] Motherboard: shown read-only on Linux (squirelib/board.py, 2026-12-07); its lighting / sensors need SMBus and a
       kernel driver (OpenRGB's domain), not planned. No tray entry, not on macOS
-- [ ] Spring 2027 (Ubuntu 22.04's standard support ends, ~end of May; decided 2026-12-09): drop ubuntu:22.04 from
-      release.yml's `install` matrix and build the CLI on ubuntu-24.04 / -arm (glibc 2.39). That also drops
-      Debian 12 (glibc 2.36): remove it from the matrix too. Raise the packages' `python3 (>= 3.10)` to 3.12 and
-      update README. At the latest when GitHub retires the ubuntu-22.04 runners
+- [x] Ubuntu 22.04 and Debian 12 dropped with phase 9 step 5 (owner, 2026-12-16; planned for spring 2027): the
+      window needs libadwaita 1.4, so the one binary is built on ubuntu-24.04 / -arm (glibc 2.39); the install job
+      runs Debian 13, Ubuntu 24.04 / 26.04, Fedora
 - [ ] Maybe "check for updates" against GitHub releases
 - [ ] More devices from G-Helper's `app/Peripherals/*/Models`: device facts only (names, PIDs, interface, report
       ID, DPI range, polling, zones, feature flags) into devices.json with a per-device source note, never code.
@@ -401,7 +403,7 @@ check for the Keris + its Omni); details in git history and PRs.
 ## Release
 Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml` (tests + builds on macOS and Linux) and creates a
 **draft** release with ten files (Mac zip, .deb and .rpm for amd64 and arm64, each + .sha256), after every Linux
-package was installed and run on Debian 12, Ubuntu 22.04 / 24.04 / 26.04 and Fedora (job `install`). The owner writes "What's new" and publishes;
+package was installed and run on Debian 13, Ubuntu 24.04 / 26.04 and Fedora, the window included (job `install`). The owner writes "What's new" and publishes;
 never publish the draft unless asked.
 ```sh
 tools/bump-version.sh X.Y.Z [YYYY-MM-DD]   # squire.py, project.yml, rust/Cargo.toml + .lock, metainfo <release>

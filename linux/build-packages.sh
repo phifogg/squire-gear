@@ -1,15 +1,14 @@
 #!/bin/bash
 # Builds the Linux packages from linux/packaging/nfpm.yaml (one config for both), per architecture, because
-# /usr/bin/squire is the Rust CLI and /usr/share/squire-gear/squire_rust.abi3.so the Rust core of tray and window:
+# /usr/bin/squire is a Rust binary (the CLI with the tray and window built in, feature gui):
 #   linux/dist/squire-gear_<version>-1_<amd64|arm64>.deb      (+ .sha256)
 #   linux/dist/squire-gear-<version>-1.<x86_64|aarch64>.rpm   (+ .sha256)
-# Needs nfpm (https://nfpm.goreleaser.com/install/) and, unless SQUIRE_BIN is given, rustup (the CLI and the module
-# are built here for this machine). Usage: linux/build-packages.sh [deb|rpm ...]
-# SQUIRE_BIN + SQUIRE_PY + ARCH (CI): pack a CLI and module built elsewhere, e.g. SQUIRE_BIN=bins/arm64/squire
-# SQUIRE_PY=bins/arm64/libsquire_rust.so ARCH=arm64.
-# Every build that is not a release carries a build id as semver build metadata, in the package version, in
-# `squire --version` (SQUIRE_BUILD, when this script builds the CLI) and in BUILD next to squire.py (the tray and
-# window's --version and About): BUILD_SUFFIX if set (CI: pr<N>.<date>.<sha7> for pull requests, empty for a release
+# Needs nfpm (https://nfpm.goreleaser.com/install/) and, unless SQUIRE_BIN is given, rustup plus the GTK 4 and
+# libadwaita (>= 1.4) dev packages (the binary is built here for this machine). Usage: linux/build-packages.sh [deb|rpm ...]
+# SQUIRE_BIN + ARCH (CI): pack a binary built elsewhere, e.g. SQUIRE_BIN=bins/arm64/squire ARCH=arm64.
+# Every build that is not a release carries a build id as semver build metadata, in the package version and in
+# `squire --version` and the About window (SQUIRE_BUILD, when this script builds the binary): BUILD_SUFFIX if set
+# (CI: pr<N>.<date>.<sha7> for pull requests, empty for a release
 # tag; the CLI built with the same SQUIRE_BUILD), else tools/build-id.sh (<branch>.<date>.<sha7>[.dirty]; nothing at the release tag):
 #   0.7.0+main.20261216.d377f95 -> squire-gear_0.7.0+main.20261216.d377f95-1_amd64.deb
 # KEEP_DIST=1 keeps linux/dist (CI packs amd64, then arm64 into the same folder).
@@ -30,10 +29,8 @@ PACKAGERS=("$@")
 [ ${#PACKAGERS[@]} -gt 0 ] || PACKAGERS=(deb rpm)
 
 if [ -z "${SQUIRE_BIN:-}" ]; then
-  # PYO3_BUILD_EXTENSION_MODULE: the module takes Python's symbols from the python3 that loads it (no libpython link)
-  (cd rust && SQUIRE_BUILD="$BUILD_ID" PYO3_BUILD_EXTENSION_MODULE=1 cargo build --locked --release -q -p squire-cli -p squire-py --features squire-py/python)
+  (cd rust && SQUIRE_BUILD="$BUILD_ID" cargo build --locked --release -q -p squire-cli --features gui)
   SQUIRE_BIN=rust/target/release/squire
-  SQUIRE_PY=rust/target/release/libsquire_rust.so
   case "$(uname -m)" in
     x86_64) ARCH=amd64 ;;
     aarch64|arm64) ARCH=arm64 ;;
@@ -41,12 +38,9 @@ if [ -z "${SQUIRE_BIN:-}" ]; then
   esac
 fi
 : "${ARCH:?ARCH (amd64 or arm64) is needed with SQUIRE_BIN}"
-: "${SQUIRE_PY:?SQUIRE_PY (libsquire_rust.so of the same architecture) is needed with SQUIRE_BIN}"
 export ARCH
 mkdir -p rust/target/package
 install -m 0755 "$SQUIRE_BIN" rust/target/package/squire
-install -m 0644 "$SQUIRE_PY" rust/target/package/squire_rust.abi3.so
-printf '%s\n' "$BUILD_ID" > rust/target/package/BUILD    # squirelib/build.py: empty = a release
 # the CLI must say the package's version (CI builds it in another job with the same SQUIRE_BUILD); checked where
 # it runs (the other architecture's binary does not)
 if said="$("$SQUIRE_BIN" --version 2>/dev/null)" && [ "$said" != "squire $VERSION" ]; then

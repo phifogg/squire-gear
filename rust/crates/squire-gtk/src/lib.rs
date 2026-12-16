@@ -1,10 +1,11 @@
-//! `squire-gear`: the Linux tray and settings window in one process (phase 9 of docs/rust-core.md).
+//! The Linux tray and settings window in one process, built into the `squire` CLI (squire-cli, feature `gui`),
+//! which hands over to [`run`] when it sees one of [`is_gui`]'s flags:
 //!
-//! - `squire-gear` (the app grid's entry): the tray and the window; in a running Squire it raises the window.
-//! - `squire-gear --tray` (the login autostart): the tray alone; nothing more if Squire already runs.
-//! - `squire-gear --settings [--demo] [--plain] [--screenshot PATH [ZONE] [edit] [nobytes]]`: the window alone
-//!   (development; `--screenshot` runs beside a running Squire).
-//! - `--debug`: the core's log lines on stderr. `--version`.
+//! - `squire --app` (the app grid's entry): the tray and the window; in a running Squire it raises the window.
+//! - `squire --tray` (the login autostart): the tray alone; nothing more if Squire already runs.
+//! - `squire --window [--demo] [--plain] [--screenshot PATH [ZONE] [edit] [nobytes]]`: the window alone
+//!   (`--screenshot` runs beside a running Squire).
+//! - `--debug`: the core's log lines on stderr.
 //!
 //! One GApplication (app id `io.github.phifogg.Squire`) keeps it one instance: a second start hands its command
 //! line to the first. ksni speaks D-Bus itself, so the tray needs no GTK 3 and shares the process with the window.
@@ -43,12 +44,16 @@ struct App {
     checking_firmware: Cell<bool>,
 }
 
-fn main() -> glib::ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--version") {
-        println!("squire-gear {VERSION}");
-        return glib::ExitCode::SUCCESS;
-    }
+/// The flags that start the tray or the window instead of the command line tool.
+pub const GUI_FLAGS: [&str; 3] = ["--app", "--tray", "--window"];
+
+/// Whether `args` (without the program name) ask for the tray or the window.
+pub fn is_gui(args: &[String]) -> bool {
+    args.iter().any(|a| GUI_FLAGS.contains(&a.as_str()))
+}
+
+/// Run the tray and / or the window as `args` (without the program name) say, until they quit.
+pub fn run(args: Vec<String>) -> std::process::ExitCode {
     unsnap_environment();
     let mut options = window::Options {
         demo: args.iter().any(|a| a == "--demo"),
@@ -99,15 +104,20 @@ fn main() -> glib::ExitCode {
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
         let has = |flag: &str| args.iter().any(|a| a == flag);
-        if !(has("--settings") || has("--screenshot")) {
+        if has("--app") || has("--tray") {
             start_tray(app, &state);
         }
-        if !has("--tray") {
+        if has("--app") || has("--window") || has("--screenshot") {
             show_window(app, &state);
         }
         glib::ExitCode::SUCCESS
     });
-    app.run()
+    let argv: Vec<String> = std::iter::once("squire".to_owned()).chain(args).collect();
+    if app.run_with_args(&argv) == glib::ExitCode::SUCCESS {
+        std::process::ExitCode::SUCCESS
+    } else {
+        std::process::ExitCode::FAILURE
+    }
 }
 
 /// Started from a snap (the VS Code terminal), GTK would load the snap's GSettings schemas and modules and may
@@ -213,6 +223,12 @@ fn start_tray(app: &adw::Application, state: &Rc<App>) {
         return;
     }
     let (sender, receiver) = async_channel::unbounded();
+    // an entry from 0.9 (/usr/bin/squire-tray) or for a moved binary now starts this one
+    if let Ok(exe) = std::env::current_exe() {
+        if !state.options.demo && tray::refresh_launch_at_login(&tray::autostart_file(), &exe) {
+            eprintln!("squire: launch at login now runs {} --tray", exe.display());
+        }
+    }
     let tray = tray::Tray {
         models: core::models(),
         batteries: Vec::new(),
@@ -228,7 +244,7 @@ fn start_tray(app: &adw::Application, state: &Rc<App>) {
     let handle = match tray.spawn() {
         Ok(h) => h,
         Err(e) => {
-            eprintln!("squire-gear: no top bar item ({e}); is a StatusNotifier host running?");
+            eprintln!("squire: no top bar item ({e}); is a StatusNotifier host running?");
             return;
         }
     };
@@ -280,7 +296,7 @@ fn run_command(app: &adw::Application, state: &Rc<App>, command: tray::Command) 
             t.settings.save(&tray::settings_file());
         }),
         Command::LaunchAtLogin(on) => {
-            let exe = std::env::current_exe().unwrap_or_else(|_| "squire-gear".into());
+            let exe = std::env::current_exe().unwrap_or_else(|_| "squire".into());
             let exists = tray::set_launch_at_login(on, &tray::autostart_file(), &exe);
             update(&|t| t.launch_at_login = exists);
         }
@@ -380,16 +396,21 @@ fn maybe_check_firmware(state: &Rc<App>) {
                     state.notifier.post(&title, &body, &format!("firmware-{}", c.device));
                 }
             }
-            Err(e) => eprintln!("squire-gear: firmware check: {e}"),
+            Err(e) => eprintln!("squire: firmware check: {e}"),
         }
     });
 }
 
-/// The folder with the top bar icons: /usr/share/squire-gear/icons when installed, linux/icons in a checkout.
+/// The folder with the top bar icons: /usr/share/squire-gear/icons for the packages, the user's data folder
+/// (~/.local/share/squire-gear/icons) for linux/install.sh, else linux/icons in the checkout it was built from.
 fn icon_dir() -> String {
-    let installed = std::path::Path::new("/usr/share/squire-gear/icons");
-    if std::env::current_exe().is_ok_and(|e| e.starts_with("/usr")) && installed.exists() {
-        return installed.to_string_lossy().into_owned();
+    let packaged = std::path::Path::new("/usr/share/squire-gear/icons");
+    if std::env::current_exe().is_ok_and(|e| e.starts_with("/usr")) && packaged.exists() {
+        return packaged.to_string_lossy().into_owned();
+    }
+    let user = glib::user_data_dir().join("squire-gear").join("icons");
+    if user.join("squire-gear-symbolic.svg").exists() {
+        return user.to_string_lossy().into_owned();
     }
     concat!(env!("CARGO_MANIFEST_DIR"), "/../../../linux/icons").to_owned()
 }

@@ -1,6 +1,7 @@
 # Tests on every push and pull request: the Linux tray and window's logic on squirelib, the shim over the Rust core's
 # Python module (Linux: the only platform that runs them), Swift core (macOS),
-# Rust core (Linux and macOS: fmt, clippy, tests, docs) and its crates' licences (cargo-deny).
+# Rust core (Linux and macOS: fmt, clippy, tests, docs; Linux also the tray and window) and its crates' licences
+# (cargo-deny).
 # No hardware needed; nothing is sent to any device.
 name: CI
 
@@ -56,6 +57,16 @@ jobs:
       - run: cargo clippy --locked -p squire-py --features python -- -D warnings
       - run: cargo test --locked
       - run: cargo doc --locked --no-deps    # the developer reference; a missing doc comment fails here too
+      # Linux: the one binary with the tray and window (squire-gtk, feature gui) needs the GTK 4 and libadwaita dev
+      # packages (ubuntu-latest = 24.04: libadwaita 1.5; the crate uses 1.4 APIs only)
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-4-dev libadwaita-1-dev >/dev/null
+      - if: runner.os == 'Linux'
+        run: cargo clippy --locked -p squire-gtk -p squire-cli --features squire-cli/gui --all-targets -- -D warnings
+      - if: runner.os == 'Linux'
+        run: cargo test --locked -p squire-gtk -p squire-cli --features squire-cli/gui
+      - if: runner.os == 'Linux'
+        run: cargo doc --locked --no-deps -p squire-gtk
 
   # Licences, advisories and sources of every crate (rust/deny.toml). Platform-independent: Linux only.
   cargo-deny:

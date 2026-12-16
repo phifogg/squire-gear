@@ -1,9 +1,9 @@
 # One config for both Linux packages (nfpm: https://nfpm.goreleaser.com).
 # Build with linux/build-packages.sh from anywhere; paths below are relative to the repository root.
 #   VERSION comes from __version__ in squire.py; ARCH (amd64 or arm64; nfpm writes x86_64 / aarch64 for rpm) from
-#   the binaries build-packages.sh copies to rust/target/package/ first (the CLI and the Python module).
+#   the binary build-packages.sh copies to rust/target/package/ first.
 name: squire-gear
-arch: ${ARCH}        # /usr/bin/squire is the Rust CLI; tray and window are Python on the Rust core (squire_rust)
+arch: ${ARCH}        # /usr/bin/squire: the CLI with the tray and window built in (squire --app | --tray | --window)
 platform: linux
 version: ${VERSION}
 release: 1
@@ -26,166 +26,38 @@ description: |
 
   Not affiliated with ASUS.
 
+# GTK 4 and libadwaita >= 1.4 for the tray and window (phase 9 decision 2): Ubuntu 24.04, Debian 13, Fedora and newer
 overrides:
   deb:
     depends:
-      - python3 (>= 3.10)
-      - python3-gi
-      - gir1.2-gtk-3.0
-      - gir1.2-ayatanaappindicator3-0.1
-      - gir1.2-gtk-4.0
-      - gir1.2-adw-1
-      - libnotify-bin
+      - libgtk-4-1
+      - libadwaita-1-0 (>= 1.4)
     recommends:
       - gnome-shell-extension-appindicator
+      - libnotify-bin
   rpm:
     depends:
-      - python3 >= 3.10
-      - python3-gobject
-      - gtk3
-      - libayatana-appindicator-gtk3
       - gtk4
-      - libadwaita
+      - libadwaita >= 1.4
+    recommends:
       - libnotify
 
 contents:
-  - src: squire.py
-    dst: /usr/share/squire-gear/squire.py
-    file_info: {mode: 0644}
-  # squirelib/: the shim over the Rust core's module (squire_rust.abi3.so); squire.py holds the version
-  - src: squirelib/__init__.py
-    dst: /usr/share/squire-gear/squirelib/__init__.py
-    file_info: {mode: 0644}
-  - src: squirelib/board.py
-    dst: /usr/share/squire-gear/squirelib/board.py
-    file_info: {mode: 0644}
-  - src: squirelib/build.py
-    dst: /usr/share/squire-gear/squirelib/build.py
-    file_info: {mode: 0644}
-  - src: squirelib/capabilities.py
-    dst: /usr/share/squire-gear/squirelib/capabilities.py
-    file_info: {mode: 0644}
-  - src: squirelib/core.py
-    dst: /usr/share/squire-gear/squirelib/core.py
-    file_info: {mode: 0644}
-  - src: squirelib/firmware.py
-    dst: /usr/share/squire-gear/squirelib/firmware.py
-    file_info: {mode: 0644}
-  - src: squirelib/kb_lighting.py
-    dst: /usr/share/squire-gear/squirelib/kb_lighting.py
-    file_info: {mode: 0644}
-  - src: squirelib/lighting_memory.py
-    dst: /usr/share/squire-gear/squirelib/lighting_memory.py
-    file_info: {mode: 0644}
-  - src: squirelib/notify.py
-    dst: /usr/share/squire-gear/squirelib/notify.py
-    file_info: {mode: 0644}
-  - src: squirelib/presets.py
-    dst: /usr/share/squire-gear/squirelib/presets.py
-    file_info: {mode: 0644}
-  - src: squirelib/results.py
-    dst: /usr/share/squire-gear/squirelib/results.py
-    file_info: {mode: 0644}
-  - src: squirelib/rust.py
-    dst: /usr/share/squire-gear/squirelib/rust.py
-    file_info: {mode: 0644}
-  - src: squirelib/settings.py
-    dst: /usr/share/squire-gear/squirelib/settings.py
-    file_info: {mode: 0644}
-  - src: squirelib/state.py
-    dst: /usr/share/squire-gear/squirelib/state.py
-    file_info: {mode: 0644}
-  - src: linux/squire_tray.py
-    dst: /usr/share/squire-gear/squire_tray.py
-    file_info: {mode: 0644}
-  - src: linux/squire_settings.py
-    dst: /usr/share/squire-gear/squire_settings.py
-    file_info: {mode: 0644}
-  - src: linux/settings/__init__.py
-    dst: /usr/share/squire-gear/settings/__init__.py
-    file_info: {mode: 0644}
-  - src: linux/settings/common.py
-    dst: /usr/share/squire-gear/settings/common.py
-    file_info: {mode: 0644}
-  - src: linux/settings/drawings/__init__.py
-    dst: /usr/share/squire-gear/settings/drawings/__init__.py
-    file_info: {mode: 0644}
-  - src: linux/settings/drawings/keyboard.py
-    dst: /usr/share/squire-gear/settings/drawings/keyboard.py
-    file_info: {mode: 0644}
-  - src: linux/settings/drawings/mouse.py
-    dst: /usr/share/squire-gear/settings/drawings/mouse.py
-    file_info: {mode: 0644}
-  - src: linux/settings/editors/__init__.py
-    dst: /usr/share/squire-gear/settings/editors/__init__.py
-    file_info: {mode: 0644}
-  - src: linux/settings/editors/dpi.py
-    dst: /usr/share/squire-gear/settings/editors/dpi.py
-    file_info: {mode: 0644}
-  - src: linux/settings/editors/kb_lighting.py
-    dst: /usr/share/squire-gear/settings/editors/kb_lighting.py
-    file_info: {mode: 0644}
-  - src: linux/settings/editors/kb_power.py
-    dst: /usr/share/squire-gear/settings/editors/kb_power.py
-    file_info: {mode: 0644}
-  - src: linux/settings/editors/led_zones.py
-    dst: /usr/share/squire-gear/settings/editors/led_zones.py
-    file_info: {mode: 0644}
-  - src: linux/settings/editors/per_key.py
-    dst: /usr/share/squire-gear/settings/editors/per_key.py
-    file_info: {mode: 0644}
-  - src: linux/settings/editors/power.py
-    dst: /usr/share/squire-gear/settings/editors/power.py
-    file_info: {mode: 0644}
-  - src: linux/settings/editors/sensor.py
-    dst: /usr/share/squire-gear/settings/editors/sensor.py
-    file_info: {mode: 0644}
-  - src: linux/settings/pages/__init__.py
-    dst: /usr/share/squire-gear/settings/pages/__init__.py
-    file_info: {mode: 0644}
-  - src: linux/settings/pages/board.py
-    dst: /usr/share/squire-gear/settings/pages/board.py
-    file_info: {mode: 0644}
-  - src: linux/settings/pages/keyboard.py
-    dst: /usr/share/squire-gear/settings/pages/keyboard.py
-    file_info: {mode: 0644}
-  - src: linux/settings/pages/mouse.py
-    dst: /usr/share/squire-gear/settings/pages/mouse.py
-    file_info: {mode: 0644}
-  - src: linux/settings/widgets.py
-    dst: /usr/share/squire-gear/settings/widgets.py
-    file_info: {mode: 0644}
-  - src: linux/settings/window.py
-    dst: /usr/share/squire-gear/settings/window.py
-    file_info: {mode: 0644}
   - src: linux/icons/squire-gear-symbolic.svg
     dst: /usr/share/squire-gear/icons/squire-gear-symbolic.svg
     file_info: {mode: 0644}
 
-  # the command line tool: the Rust binary (docs/rust-core.md, decision 4)
+  # the one binary: the command line tool with the tray and window built in (docs/rust-core.md, phase 9)
   - src: rust/target/package/squire
     dst: /usr/bin/squire
     file_info: {mode: 0755}
-  # the Rust core for tray and window (PyO3, abi3: any python3 >= 3.10); squirelib/rust.py loads it from here
-  - src: rust/target/package/squire_rust.abi3.so
-    dst: /usr/share/squire-gear/squire_rust.abi3.so
-    file_info: {mode: 0644}
-  # the build id (tools/build-id.sh; empty for a release): squirelib/build.py shows 0.7.0+<id> in --version + About
-  - src: rust/target/package/BUILD
-    dst: /usr/share/squire-gear/BUILD
-    file_info: {mode: 0644}
+  # bridges 0.9's "Launch at login" entry (/usr/bin/squire-tray) to squire --tray; remove in 0.11
   - src: linux/packaging/squire-tray
     dst: /usr/bin/squire-tray
     file_info: {mode: 0755}
-  - src: linux/packaging/squire-settings
-    dst: /usr/bin/squire-settings
-    file_info: {mode: 0755}
-  - src: linux/packaging/squire-gear.desktop
-    dst: /usr/share/applications/squire-gear.desktop
-    file_info: {mode: 0644}
-  # the settings window's own entry (= its app id), so it has an icon in the dock and Alt+Tab
-  - src: linux/packaging/io.github.phifogg.Squire.Settings.desktop
-    dst: /usr/share/applications/io.github.phifogg.Squire.Settings.desktop
+  # app id = desktop entry: GNOME ties the window, its notifications and the dock icon to it
+  - src: linux/packaging/io.github.phifogg.Squire.desktop
+    dst: /usr/share/applications/io.github.phifogg.Squire.desktop
     file_info: {mode: 0644}
   # AppStream: licence, developer, icon, screenshots and release dates in the App Center / GNOME Software
   - src: linux/packaging/io.github.phifogg.Squire.metainfo.xml

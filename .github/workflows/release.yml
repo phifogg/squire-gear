@@ -1,12 +1,14 @@
 # Builds all release files and creates a DRAFT release when a tag vX.Y.Z is pushed:
 #   Squire-X.Y.Z.zip (macOS, universal, ad hoc signed, not notarized; the `squire` CLI in Contents/Helpers),
-#   .deb and .rpm for amd64 and arm64 (Linux; /usr/bin/squire is the Rust CLI), each with .sha256.
-# Every Linux package is installed and run on Debian 12, Ubuntu 22.04 / 24.04 / 26.04 and Fedora before the draft.
+#   .deb and .rpm for amd64 and arm64 (Linux; /usr/bin/squire is the CLI with the tray and window built in), each
+#   with .sha256.
+# Every Linux package is installed and run on Debian 13, Ubuntu 24.04 / 26.04 and Fedora before the draft, the
+# window included (a --demo screenshot under Xvfb).
 # Review the draft on GitHub, fill in "What's new", then publish it.
 #
 # Pull requests that touch the build run the same builds without a release (files under the run's Artifacts,
 # kept 7 days). Their files carry a build suffix so they can be told apart: 0.2.1+pr4.20261112.d293e5d, in the
-# package version and in what the CLI, tray and window show (SQUIRE_BUILD, BUILD); a release tag has none.
+# package version and in what the CLI, tray and window show (SQUIRE_BUILD); a release tag has none.
 name: Release
 
 on:
@@ -23,8 +25,7 @@ on:
       - linux/packaging/**
       - linux/build-packages.sh
       - devices.json
-      - squirelib/**
-      - linux/settings/**
+      - linux/icons/**
       - rust/Cargo.toml
       - rust/Cargo.lock
       - rust/rust-toolchain.toml
@@ -67,34 +68,29 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
-  # The Rust CLI and the tray / window's Python module (squire_rust) for each architecture, built natively on the
-  # oldest supported Ubuntu (22.04, glibc 2.35): a binary built on a newer one asks for that glibc and the arm64
-  # loader refuses it on Debian 12 / Ubuntu 22.04 (spike C).
+  # The one binary (the CLI with the tray and window, feature gui) for each architecture, built natively on the
+  # oldest supported Ubuntu (24.04: glibc 2.39, libadwaita 1.5): a binary built on a newer one asks for its glibc
+  # (spike C). The window uses libadwaita 1.4 APIs only (phase 9 decision 2).
   cli:
     needs: version
     strategy:
       matrix:
         include:
-          - { arch: amd64, runner: ubuntu-22.04 }
-          - { arch: arm64, runner: ubuntu-22.04-arm }
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
-      # PYO3_BUILD_EXTENSION_MODULE: the module takes Python's symbols from the python3 that loads it; linked to the
-      # runner's libpython3.10 it would not load on a distribution with another Python (checked below)
-      - run: rustup toolchain install && cargo build --locked --release -p squire-cli -p squire-py --features squire-py/python
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-4-dev libadwaita-1-dev >/dev/null
+      - run: rustup toolchain install && cargo build --locked --release -p squire-cli --features gui
         working-directory: rust
         env:
-          PYO3_BUILD_EXTENSION_MODULE: "1"
           SQUIRE_BUILD: ${{ needs.version.outputs.suffix }}   # squire --version = the package's version
       - run: rust/target/release/squire --version
-      - run: "! readelf -d rust/target/release/libsquire_rust.so | grep NEEDED.*libpython"
       - uses: actions/upload-artifact@v7
         with:
           name: cli-${{ matrix.arch }}
-          path: |
-            rust/target/release/squire
-            rust/target/release/libsquire_rust.so
+          path: rust/target/release/squire
           retention-days: 7
           if-no-files-found: error
 
@@ -117,15 +113,13 @@ jobs:
         with:
           pattern: cli-*
           path: bins
-      # squirelib answers through the Rust core's module: the tests take this runner's (amd64) build of it
-      - run: |
-          cp bins/cli-amd64/libsquire_rust.so squire_rust.abi3.so
-          pip install pyyaml && python -m unittest
+      # the repository's version and packaging checks (the tray and window logic: squire-gtk's tests in ci.yml)
+      - run: python -m unittest test_version test_devices
       - name: Packages per architecture
         run: |
           for arch in amd64 arm64; do
-            SQUIRE_BIN="bins/cli-$arch/squire" SQUIRE_PY="bins/cli-$arch/libsquire_rust.so" ARCH="$arch" KEEP_DIST=1 \
-              linux/build-packages.sh
+            chmod +x "bins/cli-$arch/squire"   # artifacts drop the mode
+            SQUIRE_BIN="bins/cli-$arch/squire" ARCH="$arch" KEEP_DIST=1 linux/build-packages.sh
           done
         env:
           BUILD_SUFFIX: ${{ needs.version.outputs.suffix }}
@@ -136,14 +130,15 @@ jobs:
           retention-days: ${{ github.event_name == 'pull_request' && 7 || 90 }}
           if-no-files-found: error
 
-  # Each package installed the way users do (apt / dnf with the dependencies) on a runner of its architecture.
+  # Each package installed the way users do (apt / dnf with the dependencies) on a runner of its architecture; then
+  # the CLI runs and the window takes a --demo screenshot under Xvfb (sends nothing, no devices in the container).
   install:
     needs: linux
     strategy:
       fail-fast: false
       matrix:
         arch: [amd64, arm64]
-        image: ["debian:12", "ubuntu:22.04", "ubuntu:24.04", "ubuntu:26.04", "fedora:latest"]
+        image: ["debian:13", "ubuntu:24.04", "ubuntu:26.04", "fedora:latest"]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     steps:
       - uses: actions/download-artifact@v8
@@ -153,17 +148,17 @@ jobs:
       - name: Install and run on ${{ matrix.image }} (${{ matrix.arch }})
         run: |
           case "${{ matrix.arch }}" in amd64) deb=amd64 rpm=x86_64 ;; arm64) deb=arm64 rpm=aarch64 ;; esac
-          # the last one: the Rust core's module loads with this distro's python3 and knows both devices
-          core='import sys; sys.path.insert(0, "/usr/share/squire-gear"); from squirelib import core; assert len(core.DEVICES.devices) == 2'
-          check="squire --version && squire --list-surfaces >/dev/null && squire-tray --version && python3 -c '$core'"
+          # the window: GTK 4 + libadwaita load, the demo page builds and renders (cairo: no GPU in the container)
+          window="GSK_RENDERER=cairo timeout 120 xvfb-run -a dbus-run-session -- squire --window --demo --screenshot /tmp/w.png && test -s /tmp/w.png"
+          check="squire --version && squire --list-surfaces >/dev/null && $window"
           case "${{ matrix.image }}" in
             fedora*)
               # Plain `rpm -i` refuses unsigned packages on current Fedora (rpm 6); dnf is what users run.
               pkg=$(cd dist && ls squire-gear-*."$rpm".rpm)
-              cmd="dnf install -y -q /pkg/$pkg && $check && dnf remove -y -q squire-gear" ;;
+              cmd="dnf install -y -q /pkg/$pkg xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon && $check && dnf remove -y -q squire-gear" ;;
             *)
               pkg=$(cd dist && ls squire-gear_*_"$deb".deb)
-              cmd="apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /pkg/$pkg >/dev/null && $check && apt-get remove -y -qq squire-gear >/dev/null" ;;
+              cmd="apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /pkg/$pkg xvfb xauth dbus-daemon >/dev/null && $check && apt-get remove -y -qq squire-gear >/dev/null" ;;
           esac
           docker run --rm -v "$PWD/dist:/pkg:ro" "${{ matrix.image }}" sh -c "$cmd"
 

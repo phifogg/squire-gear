@@ -1,13 +1,12 @@
 #!/bin/bash
 # Installs Squire for the current user on Linux (tested on Ubuntu 26.04, GNOME):
-#   ~/.local/share/squire-gear/       squire.py (the version) + squirelib/ (the shim over the Rust core),
-#                                     squire_tray.py (top bar app), squire_settings.py + settings/ (settings window),
-#                                     squire_rust.abi3.so (the Rust core of tray and window)
-#   ~/.local/bin/squire               the command line tool, the Rust binary (--json, --list, --debug, ...)
-#   ~/.local/share/applications/      "Squire" launcher
+#   ~/.local/bin/squire               the one binary: the command line tool (--json, --list, --debug, ...) with the
+#                                     top bar app and settings window built in (squire --app | --tray | --window)
+#   ~/.local/share/squire-gear/icons/ the top bar icon
+#   ~/.local/share/applications/      the "Squire" launcher (io.github.phifogg.Squire.desktop = the app id)
 #   /etc/udev/rules.d/70-squire-gear.rules   access to the vendor HID interfaces (asks before using sudo)
-# Needs a Rust toolchain (rustup: https://rustup.rs): the CLI and the core are built here. Without one, install the
-# .deb / .rpm from the releases instead.
+# Needs a Rust toolchain (rustup: https://rustup.rs) and the GTK 4 and libadwaita (>= 1.4) dev packages: the binary
+# is built here. Without them, install the .deb / .rpm from the releases instead.
 # Usage: ./linux/install.sh [--no-udev] [--no-start]
 set -euo pipefail
 
@@ -27,59 +26,42 @@ for arg in "$@"; do
   esac
 done
 
-# Dependencies: Ubuntu desktop ships them; check without loading GTK.
+# Build dependencies (Ubuntu / Debian names; Fedora: gtk4-devel libadwaita-devel)
 missing=()
-python3 -c 'import gi' 2>/dev/null || missing+=(python3-gi)
-python3 -c 'import gi; gi.require_version("Gtk", "3.0")' 2>/dev/null || missing+=(gir1.2-gtk-3.0)
-python3 -c 'import gi; gi.require_version("AyatanaAppIndicator3", "0.1")' 2>/dev/null \
-  || missing+=(gir1.2-ayatanaappindicator3-0.1)
-python3 -c 'import gi; gi.require_version("Gtk", "4.0")' 2>/dev/null || missing+=(gir1.2-gtk-4.0)
-python3 -c 'import gi; gi.require_version("Adw", "1")' 2>/dev/null || missing+=(gir1.2-adw-1)
-command -v notify-send >/dev/null || missing+=(libnotify-bin)
+command -v pkg-config >/dev/null || missing+=(pkg-config)
+if command -v pkg-config >/dev/null; then
+  pkg-config --exists gtk4 || missing+=(libgtk-4-dev)
+  pkg-config --atleast-version=1.4 libadwaita-1 || missing+=("libadwaita-1-dev (>= 1.4)")
+fi
 if [ ${#missing[@]} -gt 0 ]; then
   echo "→ Missing packages: ${missing[*]}"
-  echo "    sudo apt install ${missing[*]}"
+  echo "    sudo apt install pkg-config libgtk-4-dev libadwaita-1-dev"
+  echo "  libadwaita 1.4 or newer: Ubuntu 24.04, Debian 13, Fedora and newer."
   exit 1
 fi
 export PATH="$HOME/.cargo/bin:$PATH"
 if ! command -v cargo >/dev/null; then
-  echo "→ cargo not found: the command line tool and the core are built from source with Rust."
+  echo "→ cargo not found: Squire is built from source with Rust."
   echo "    Install rustup (https://rustup.rs), or install the .deb / .rpm from"
   echo "    https://github.com/phifogg/squire-gear/releases instead."
   exit 1
 fi
 
-if [ -x /usr/bin/squire-tray ]; then
+if dpkg -S /usr/bin/squire >/dev/null 2>&1 || rpm -qf /usr/bin/squire >/dev/null 2>&1; then
   echo "→ Note: the squire-gear package is installed too. Use one or the other, not both"
   echo "  (remove the package: sudo apt remove squire-gear, or sudo dnf remove squire-gear)."
 fi
 
-echo "→ Installing to: $APP_DIR"
-mkdir -p "$APP_DIR" "$BIN_DIR" "$DATA/applications"
-install -m 0644 "$REPO/squire.py" "$APP_DIR/squire.py"
-rm -f "$APP_DIR/devices.json"     # an older install's copy: the device models live in the Rust module now
-BUILD_ID="$("$REPO/tools/build-id.sh")"
-echo "$BUILD_ID" > "$APP_DIR/BUILD"      # which build this is: --version and About show 0.7.0+<id>
-rm -rf "$APP_DIR/squirelib"
-(cd "$REPO" && find squirelib -name '*.py') | while read -r f; do   # squirelib/, the shim over squire_rust
-  mkdir -p "$APP_DIR/$(dirname "$f")"
-  install -m 0644 "$REPO/$f" "$APP_DIR/$f"
-done
-install -m 0755 "$HERE/squire_tray.py" "$APP_DIR/squire_tray.py"
-install -m 0755 "$HERE/squire_settings.py" "$APP_DIR/squire_settings.py"
-rm -rf "$APP_DIR/settings"
-(cd "$HERE" && find settings -name '*.py') | while read -r f; do   # the window's package (pages, editors, drawings)
-  mkdir -p "$APP_DIR/$(dirname "$f")"
-  install -m 0644 "$HERE/$f" "$APP_DIR/$f"
-done
-install -D -m 0644 "$HERE/icons/squire-gear-symbolic.svg" "$APP_DIR/icons/squire-gear-symbolic.svg"
-# The Rust core of tray and window (squire_rust) and the command line tool (docs/rust-core.md phases 7 and 8)
-rm -f "$APP_DIR"/squire_rust*.so
-echo "→ Building the Rust core (squire_rust) and the command line tool"
-"$REPO/rust/scripts/build-linux-py.sh" "$APP_DIR" >/dev/null
-(cd "$REPO/rust" && SQUIRE_BUILD="$BUILD_ID" cargo build --locked --release -q -p squire-cli)
-rm -f "$BIN_DIR/squire"   # a shell wrapper around squire.py before 0.9
+echo "→ Building Squire (the command line tool with the top bar app and window)"
+BUILD_ID="$("$REPO/tools/build-id.sh")"   # --version and About show 0.10.0+<id>
+(cd "$REPO/rust" && SQUIRE_BUILD="$BUILD_ID" cargo build --locked --release -q -p squire-cli --features gui)
+mkdir -p "$BIN_DIR" "$DATA/applications"
 install -m 0755 "$REPO/rust/target/release/squire" "$BIN_DIR/squire"
+# 0.9 and older: the Python tray and window with their module, the build id file and their launchers
+rm -rf "$APP_DIR/squirelib" "$APP_DIR/settings" "$APP_DIR/__pycache__"
+rm -f "$APP_DIR"/squire*.py "$APP_DIR"/squire_rust*.so "$APP_DIR/BUILD" "$APP_DIR/devices.json"
+rm -f "$DATA/applications/squire-gear.desktop" "$DATA/applications/io.github.phifogg.Squire.Settings.desktop"
+install -D -m 0644 "$HERE/icons/squire-gear-symbolic.svg" "$APP_DIR/icons/squire-gear-symbolic.svg"
 
 for size in 32 64 128 256 512; do
   icon="$REPO/macos/App/Assets.xcassets/AppIcon.appiconset/icon_$size.png"
@@ -88,38 +70,16 @@ for size in 32 64 128 256 512; do
 done
 gtk-update-icon-cache -q -t "$DATA/icons/hicolor" 2>/dev/null || true
 
-cat > "$DATA/applications/squire-gear.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Squire
-Comment=Battery of ROG keyboard and mouse in the top bar
-Exec=/usr/bin/python3 "$APP_DIR/squire_tray.py"
-Icon=squire-gear
-Terminal=false
-Categories=Utility;
-Keywords=battery;keyboard;mouse;ROG;ASUS;
-EOF
-# the settings window's own entry (= its app id), so it has an icon in the dock and Alt+Tab
-cat > "$DATA/applications/io.github.phifogg.Squire.Settings.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Squire Settings
-Comment=Lighting, DPI and power settings of ROG keyboard and mouse
-Exec=/usr/bin/python3 "$APP_DIR/squire_settings.py"
-Icon=squire-gear
-Terminal=false
-StartupNotify=true
-Categories=Settings;HardwareSettings;
-Keywords=keyboard;mouse;lighting;RGB;DPI;ROG;ASUS;
-EOF
+sed "s|^Exec=squire |Exec=\"$BIN_DIR/squire\" |" "$HERE/packaging/io.github.phifogg.Squire.desktop" \
+  > "$DATA/applications/io.github.phifogg.Squire.desktop"
 update-desktop-database -q "$DATA/applications" 2>/dev/null || true
 install -D -m 0644 "$HERE/packaging/io.github.phifogg.Squire.metainfo.xml" \
   "$DATA/metainfo/io.github.phifogg.Squire.metainfo.xml"
 
-# An existing autostart entry points to the old location if it was enabled from the repository.
+# An existing autostart entry (0.9: the Python tray) now starts this binary's tray
 AUTOSTART="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/squire-gear.desktop"
 if [ -f "$AUTOSTART" ]; then
-  sed -i "s|^Exec=.*|Exec=\"/usr/bin/python3\" \"$APP_DIR/squire_tray.py\"|" "$AUTOSTART"
+  sed -i "s|^Exec=.*|Exec=\"$BIN_DIR/squire\" --tray|" "$AUTOSTART"
 fi
 
 if [ "$DO_UDEV" = 1 ]; then
@@ -148,10 +108,12 @@ case ":$PATH:" in
 esac
 
 if [ "$DO_START" = 1 ] && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
-  pkill -f "python3 .*squire_tray\.py" 2>/dev/null || true
+  pkill -f "python3 .*squire_(tray|settings)\.py" 2>/dev/null || true   # 0.9's apps
+  pkill -x squire-gear 2>/dev/null || true
+  pkill -f "squire --(app|tray|window)" 2>/dev/null || true
   sleep 0.5
-  # setsid: keep running after this terminal closes; env -i-like cleanup happens inside the app
-  setsid /usr/bin/python3 "$APP_DIR/squire_tray.py" >/dev/null 2>&1 < /dev/null &
+  # setsid: keep running after this terminal closes
+  setsid "$BIN_DIR/squire" --tray >/dev/null 2>&1 < /dev/null &
   echo "→ Squire started. Look for the shield with both batteries in the top bar."
   echo "  Turn on 'Launch at login' in its menu to start it automatically."
 fi

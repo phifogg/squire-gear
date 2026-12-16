@@ -129,6 +129,15 @@ pub fn set_launch_at_login(enabled: bool, path: &Path, exe: &Path) -> bool {
     path.exists()
 }
 
+/// An autostart entry that starts another command (0.9's `/usr/bin/squire-tray`, a moved binary) is written again
+/// for `exe`; returns whether it was. No entry: nothing (launch at login stays off).
+pub fn refresh_launch_at_login(path: &Path, exe: &Path) -> bool {
+    match std::fs::read_to_string(path) {
+        Ok(text) if text != autostart_entry(exe) => std::fs::write(path, autostart_entry(exe)).is_ok(),
+        _ => false,
+    }
+}
+
 /// Text style for symbols: monochrome, never colour emoji.
 const TEXT_STYLE: &str = "\u{fe0e}";
 
@@ -440,13 +449,20 @@ mod tests {
     /// The autostart entry starts this binary with --tray, quoted for a .desktop file; off removes it.
     #[test]
     fn autostart_entry_and_switch() {
-        let entry = autostart_entry(Path::new("/opt/my $dir/squire-gear"));
-        assert!(entry.contains("Exec=\"/opt/my \\$dir/squire-gear\" --tray\n"));
+        let entry = autostart_entry(Path::new("/opt/my $dir/squire"));
+        assert!(entry.contains("Exec=\"/opt/my \\$dir/squire\" --tray\n"));
         assert!(entry.contains("X-GNOME-Autostart-enabled=true"));
         let dir = std::env::temp_dir().join(format!("squire-gtk-autostart-{}", std::process::id()));
         let path = dir.join("autostart").join("squire-gear.desktop");
-        assert!(set_launch_at_login(true, &path, Path::new("/usr/bin/squire-gear")));
-        assert!(!set_launch_at_login(false, &path, Path::new("/usr/bin/squire-gear")));
+        let exe = Path::new("/usr/bin/squire");
+        assert!(!refresh_launch_at_login(&path, exe)); // off stays off
+        assert!(set_launch_at_login(true, &path, exe));
+        assert!(!refresh_launch_at_login(&path, exe)); // current: untouched
+                                                       // 0.9's entry (the Python tray's wrapper) is written again for this binary
+        std::fs::write(&path, "[Desktop Entry]\nExec=/usr/bin/squire-tray\n").unwrap();
+        assert!(refresh_launch_at_login(&path, exe));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), autostart_entry(exe));
+        assert!(!set_launch_at_login(false, &path, exe));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

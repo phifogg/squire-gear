@@ -32,12 +32,10 @@
     <p>Not affiliated with ASUS.</p>
   </description>
 
-  <launchable type="desktop-id">squire-gear.desktop</launchable>
+  <launchable type="desktop-id">io.github.phifogg.Squire.desktop</launchable>
   <icon type="stock">squire-gear</icon>
   <provides>
     <binary>squire</binary>
-    <binary>squire-tray</binary>
-    <binary>squire-settings</binary>
     <modalias>usb:v0B05p1ACE*</modalias>
     <modalias>usb:v0B05p1B04*</modalias>
     <modalias>usb:v0B05p1C0C*</modalias>
