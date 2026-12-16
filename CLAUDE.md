@@ -86,7 +86,9 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    squire-core `edit` = the serde Edit both bindings use; since phase 8 also options, demo parsing,
                    Show-bytes packets, lighting values, presets, remembered lighting, notices, firmware run + state;
                    step 3: devices, planned (an edit's packets on given settings), gradient_stops, builtin presets);
-                   squire-cli (binary `squire`, the only CLI since phase 8: reads, writes, presets, --list, --debug,
+                   squire-gtk (spike D: the Linux tray (ksni) + window (gtk4-rs + libadwaita) in one process; not in
+                   default-members, `cargo build -p squire-gtk` needs libgtk-4-dev + libadwaita-1-dev; phase 9 ports
+                   the rest), squire-cli (binary `squire`, the only CLI since phase 8: reads, writes, presets, --list, --debug,
                    --swiftbar, --check-firmware, --repeat N; its output against tests/golden/cli.json; shipped as
                    /usr/bin/squire in the per-architecture Linux packages and as Squire.app/Contents/Helpers/squire,
                    built by scripts/build-macos-cli.sh); [profile.release] strips binaries;
@@ -175,7 +177,7 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   desktops / non-ASUS machines (G-Helper covers ASUS laptops). No laptop controls.
 - Licence: MIT stays (owner, 2026-12-16). GPL-3.0 would only add literal reuse of G-Helper code, which the Rust
   core does not need. Dependencies today: MIT / Apache-2.0 / Unicode-3.0 / Zlib / ISC / BSD-3-Clause, MPL-2.0 for
-  uniffi only, CDLA-Permissive-2.0 for webpki-root-certs only (rust/deny.toml)
+  uniffi only, CDLA-Permissive-2.0 for webpki-root-certs only, Unlicense for ksni only (rust/deny.toml)
 - Icon: shield with a blade (`swift scripts/make-icon.swift` in `macos/`). No ASUS/ROG marks, fonts or artwork.
 
 ## Rules
@@ -332,7 +334,8 @@ keyboard configuration incl. per-key colours and presets on both platforms, Blue
 check for the Keris + its Omni); details in git history and PRs.
 - [ ] Stage 5: a second model as proof, ideally another ASUS mouse on the same protocol (a Reddit user may test;
       the owner asks then)
-- [ ] Rust core, after phases 0–8 (0.9.0): option B (gtk4-rs + ksni) for the Linux UI, later (docs/rust-core.md)
+- [ ] Rust core phase 9 (docs/rust-core.md): the Linux tray + window in Rust (gtk4-rs + ksni, one process), Python
+      gone from Linux; spike D done 2026-12-16, waits for the owner's go and the open decisions there
 - [ ] Windows app (after the Rust migration): tray with battery levels + low-battery warning on the Rust core
       (hidapi already covers Windows); settings window later. Device data from G-Helper (see below)
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen

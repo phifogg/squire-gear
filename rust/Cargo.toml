@@ -1,6 +1,9 @@
 # Squire Rust core (docs/rust-core.md): squire-core (no I/O), squire-io (the OS), squire-cli (the `squire` binary), spikes.
 [workspace]
-members = ["crates/squire-core", "crates/squire-io", "crates/squire-ffi", "crates/uniffi-bindgen", "crates/hid-spike", "crates/squire-cli", "crates/squire-py"]
+members = ["crates/squire-core", "crates/squire-io", "crates/squire-ffi", "crates/uniffi-bindgen", "crates/hid-spike", "crates/squire-cli", "crates/squire-py", "crates/squire-gtk"]
+# squire-gtk (spike D: the Linux tray + window in Rust) needs the GTK 4 and libadwaita dev packages: built only with
+# `-p squire-gtk`, so plain cargo build / test / clippy (CI, release, the Mac) leave it out
+default-members = ["crates/squire-core", "crates/squire-io", "crates/squire-ffi", "crates/uniffi-bindgen", "crates/hid-spike", "crates/squire-cli", "crates/squire-py"]
 resolver = "2"
 
 # Shared by every crate (`version.workspace = true` etc.). The version is the product version: it equals

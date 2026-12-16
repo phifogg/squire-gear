@@ -1,0 +1,213 @@
+//! The Rust core as the tray and window see it: one `Sessions` per process, the reads (or `--demo`'s captures from
+//! protocol.json), Apply's verified write and Show bytes' framing. Everything here may block on a device: call it
+//! from `gio::spawn_blocking`, never on the GTK thread.
+
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
+
+use squire_core::api;
+use squire_core::battery::Battery;
+use squire_core::bluez::parse_bluez_objects;
+use squire_core::edit::Edit;
+use squire_core::registry::Registry;
+use squire_core::session::{Sessions, WriteResult};
+use squire_core::settings::{MouseSettings, Settings};
+
+/// protocol.json, built in: `--demo` shows its captures and sends nothing.
+const PROTOCOL: &str = include_str!("../../../../protocol.json");
+
+/// Log the sessions' lines to stderr (`--debug`).
+pub static DEBUG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The sessions over the device models built into the core, made once per process.
+pub fn sessions() -> &'static Sessions {
+    static SESSIONS: OnceLock<Sessions> = OnceLock::new();
+    SESSIONS.get_or_init(|| {
+        let registry = Registry::bundled().expect("the built-in devices.json is checked by the core's tests");
+        let log: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(|line: &str| {
+            if DEBUG.load(std::sync::atomic::Ordering::Relaxed) {
+                eprintln!("{line}");
+            }
+        });
+        Sessions::new(registry)
+            .expect("the built-in models are valid")
+            .with_log(log)
+    })
+}
+
+/// One model of devices.json, as the window lists it.
+#[derive(Debug, Clone)]
+pub struct Model {
+    /// devices.json id (`keris-ii-origin`): keys every page, battery and setting.
+    pub id: String,
+    /// Product name.
+    pub name: String,
+    /// `mouse` or `keyboard`: icon and wording only.
+    pub kind: String,
+}
+
+/// Every model, in devices.json's order.
+pub fn models() -> Vec<Model> {
+    sessions()
+        .registry()
+        .devices()
+        .iter()
+        .map(|d| Model {
+            id: d.id().into(),
+            name: d.name().into(),
+            kind: d.kind().as_str().into(),
+        })
+        .collect()
+}
+
+/// What one read gives the window: the batteries found and each model's settings (`None`: not read).
+#[derive(Debug, Clone, Default)]
+pub struct Reading {
+    /// Battery per model id (only the devices found).
+    pub batteries: HashMap<String, Battery>,
+    /// Settings per model id; the status inside says whether the read worked.
+    pub settings: HashMap<String, Settings>,
+}
+
+/// The batteries alone (the tray's poll): HID first, BlueZ for a device without a HID value.
+pub fn read_batteries(demo: bool) -> Vec<Battery> {
+    if demo {
+        return read_demo().batteries.into_values().collect();
+    }
+    let sessions = sessions();
+    let transport = match squire_io::system() {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("squire-gtk: {e}");
+            return Vec::new();
+        }
+    };
+    let bluetooth = || parse_bluez_objects(&squire_io::bluez::bluez_objects(&|_: &str| {}), sessions.registry());
+    sessions
+        .read_all(transport.as_ref(), Some(&bluetooth))
+        .unwrap_or_else(|e| {
+            eprintln!("squire-gtk: battery read failed: {}", e.0);
+            Vec::new()
+        })
+}
+
+/// Batteries and every model's settings: the devices, or with `demo` protocol.json's captures.
+pub fn read(demo: bool) -> Reading {
+    if demo {
+        return read_demo();
+    }
+    let sessions = sessions();
+    let mut reading = Reading {
+        batteries: read_batteries(false)
+            .into_iter()
+            .map(|b| (b.device.clone(), b))
+            .collect(),
+        ..Default::default()
+    };
+    let Ok(transport) = squire_io::system() else {
+        return reading;
+    };
+    for model in models() {
+        match sessions.read_settings(transport.as_ref(), &model.id) {
+            Ok(s) => {
+                reading.settings.insert(model.id, s);
+            }
+            Err(e) => eprintln!("squire-gtk: {} read failed: {}", model.name, e.0),
+        }
+    }
+    reading
+}
+
+/// protocol.json's captures, parsed the way a read parses them (squire_core::api::demo_with).
+fn read_demo() -> Reading {
+    let sessions = sessions();
+    let protocol: serde_json::Value = serde_json::from_str(PROTOCOL).expect("protocol.json is valid JSON");
+    let demo: serde_json::Value =
+        serde_json::from_str(&api::demo_with(sessions, &protocol).expect("the demo parses")).expect("JSON");
+    let mut reading = Reading::default();
+    for b in demo["batteries"].as_array().into_iter().flatten() {
+        let mut b: Battery = serde_json::from_value(b.clone()).expect("a battery");
+        b.low_warning = Some(20);
+        // the same levels as the Python window's --demo (its screenshots are the reference)
+        b.percent = Some(if b.kind == "mouse" { 80 } else { 78 });
+        reading.batteries.insert(b.device.clone(), b);
+    }
+    for model in models() {
+        let value = demo["settings"][&model.id].clone();
+        let settings = match model.kind.as_str() {
+            "mouse" => serde_json::from_value(value).map(Settings::Mouse),
+            _ => serde_json::from_value(value).map(Settings::Keyboard),
+        };
+        if let Ok(s) = settings {
+            reading.settings.insert(model.id, s);
+        }
+    }
+    reading
+}
+
+/// The packets `edit` sends to `device` when it holds `settings` (hex, each framed for the route it was read on,
+/// through the allowlist gate): Show bytes. `Err` = the core refuses the edit there.
+pub fn planned(device: &str, edit: &Edit, settings: &MouseSettings) -> Result<Vec<String>, String> {
+    let sessions = sessions();
+    let edit_json = serde_json::to_string(edit).map_err(|e| e.to_string())?;
+    let settings_json = serde_json::to_string(settings).map_err(|e| e.to_string())?;
+    let commands = api::planned_with(sessions, device, &edit_json, Some(&settings_json))
+        .map_err(error_text)?
+        .unwrap_or_default();
+    commands
+        .iter()
+        .map(|c| frame(device, &settings.connection, c))
+        .collect()
+}
+
+/// The save command of `device`, framed (Show bytes' last line).
+pub fn save_line(device: &str, connection: &str) -> Option<String> {
+    let caps = sessions().allowlist().capabilities(device)?;
+    let save = caps.save_command()?;
+    frame(device, connection, &squire_core::hex::format(save)).ok()
+}
+
+/// One command (hex) as it goes out: report ID and the command, the zero padding cut to "…".
+fn frame(device: &str, connection: &str, command: &str) -> Result<String, String> {
+    let packet = api::packet_with(sessions(), device, connection, command).map_err(error_text)?;
+    let packet = squire_core::hex::parse(&packet).ok_or("the core framed no hex")?;
+    let length = squire_core::hex::parse(command).map_or(0, |c| c.len()) + 1; // report ID + the command
+    Ok(format!(
+        "{} …",
+        squire_core::hex::format(&packet[..length.min(packet.len())])
+    ))
+}
+
+fn error_text(e: api::Error) -> String {
+    match e {
+        api::Error::Refused(m) | api::Error::Failed(m) => m,
+    }
+}
+
+/// Apply's write of one edit: written, read back, saved only with `save` and a match.
+pub fn write(device: &str, edit: &Edit, save: bool) -> WriteResult {
+    let sessions = sessions();
+    let fail = |message: String| WriteResult {
+        status: "error".into(),
+        sent: Vec::new(),
+        before: None,
+        after: None,
+        saved: false,
+        message,
+        after_settings: None,
+    };
+    let Some(caps) = sessions.allowlist().capabilities(device) else {
+        return fail(format!("unknown device {device}"));
+    };
+    let change = match edit.change(caps) {
+        Ok(c) => c,
+        Err(e) => return fail(e.0),
+    };
+    let transport = match squire_io::system() {
+        Ok(t) => t,
+        Err(e) => return fail(e),
+    };
+    sessions
+        .write_verified(transport.as_ref(), &change, device, save, false)
+        .unwrap_or_else(|e| fail(e.0))
+}

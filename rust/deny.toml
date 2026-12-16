@@ -63,3 +63,8 @@ allow = ["Apache-2.0 WITH LLVM-exception"]
 [[licenses.exceptions]]
 crate = "webpki-root-certs"
 allow = ["CDLA-Permissive-2.0"]
+# ksni (the Linux tray's StatusNotifierItem, crates/squire-gtk, spike D) is Unlicense: a public-domain dedication,
+# no conditions. Allowed for this crate only. Accepted by the owner 2026-12-16.
+[[licenses.exceptions]]
+crate = "ksni"
+allow = ["Unlicense"]
