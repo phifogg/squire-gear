@@ -676,9 +676,9 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
 ### Phase 8: retire the old cores
 - Remove the Python core (or keep only the PyO3 shim) and the Swift core; CLAUDE.md layout, checklist and README
   updated; golden snapshots stay as Rust test vectors.
-- Decided (owner, 2026-12-16): start now on main, release as 0.9.0 only after 0.8.0 has run a few weeks; until then
-  0.8.x keeps both fallbacks (`SQUIRE_CORE=python`, `defaults write ... core swift`; a 0.8.x fix branches from
-  v0.8.0). Python side on Linux, the Swift side in a session on the Mac. linux/install.sh requires cargo (the
+- Decided (owner, 2026-12-16): start now on main and release as 0.9.0 once the steps are done (no waiting period:
+  the owner is the only user so far); 0.8.x keeps both fallbacks (`SQUIRE_CORE=python`, `defaults write ... core
+  swift`; a 0.8.x fix branches from v0.8.0). Python side on Linux, the Swift side in a session on the Mac. linux/install.sh requires cargo (the
   packages stay the way without a Rust toolchain).
 - Steps, one PR each:
   1. The Python CLI goes: the Rust CLI's output is tested against golden `cli.json` (a fake Omni in squire-core
@@ -695,7 +695,7 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
   4. Mac session: the app's pages, editors and settings models on the uniffi types; CoreSwitch, CoreChecks,
      CoreWriteCheck, SquireHID and squire-probe (`squire --repeat N` replaces it) go; SquireCore keeps UI-only
      logic (sidebar rules, page zones, key layout) or moves into App/; `swift test` keeps those tests.
-  5. CLAUDE.md, README, CONTRIBUTING, CI and release.yml follow each step; 0.9.0 after the owner's go.
+  5. CLAUDE.md, README, CONTRIBUTING, CI and release.yml follow each step; then 0.9.0 (done: version bumped 2026-12-16).
 - Step 1 done (PR #61): squire.py holds only the version, the Rust CLI is tested against cli.json.
 - Step 2 (branch rust-phase-8-ui): squire-core `options` (each capability's choices as JSON, for both bindings),
   `testing::FakeOmni`; squire-io `firmware::run` / `load_state` / `set_daily` and `notify::notify_low_battery`

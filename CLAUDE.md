@@ -168,7 +168,7 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   SquireHID, tested against devices.json, protocol.json and golden snapshots (exported once from Python); UIs stay native
   (uniffi into the Swift app; Linux via PyO3 now, gtk4-rs + ksni later: owner, 2026-12-15). Each phase needs the
   owner's go. The Mac app runs on Rust by default (phase 6); Linux tray + window on squire_rust (phase 7); the
-  SwiftBar plugin on the Rust CLI. Phase 8 (main, released as 0.9.0): the Python core is gone (squirelib = the
+  SwiftBar plugin on the Rust CLI. Phase 8 (done, 0.9.0): the Python core is gone (squirelib = the
   shim, step 3), so is the Swift core (step 4: SquireHID, squire-probe, CoreSwitch); v0.8.x keeps both fallbacks.
 - Windows (decided 2026-11-13: no app): G-Helper covers it. At most a CLI port as capture/compare tool; an app only
   together with Rust.
@@ -328,7 +328,7 @@ keyboard configuration incl. per-key colours and presets on both platforms, Blue
 check for the Keris + its Omni); details in git history and PRs.
 - [ ] Stage 5: a second model as proof, ideally another ASUS mouse on the same protocol (a Reddit user may test;
       the owner asks then)
-- [ ] Rust core: phases 0–8 in docs/rust-core.md (open decisions listed there)
+- [ ] Rust core, after phases 0–8 (0.9.0): option B (gtk4-rs + ksni) for the Linux UI, later (docs/rust-core.md)
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget
