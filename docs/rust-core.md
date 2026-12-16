@@ -707,6 +707,18 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
   option, presets and remembered lighting read across both, firmware status and schedule); not compared from
   Python: `notify_low_battery` (it would show real notifications; its rule is the golden state.json one). Nothing
   in the window uses them yet: step 3.
+- Step 3 (branch rust-phase-8-shim): squirelib is the shim. Gone: registry, transport/, protocol, routes,
+  session, bluetooth, writes, capabilities/ (the builders, byte checks and parsers), the `SQUIRE_CORE` switch,
+  tools/export_golden.py, test_golden.py, test_squire.py and the Python checker / model / firmware-run tests (Rust
+  has them). squirelib keeps: core (models from the module, reads, Apply, the demo parse, Show-bytes framing),
+  capabilities.py (choices from `options`, edits only; a Change's packets come from the new `planned`, which also
+  checks the values when the change is built), the dataclasses, and the wording of the firmware page; presets,
+  remembered lighting, the low-battery rule (new `low_battery`: notices without showing them, so the tray keeps its
+  D-Bus notifier) and the firmware check run in Rust. `options` gained raw codes (polling, sleep), gradient stops,
+  quicksand's scale and the key rows per layout; squire-py also `devices`, `gradient_stops`,
+  `builtin_key_presets`; firmware notices carry their device. A missing or stale module is an ImportError (no
+  fallback); CI's Python job runs on Linux with the module, release.yml's tests take the built one. The packages
+  no longer carry devices.json (built into the module). All 23 `--demo` screenshots identical before and after.
 - Later, outside this plan: Windows CLI (capture/compare), local API (MQTT, OpenRGB SDK), option B if A was taken.
 
 ## Open decisions (owner)

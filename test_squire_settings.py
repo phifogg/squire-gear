@@ -3,26 +3,24 @@
 import os as _os  # noqa: E402
 import tempfile as _tempfile  # noqa: E402
 _os.environ["SQUIRE_STATE_DIR"] = _tempfile.mkdtemp(prefix="squire-test-state-")
-_os.environ["SQUIRE_CORE"] = "python"   # these tests check the Python core; test_rust_core.py the Rust one
 
 import dataclasses
 import sys
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent / "linux"))
 import squire_settings as ui  # noqa: E402
 import squire_tray as tray  # noqa: E402
 import squire  # noqa: E402
-from squirelib import (  # noqa: E402,F401
-    capabilities, core, lighting_memory, notify, protocol, registry, routes, session, settings, transport)
-from squirelib.capabilities import kb_lighting  # noqa: E402,F401
-from squirelib.transport import bluez  # noqa: E402,F401
-import squirelib.bluetooth  # noqa: E402,F401  (bluetooth, presets, state, writes: fully qualified, the tests use
-import squirelib.presets  # noqa: E402,F401   these names for locals)
+from squirelib import capabilities, core, kb_lighting, lighting_memory, notify, rust, settings  # noqa: E402,F401
+from squirelib.results import Battery, WriteResult  # noqa: E402
+import squirelib.board as board_mod  # noqa: E402
+import squirelib.presets  # noqa: E402,F401   (presets, state: fully qualified, the tests use these names for locals)
 import squirelib.state  # noqa: E402,F401
-import squirelib.writes  # noqa: E402,F401
 
 MC, KC = core.CAPABILITIES[core.MOUSE.id], core.CAPABILITIES[core.KEYBOARD.id]   # the mouse's / keyboard's capabilities
 
@@ -34,7 +32,7 @@ ID = {"keyboard": KB, "mouse": MS}
 
 def battery(kind, *args, **kwargs):
     """A Battery for the one model of this kind (device = model id)."""
-    return session.Battery(ID[kind], *args, kind=kind, **kwargs)
+    return Battery(ID[kind], *args, kind=kind, **kwargs)
 
 
 class DemoDataTests(unittest.TestCase):
@@ -299,10 +297,9 @@ class KeyboardEditTests(unittest.TestCase):
     """The keyboard page's editing logic: lighting, sleep, warning; colour known only from what Squire saved."""
 
     def kb(self, effect="raindrop", sleep_code=0x02, warn=20, profile=4):
-        k = settings.KeyboardSettings("ROG Falchion RX LP", "omni")
         reply = bytearray(63)
         reply[0:2], reply[6], reply[9], reply[10] = b"\x12\x01", sleep_code, warn, 70
-        core.parse_keyboard_settings(k, "battery", bytes(reply))
+        k = core.parse_settings(KB, "omni", [("battery", bytes(reply))])
         k.raw["battery"] = bytes(reply).hex(" ")
         k.light_mode, k.profile = effect, profile
         return k
@@ -543,7 +540,7 @@ class PerKeyTests(unittest.TestCase):
         self.assertIn("until it is switched off", ui.kb_apply_status(only_keys))
         self.assertIn("not saved", ui.kb_apply_status(pending))
         for command in ui.kb_change(core.CAPABILITIES[KB], "kb_keys", pending["kb_keys"]).commands():
-            self.assertTrue(core.is_allowed_write(command, KB))
+            core.frame(KB, "omni", command)          # through the keyboard's allowlist gate: raises if refused
 
     def test_effect_choices_sorted_by_name(self):
         names = [ui.keyboard_effect_name(e) for e in ui.kb_effect_choices(KC)]
@@ -631,21 +628,21 @@ class PageTests(unittest.TestCase):
     def test_a_saved_result_is_taken_over(self):
         page = self.mouse
         page.pending = {"polling_hz": 500}
-        self.assertTrue(page.accept("polling_hz", 500, session.WriteResult("ok", saved=True)))
+        self.assertTrue(page.accept("polling_hz", 500, WriteResult("ok", saved=True)))
         self.assertEqual((page.settings.polling_hz, page.settings.polling_raw & 0x07, page.pending), (500, 2, {}))
 
     def test_an_unsaved_or_failed_result_stays_pending(self):
         page = self.mouse
         page.pending = {"polling_hz": 500}
-        self.assertFalse(page.accept("polling_hz", 500, session.WriteResult("ok", saved=False)))
-        self.assertFalse(page.accept("polling_hz", 500, session.WriteResult("mismatch")))
+        self.assertFalse(page.accept("polling_hz", 500, WriteResult("ok", saved=False)))
+        self.assertFalse(page.accept("polling_hz", 500, WriteResult("mismatch")))
         self.assertEqual((page.settings.polling_hz, page.pending), (1000, {"polling_hz": 500}))
 
     def test_per_key_colours_count_when_sent(self):
         page = self.keyboard
         keys = ui.kb_keys_start(KC, page.keyboard, None, "#ff0000")
         page.pending = {"kb_keys": keys}
-        self.assertTrue(page.accept("kb_keys", keys, session.WriteResult("ok", saved=False)))
+        self.assertTrue(page.accept("kb_keys", keys, WriteResult("ok", saved=False)))
         self.assertEqual((page.keys_active, page.pending), (keys, {}))
         self.assertTrue(page.per_key_mode())
 
@@ -654,7 +651,7 @@ class PageTests(unittest.TestCase):
         page.keys_active = ui.kb_keys_start(KC, page.keyboard, None, "#ff0000")
         light = KC["kb_lighting"].value("static", 50, "#00ff00")
         page.pending = {"kb_light": light}
-        self.assertTrue(page.accept("kb_light", light, session.WriteResult("ok", saved=True)))
+        self.assertTrue(page.accept("kb_light", light, WriteResult("ok", saved=True)))
         self.assertEqual((page.keyboard.light_mode, page.keys_active), ("static", None))
         self.assertEqual(page.known, ui.kb_light_sent(KC, light))
 
@@ -665,13 +662,13 @@ class PageTests(unittest.TestCase):
         keys, sent = page.changes(), []
         saved = page.saved_changes({k: page.pending[k] for k in keys})
 
-        def recorder(command, reads, extract, matches, save=False, dry_run=False, debug=False, hid=None, *, device):
-            built = command(extract(state(len(sent)))) if callable(command) else command
-            sent.append(([c.hex(" ") for c in ([built] if isinstance(built, bytes) else built)], save, device))
-            return session.WriteResult("ok", saved=save, after={"profile": 3, "light_mode": "static"})
+        def recorder(device, edit, save, debug=False):
+            built = rust.planned(device, edit, state(len(sent)))
+            sent.append(([c.hex(" ") for c in built], save, device))
+            return WriteResult("ok", saved=save, after={"profile": 3, "light_mode": "static"})
         remembered = []
-        with mock.patch.object(core, "write_verified", recorder), \
-                mock.patch.object(lighting_memory, "remember_keyboard_light", lambda *a: remembered.append(a)):
+        with mock.patch.object(rust, "write", recorder), \
+                mock.patch.object(rust, "remember_lighting", lambda *a: remembered.append(a)):
             for key in keys:
                 page.write(key, page.pending[key], save=bool(saved) and key == saved[-1])
         return sent, remembered
@@ -702,7 +699,7 @@ class PageTests(unittest.TestCase):
         commands = [c for cs, _, _ in sent for c in cs]
         self.assertEqual(self.shown(lines), commands[:4] + ["50 55"] + commands[4:])   # sleep + 3 chunks, save, keys
         self.assertEqual([save for _, save, _ in sent], [False, True, False])          # per-key colours never saved
-        self.assertEqual(remembered, [(3, light)])           # the saved lighting is remembered for the profile read
+        self.assertEqual(remembered, [(KB, 3, light)])          # the saved lighting is remembered for the profile read
 
     def test_a_refused_build_shows_as_not_sent(self):
         s = dataclasses.replace(self.mouse.settings, dpi_xy=[list(xy) for xy in self.mouse.settings.dpi_xy])
@@ -769,22 +766,15 @@ class PlainPageTests(unittest.TestCase):
     def test_a_new_model_gets_its_own_zones_and_no_drawing(self):
         from settings.drawings import has_drawing
         from settings.pages.mouse import MousePage, mouse_zones, zone_title
-        import copy
-        import json
-        # a devices.json model of its own: the Keris with a wheel and a rear light, power only
-        data = json.loads((Path(__file__).parent / "devices.json").read_text())
-        data["devices"] = [copy.deepcopy(next(d for d in data["devices"] if d["kind"] == "mouse"))]
-        entry = data["devices"][0]
-        entry["id"], entry["name"] = "some-mouse", "Some mouse"
-        entry["capabilities"] = {name: cap for name, cap in entry["capabilities"].items()
-                                 if name in ("battery", "led_zones", "power")}
-        entry["capabilities"]["led_zones"]["zones"] = [{"name": "wheel", "index": "01", "read": "led_wheel"},
-                                                       {"name": "rear", "index": "02", "read": "led_side"}]
-        model = registry.Registry(data).devices[0]
-        self.assertEqual(mouse_zones(model), [("wheel", "Scroll wheel"), ("rear", "Rear"), ("power", "Power")])
-        self.assertFalse(has_drawing(model))
-        self.assertEqual(zone_title("rear"), "Rear light")
-        self.assertEqual(MousePage(PageTests.FakeWindow(), model).selected, "wheel")   # no logo: the first zone
+        # a model of its own: the Keris's options with a wheel and a rear light, power only
+        model = core.Model("some-mouse", "Some mouse", "mouse", ("battery", "led_zones", "power"))
+        options = rust.options(core.MOUSE.id)
+        options["led_zones"] = {**options["led_zones"], "zones": ["wheel", "rear"]}
+        with mock.patch.dict(core.CAPABILITIES, {model.id: capabilities.DeviceCapabilities(model, options)}):
+            self.assertEqual(mouse_zones(model), [("wheel", "Scroll wheel"), ("rear", "Rear"), ("power", "Power")])
+            self.assertFalse(has_drawing(model))
+            self.assertEqual(zone_title("rear"), "Rear light")
+            self.assertEqual(MousePage(PageTests.FakeWindow(), model).selected, "wheel")   # no logo: the first zone
 
 
 class LayeringTests(unittest.TestCase):
@@ -824,6 +814,50 @@ class BoardPageTests(unittest.TestCase):
         svg = board.board_svg().lower()
         for mark in ("asus", "rog", "strix"):
             self.assertNotIn(mark, svg)
+
+
+class BoardReadTests(unittest.TestCase):
+    """squirelib.board.read_board() reads the ASUS motherboard from a DMI directory (no hardware, no root)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dmi = Path(tmp.name)
+        patcher = mock.patch.object(squirelib.state, "IS_LINUX", True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def write_dmi(self, **files):
+        for name, value in files.items():
+            (self.dmi / name).write_text(value + "\n")
+
+    def test_reads_an_asus_board(self):
+        self.write_dmi(board_vendor="ASUSTeK COMPUTER INC.", board_name="ROG STRIX B550-I GAMING",
+                       bios_version="3607", bios_date="03/18/2024")
+        board = board_mod.read_board(self.dmi)
+        self.assertEqual((board.vendor, board.model), ("ASUSTeK COMPUTER INC.", "ROG STRIX B550-I GAMING"))
+        self.assertEqual(board.bios(), "3607 (03/18/2024)")
+
+    def test_non_asus_board_is_ignored(self):
+        self.write_dmi(board_vendor="Gigabyte Technology Co., Ltd.", board_name="B550 AORUS", bios_version="F15")
+        self.assertIsNone(board_mod.read_board(self.dmi))
+
+    def test_missing_model_gives_none(self):
+        self.write_dmi(board_vendor="ASUSTeK COMPUTER INC.")
+        self.assertIsNone(board_mod.read_board(self.dmi))
+
+    def test_missing_bios_fields_are_empty_not_an_error(self):
+        self.write_dmi(board_vendor="ASUSTeK COMPUTER INC.", board_name="ROG STRIX B550-I GAMING")
+        board = board_mod.read_board(self.dmi)
+        self.assertEqual((board.bios_version, board.bios_date, board.bios()), ("", "", "unknown"))
+
+    def test_none_off_linux(self):
+        self.write_dmi(board_vendor="ASUSTeK COMPUTER INC.", board_name="ROG STRIX B550-I GAMING")
+        with mock.patch.object(squirelib.state, "IS_LINUX", False):
+            self.assertIsNone(board_mod.read_board(self.dmi))
+
+    def test_absent_dmi_dir_gives_none(self):
+        self.assertIsNone(board_mod.read_board(self.dmi / "does-not-exist"))
 
 
 if __name__ == "__main__":

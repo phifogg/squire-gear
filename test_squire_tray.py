@@ -3,7 +3,6 @@
 import os as _os  # noqa: E402
 import tempfile as _tempfile  # noqa: E402
 _os.environ["SQUIRE_STATE_DIR"] = _tempfile.mkdtemp(prefix="squire-test-state-")
-_os.environ["SQUIRE_CORE"] = "python"   # these tests check the Python core; test_rust_core.py the Rust one
 
 import os
 import re
@@ -16,17 +15,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).parent / "linux"))
 import squire_tray as tray  # noqa: E402
 import squire  # noqa: E402
-from squirelib import (  # noqa: E402,F401
-    capabilities, core, lighting_memory, notify, protocol, registry, routes, session, settings, transport)
-from squirelib.capabilities import kb_lighting  # noqa: E402,F401
-from squirelib.transport import bluez  # noqa: E402,F401
-from squirelib.session import Battery  # noqa: E402
-import squirelib.bluetooth  # noqa: E402,F401  (bluetooth, presets, state, writes: fully qualified, the tests use
-import squirelib.presets  # noqa: E402,F401   these names for locals)
-import squirelib.state  # noqa: E402,F401
-import squirelib.writes  # noqa: E402,F401
-
-MC, KC = core.CAPABILITIES[core.MOUSE.id], core.CAPABILITIES[core.KEYBOARD.id]   # the mouse's / keyboard's capabilities
+from squirelib import core, notify  # noqa: E402,F401
+from squirelib.results import Battery  # noqa: E402
 
 
 # Devices are named by their model id (devices.json); the tests name them by kind and map here.
@@ -36,7 +26,7 @@ ID = {"keyboard": KB, "mouse": MS}
 
 def battery(kind, *args, **kwargs):
     """A Battery for the one model of this kind (device = model id)."""
-    return session.Battery(ID[kind], *args, kind=kind, **kwargs)
+    return Battery(ID[kind], *args, kind=kind, **kwargs)
 
 
 def kb(pct, charging=False, warning=20, status="ok", connection="omni"):

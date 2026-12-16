@@ -1,26 +1,17 @@
-"""The Rust core (docs/rust-core.md phase 7): the Python module squire_rust (rust/crates/squire-py), next to squirelib.
+"""The Rust core: the Python module squire_rust (rust/crates/squire-py), next to squirelib. Every device read, write,
+model, option and rule comes from it; squirelib only turns its JSON into the dataclasses the tray and window use.
 
-squirelib.core sends the device reads, Apply and the firmware request through it when it is there; the GTK tray and
-window, the state files (presets, remembered lighting, notices, firmware state) and the display helpers stay Python.
-Values cross as JSON with the dataclasses' field names, an edit as the dict each capability's Change carries.
-
-Which core runs:
-- the Rust core when squire_rust imports and was built from this version (rust/scripts/build-linux-py.sh; the Linux
-  packages ship it), so a stale build never answers for a newer squirelib;
-- the Python core with SQUIRE_CORE=python (the switch for a comparison or a fallback), without the module (a
-  from-source install without cargo, macOS) or for a fake device (tests pass `hid`).
-"""
+The module must be the one built from this version (rust/scripts/build-linux-py.sh; the Linux packages ship it,
+linux/install.sh builds it): a stale or missing build is an ImportError naming the fix, never an older answer."""
 import json
 from dataclasses import asdict
-import os
 from typing import Optional
 
-from .session import Battery, WriteResult
+from .results import Battery, WriteResult
 from .settings import KeyboardSettings, MouseSettings
 
 _module = None
-_checked = False
-why_not = ""   # why the Rust core is not used ("" when it is): --debug and the About text can show it
+BUILD_HINT = "build it with rust/scripts/build-linux-py.sh"
 
 
 def _squire_version() -> Optional[str]:
@@ -32,30 +23,19 @@ def _squire_version() -> Optional[str]:
 
 
 def module():
-    """squire_rust, or None when the Python core is to answer (reason in why_not)."""
-    global _module, _checked, why_not
-    if _checked:
+    """squire_rust of this version; ImportError if it is missing or built from another version."""
+    global _module
+    if _module is not None:
         return _module
-    _checked = True
-    if os.environ.get("SQUIRE_CORE", "").strip().lower() == "python":
-        why_not = "SQUIRE_CORE=python"
-        return None
     try:
         import squire_rust
     except ImportError as error:
-        why_not = f"squire_rust not found ({error})"
-        return None
+        raise ImportError(f"squire_rust not found ({error}): {BUILD_HINT}") from error
     wanted = _squire_version()
     if wanted is not None and squire_rust.version() != wanted:
-        why_not = f"squire_rust {squire_rust.version()} does not match Squire {wanted}: rebuild it"
-        return None
+        raise ImportError(f"squire_rust {squire_rust.version()} does not match Squire {wanted}: {BUILD_HINT}")
     _module = squire_rust
     return _module
-
-
-def name() -> str:
-    """The core that answers: "rust" or "python"."""
-    return "rust" if module() else "python"
 
 
 def _call(debug: bool, function, *args):
@@ -64,8 +44,15 @@ def _call(debug: bool, function, *args):
     return getattr(rust, function)(*args)
 
 
+# --- devices ------------------------------------------------------------------------------------------------------
+
+def devices() -> list[dict]:
+    """The device models in devices.json's order: {id, name, kind, capabilities, firmware_source}."""
+    return json.loads(module().devices())
+
+
 def read_all(debug: bool = False) -> list[Battery]:
-    """Every battery: HID first, BlueZ for a device without a HID value (squirelib.core.read_all)."""
+    """Every battery: HID first, BlueZ for a device without a HID value."""
     return [Battery(**b) for b in json.loads(_call(debug, "read_all"))]
 
 
@@ -75,37 +62,27 @@ def settings_of(kind: str, data: dict):
 
 
 def read_settings(device: str, kind: str, debug: bool = False):
-    """One device's MouseSettings / KeyboardSettings (squirelib.core.read_*_settings)."""
+    """One device's MouseSettings / KeyboardSettings (active profile only; never switches profiles)."""
     return settings_of(kind, json.loads(_call(debug, "read_settings", device)))
 
 
 def write(device: str, edit: dict, save: bool, debug: bool = False) -> WriteResult:
-    """write_verified for one edit (squirelib.core.apply_change). The settings read back are not used here: the
-    pages take over what they wrote from WriteResult, as with the Python core."""
+    """One edit through the core's write_verified: awake check, read, write, read back, save only on a match. The
+    settings read back are not used here: the pages take over what they wrote from WriteResult."""
     data = json.loads(_call(debug, "write", device, json.dumps(edit), bool(save)))
     data.pop("settings", None)
     return WriteResult(**data)
 
 
-def commands(device: str, edit: dict, before=None) -> list[bytes]:
-    """The packets an edit sends, without a device (tests compare them with the Python builders)."""
-    rust = module()
-    hexes = rust.commands(device, json.dumps(edit), None if before is None else json.dumps(before))
-    return [bytes.fromhex(h) for h in hexes]
+def planned(device: str, edit: dict, settings=None) -> Optional[list[bytes]]:
+    """The packets an edit sends when the device holds `settings` (a settings dataclass): Show bytes. Without
+    settings None for an edit built on a read (surface, lift-off, DPI stages). ValueError when the core refuses
+    the edit or its values."""
+    hexes = module().planned(device, json.dumps(edit), None if settings is None else json.dumps(asdict(settings)))
+    return None if hexes is None else [bytes.fromhex(h) for h in hexes]
 
 
-def fetch_gearlink(pids: list[int]):
-    """Gear Link's answer (parsed JSON) for these cable pids (squirelib.firmware.fetch_gearlink). A failed request
-    is an OSError, as urllib's are: firmware.run records the attempt for those."""
-    try:
-        return json.loads(module().fetch_gearlink(pids))
-    except RuntimeError as error:
-        raise OSError(str(error)) from error
-
-
-# --- what the windows take besides reads and writes (docs/rust-core.md phase 8, step 2) --------------------------
-# Plain conversions: JSON in and out, the core's choices and rules. Step 3 makes squirelib use them instead of its
-# own capability modules, presets, lighting memory, notices and firmware state.
+# --- what the windows take besides reads and writes ---------------------------------------------------------------
 
 def options(device: str) -> dict:
     """The choices the window offers for each capability of `device` (squire_core::options)."""
@@ -128,9 +105,23 @@ def lighting_value(device: str, value: dict) -> dict:
     return json.loads(module().lighting_value(device, json.dumps(value)))
 
 
+def gradient_stops(device: str, gradient: Optional[str]) -> list[tuple[int, str]]:
+    """((position %, "rrggbb"), ...) of a preset or a custom "POS:RRGGBB,..." gradient; ValueError otherwise."""
+    return [tuple(stop) for stop in json.loads(module().gradient_stops(device, gradient))]
+
+
+def _presets(text: str) -> dict:
+    return {name: {int(k): c for k, c in keys.items()} for name, keys in json.loads(text)}
+
+
 def key_presets(device: str, iso=None) -> dict:
     """{name: {key id: "#rrggbb"}}: the saved presets, then the built-in ones."""
-    return {name: {int(k): c for k, c in keys.items()} for name, keys in json.loads(module().key_presets(device, iso))}
+    return _presets(module().key_presets(device, iso))
+
+
+def builtin_key_presets(device: str, iso=None) -> dict:
+    """{name: {key id: "#rrggbb"}}: the built-in presets for the layout (ISO unless iso is False)."""
+    return _presets(module().builtin_key_presets(device, iso))
 
 
 def save_key_preset(device: str, name: str, keys: dict) -> None:
@@ -151,18 +142,18 @@ def remember_lighting(device: str, profile: int, value: dict) -> None:
     module().remember_lighting(device, int(profile), json.dumps(value))
 
 
-def notify_low_battery(results: list[Battery]) -> list[str]:
-    """The low-battery rule on one poll: notifies (notify-send) and returns the devices notified."""
-    return module().notify_low_battery(json.dumps([asdict(b) for b in results]))
+def low_battery(results: list[Battery]) -> list[tuple[str, str, str]]:
+    """The low-battery rule on one poll: (device, title, body) of each notice due now; notified.json is updated."""
+    return [tuple(n) for n in module().low_battery(json.dumps([asdict(b) for b in results]))]
 
 
 def send_notification(title: str, body: str) -> None:
     module().send_notification(title, body)
 
 
-def firmware_run() -> tuple[list[dict], list[tuple[str, str]]]:
-    """One firmware check, recorded in firmware.json: (checks, (title, body) of the updates to notify now). A failed
-    request is an OSError, after the attempt was recorded."""
+def firmware_run() -> tuple[list[dict], list[tuple[str, str, str]]]:
+    """One firmware check, recorded in firmware.json: (checks, (device, title, body) of the updates to notify now).
+    A failed request is an OSError, after the attempt was recorded."""
     try:
         data = json.loads(module().firmware_run())
     except RuntimeError as error:

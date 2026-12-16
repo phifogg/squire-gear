@@ -8,10 +8,9 @@ from typing import Optional
 
 def packet_line(device: str, connection: str, command: bytes, note: str = "") -> str:
     """One line of "Show bytes": the packet as it goes out on the route the device was read on (report ID and
-    length from that route), built by core.packet, the allowlist gate."""
+    length from that route), framed by the Rust core through the allowlist gate."""
     from squirelib import core
-    route = core.target(device, connection)
-    data = core.packet(route.report_id, command, route.report_lens[0], write=True, device=device)
+    data = core.frame(device, connection, command)
     return data[:len(command) + 1].hex(" ") + " …" + note
 
 
@@ -26,7 +25,7 @@ def is_present(battery, data) -> bool:
 
 def sidebar_text(battery) -> str:
     """The line under a device's name in the sidebar."""
-    from squirelib.routes import connection_label
+    from squirelib.results import connection_label
     if battery is None:
         return "not found"
     if battery.percent is None:

@@ -2,7 +2,7 @@
 capabilities (page.caps): effects, speeds, gradients and directions come from its kb_lighting capability."""
 from typing import Optional
 
-from squirelib.capabilities import kb_lighting
+from squirelib import kb_lighting
 from squirelib.settings import KeyboardSettings
 
 from ..pages.keyboard import KEYBOARD_EFFECT_NAMES, kb_light_sent, same_effect
