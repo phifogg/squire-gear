@@ -401,4 +401,4 @@ git tag -a vX.Y.Z -m "Squire X.Y.Z" && git push origin vX.Y.Z
 - GitHub deletes a PR's head branch on merge; locally `git branch -d` and `git fetch --prune`.
 - nfpm is pinned in release.yml (version + sha256 of the .deb); update both together.
 - Local builds: `macos/scripts/build-release.sh` -> `macos/dist/`, `linux/build-packages.sh` -> `linux/dist/`.
-- The app is ad-hoc signed, not notarized. Unverified: launch at login from a downloaded copy after logout/restart.
+- The app is ad-hoc signed, not notarized. Launch at login from a downloaded copy works (owner, 2026-12-16).
