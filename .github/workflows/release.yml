@@ -31,9 +31,10 @@ on:
       - rust/rust-toolchain.toml
       - rust/crates/**
       - rust/scripts/**
-      - test_version.py
       - tools/bump-version.sh
       - tools/build-id.sh
+      - tools/check-version.sh
+      - tools/version.sh
 
 permissions:
   contents: read
@@ -52,15 +53,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: check
-        name: squire.py, project.yml, rust/Cargo.toml, the metainfo and the tag must agree
+        name: rust/Cargo.toml, project.yml, the metainfo and the tag must agree
         run: |
-          python3 -m unittest -v test_version || { echo "::error::Versions differ (see test_version.py)"; exit 1; }
-          py="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' squire.py)"
-          echo "version: $py, ref: $GITHUB_REF_NAME"
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$py" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match version $py"; exit 1
+          tools/check-version.sh || { echo "::error::Versions differ (see tools/check-version.sh)"; exit 1; }
+          v="$(tools/version.sh)"
+          echo "version: $v, ref: $GITHUB_REF_NAME"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $v"; exit 1
           fi
-          echo "version=$py" >> "$GITHUB_OUTPUT"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             echo "suffix=pr$PR.$(date -u +%Y%m%d).${HEAD_SHA:0:7}" >> "$GITHUB_OUTPUT"
           fi
@@ -100,9 +101,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.x"
       - name: Install nfpm (pinned, checksum verified)
         run: |
           deb="nfpm_${NFPM_VERSION}_amd64.deb"
@@ -113,8 +111,6 @@ jobs:
         with:
           pattern: cli-*
           path: bins
-      # the repository's version and packaging checks (the tray and window logic: squire-gtk's tests in ci.yml)
-      - run: python -m unittest test_version test_devices
       - name: Packages per architecture
         run: |
           for arch in amd64 arm64; do

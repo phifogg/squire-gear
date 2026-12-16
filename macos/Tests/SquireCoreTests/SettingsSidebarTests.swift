@@ -1,7 +1,7 @@
 import Testing
 @testable import SquireCore
 
-/// The sidebar lists only the devices found (same cases as SidebarTests in test_squire_settings.py).
+/// The sidebar lists only the devices found (ported from the Python window's SidebarTests).
 @Suite struct SettingsSidebarTests {
     private func battery(_ status: Battery.Status = .ok, _ percent: Int? = 80,
                          _ connection: Battery.Connection = .omni) -> Battery {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- AppStream metadata: what software centres (Ubuntu App Center, GNOME Software) show for the package.
-     The newest <release> must match __version__ in squire.py (a test checks it). -->
+     The newest <release> must be the product version (tools/check-version.sh). -->
 <component type="desktop-application">
   <id>io.github.phifogg.Squire</id>
 
@@ -72,6 +72,7 @@
   </screenshots>
 
   <releases>
+    <release version="0.10.0" date="2026-12-16" />
     <release version="0.9.0" date="2026-12-16" />
     <release version="0.8.0" date="2026-12-16" />
     <release version="0.7.0" date="2026-12-15" />

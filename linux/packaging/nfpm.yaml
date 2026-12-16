@@ -1,6 +1,6 @@
 # One config for both Linux packages (nfpm: https://nfpm.goreleaser.com).
 # Build with linux/build-packages.sh from anywhere; paths below are relative to the repository root.
-#   VERSION comes from __version__ in squire.py; ARCH (amd64 or arm64; nfpm writes x86_64 / aarch64 for rpm) from
+#   VERSION comes from tools/version.sh; ARCH (amd64 or arm64; nfpm writes x86_64 / aarch64 for rpm) from
 #   the binary build-packages.sh copies to rust/target/package/ first.
 name: squire-gear
 arch: ${ARCH}        # /usr/bin/squire: the CLI with the tray and window built in (squire --app | --tray | --window)

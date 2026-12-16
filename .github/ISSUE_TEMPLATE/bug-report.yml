@@ -71,7 +71,7 @@ body:
       description: |
         Read-only: it queries the battery and prints the raw replies. Run it while the problem happens.
 
-        - Linux: `squire --debug` (tray: `python3 linux/squire_tray.py --debug` from a checkout)
+        - Linux: `squire --debug` (the top bar app's log: quit it, then run `squire --tray --debug`)
         - macOS: `Squire.app/Contents/Helpers/squire --debug` (Squire.app in `~/Applications` or `/Applications`),
           or `cargo run -q -p squire-cli -- --debug` from `rust/` in a checkout
       render: text

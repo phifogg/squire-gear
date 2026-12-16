@@ -1,9 +1,8 @@
 //! The edits a settings window makes, one per kind of write, each turned into a [`Change`] by the capability that
 //! owns it. Values arrive as a window holds them (names, 1-based stages, `#rrggbb`); the builders validate them.
 //!
-//! Shared by both bindings: squire-ffi (the Mac app) converts its uniffi `Edit` into this one, squire-py (the Linux
-//! window) receives it as JSON, `{"kind": "led", "zone": "logo", ...}`, which squirelib's capabilities attach to
-//! every Python `Change` they build.
+//! Shared by both windows: squire-ffi (the Mac app) converts its uniffi `Edit` into this one, squire-gtk (the Linux
+//! window) builds it directly; as JSON it reads `{"kind": "led", "zone": "logo", ...}` (planned packets, tests).
 
 use std::collections::BTreeMap;
 
@@ -12,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::capabilities::kb_lighting::LightingOptions;
 use crate::capabilities::{Change, DeviceCapabilities, Refused};
 
-/// A keyboard lighting edit: the fields of the remembered lighting file (and of Python's lighting value). A field
+/// A keyboard lighting edit: the fields of the remembered lighting file. A field
 /// the effect does not use is `None`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LightingEdit {
@@ -252,7 +251,7 @@ impl Edit {
 mod tests {
     use super::*;
 
-    /// The JSON squirelib sends: a `kind` tag in snake case, optional fields may be left out.
+    /// The JSON form: a `kind` tag in snake case, optional fields may be left out.
     #[test]
     fn edits_read_from_json() {
         let edit: Edit = serde_json::from_str(r#"{"kind": "dpi", "stage": 2, "dpi": 1600}"#).unwrap();

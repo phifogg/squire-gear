@@ -1,4 +1,4 @@
-//! The calls both bindings make (squire-py for the Linux window, squire-ffi for the Mac app), on the sessions and
+//! The calls the windows make (squire-gtk for the Linux window, squire-ffi for the Mac app), on the sessions and
 //! a transport they pass: values cross as JSON text with the field names of the settings structs (`--settings
 //! --json`), an edit as [`crate::edit`]'s JSON. Nothing here opens a device or a file: reads and writes take the
 //! transport, presets and the remembered lighting take the file's text and return the new text.

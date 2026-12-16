@@ -1,7 +1,7 @@
 import AppKit
 
 /// The standard About panel with version + build from the bundle, the GitHub link, licence and credits.
-/// Same text as the Linux tray's About dialog (linux/squire_tray.py about_info()).
+/// Same text as the Linux tray's About dialog (squire-gtk show_about() in rust/crates/squire-gtk/src/lib.rs).
 @MainActor
 func showAboutPanel() {
     let repo = "https://github.com/phifogg/squire-gear"

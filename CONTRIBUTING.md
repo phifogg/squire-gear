@@ -57,7 +57,8 @@ template: your OS, Squire version, the device(s) and how they are connected, and
 
 Pull requests are welcome; for anything bigger than a small fix, please open an issue first.
 
-- Run the tests (no hardware needed): `python3 -m unittest -v`, and on macOS `cd macos && swift test`.
+- Run the tests (no hardware needed): `cd rust && cargo test` (on Linux also `cargo test -p squire-gtk`, which
+  needs the GTK 4 and libadwaita dev packages), and on macOS `cd macos && swift test`.
 - Squire is read-only by default and writes only commands on a per-device allowlist. A new command, read
   or write, needs its bytes from a public source or a capture and a confirmation on a real device.
 - G-Helper is GPL-3.0 and OpenRGB GPL-2.0: use protocol facts from them only, never copy code.

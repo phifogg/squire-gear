@@ -1,6 +1,6 @@
 import Foundation
 
-// Logic of the settings window (same as linux/squire_settings.py), kept UI-free so it can be tested.
+// Logic of the settings window (same as squire-gtk's pages/mouse_logic.rs), kept UI-free so it can be tested.
 
 /// What can be selected in the window: the three light zones on the drawing, and three chips below it.
 public enum SettingsZone: String, CaseIterable, Sendable, Identifiable {

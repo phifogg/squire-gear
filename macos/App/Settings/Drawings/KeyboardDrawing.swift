@@ -2,7 +2,7 @@ import SwiftUI
 import SquireCore
 
 /// Top view of the Falchion RX LP (own neutral artwork, no ASUS marks): a 65 % board shaped by the layout the
-/// keyboard reports (ISO or ANSI). Same shapes and coordinates as keyboard_svg() in linux/squire_settings.py.
+/// keyboard reports (ISO or ANSI). Same shapes and coordinates as keyboard_svg() in rust/crates/squire-gtk/src/drawings/keyboard.rs.
 /// The keyboard cannot report its colour: with `light` (what Squire saved, or an edit not sent yet) the keys glow in
 /// it, otherwise a lit effect shows as a neutral glow. Same as keyboard_glow() on Linux. With `keys` (per-key colours,
 /// {key id: "#rrggbb"}) each key is drawn in its own colour instead; with `onPaint` a click or drag over a key reports

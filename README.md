@@ -56,11 +56,12 @@ Per-key colours, mouse lights / DPI / sensor / power, and keyboard lighting effe
 - The settings window lists only the devices it finds (also asleep or Bluetooth only), with a hint
   when none is connected (new in 0.5)
 - Opens only vendor-defined HID collections, never the regular keyboard or mouse input
-- macOS: no Python, Homebrew or SwiftBar needed. Linux: only packages that Ubuntu ships by default
+- No Python, Homebrew or SwiftBar needed: one app on macOS, one binary (`squire`) on Linux, which needs only
+  GTK 4 and libadwaita (Ubuntu ships both by default)
 
 ## Status
 
-Version 0.8.0, tested on macOS and on Ubuntu 26.04 with GNOME with a Falchion RX Low Profile and a
+Version 0.10.0, tested on macOS and on Ubuntu 26.04 with GNOME with a Falchion RX Low Profile and a
 Keris II Origin, through the Omni receiver and over the USB cable. Every setting the window offers is
 confirmed on both devices: written, read back and saved. Over Bluetooth, the battery level of both
 devices is confirmed on both systems.
@@ -261,8 +262,7 @@ squire --set-kb-keys all=000000         # all keys off
 | No devices found | Check that the receiver (`pid=1ace`) or the cable-connected device appears (`squire --list`; on macOS `Squire.app/Contents/Helpers/squire --list`); plug the receiver directly into the Mac |
 | A device always shows a dash | Move it and refresh; keyboard and mouse do not answer while asleep |
 | No low-battery notification | System Settings → Notifications: allow Squire (or SwiftBar for the plugin) |
-| Python: `Python module 'hid' is missing` | Run the script with the installed Python (see above), or run `install.sh` again |
-| Python: `open … failed` in `--debug` | System Settings → Privacy & Security → **Input Monitoring**: allow Terminal or SwiftBar |
+| macOS: `open … failed` in `--debug` | System Settings → Privacy & Security → **Input Monitoring**: allow Terminal or SwiftBar |
 | Linux: "No access: install the udev rule" | Run `./linux/install.sh` again and allow the udev rule, then re-plug the receiver |
 | Linux: no icons in the top bar | GNOME needs the AppIndicator extension (`gnome-extensions list --enabled` should show `ubuntu-appindicators@ubuntu.com`) |
 | Linux: app does not start from the VS Code snap terminal | Squire cleans the snap environment itself; if it still fails, start it from the app grid |
@@ -288,7 +288,7 @@ on macOS through CoreBluetooth, on Linux from BlueZ (`org.bluez.Battery1`, which
 `2A19` itself; Squire asks `bluetoothd` over D-Bus with `busctl` and sends nothing to the device).
 
 [`protocol.json`](protocol.json) contains real replies captured from the hardware, including
-both charging states and both connection types. The Python and Swift tests run against them.
+both charging states and both connection types. The Rust and Swift tests run against them.
 
 The byte positions were first taken from [G-Helper](https://github.com/seerge/g-helper)
 (`app/Peripherals/Keyboard` and `app/Peripherals/Mouse`) and then confirmed with the
@@ -299,8 +299,9 @@ captures above. G-Helper is GPL-3.0; this project uses only those protocol facts
 No hardware needed:
 
 ```sh
-rust/scripts/build-linux-py.sh && python3 -m unittest -v   # Linux tray and window on the Rust core's module
-cd rust && cargo test         # Rust core: devices.json, protocol.json captures, golden vectors
+cd rust && cargo test         # Rust core: devices.json, protocol.json captures, golden vectors, packaging
+cd rust && cargo test -p squire-gtk   # Linux tray and window logic (needs libgtk-4-dev, libadwaita-1-dev)
+tools/check-version.sh        # one version everywhere
 cd macos && swift test        # the Mac window's logic, on what the core gives (tests/golden/ui.json)
 ```
 

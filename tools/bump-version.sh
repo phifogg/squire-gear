@@ -1,6 +1,6 @@
 #!/bin/sh
-# Sets the product version everywhere it is stated, then runs the check (test_version.py):
-#   squire.py __version__, macos/project.yml MARKETING_VERSION, rust/Cargo.toml [workspace.package] + Cargo.lock,
+# Sets the product version everywhere it is stated, then runs the check (tools/check-version.sh):
+#   rust/Cargo.toml [workspace.package] + Cargo.lock, macos/project.yml MARKETING_VERSION,
 #   and a new <release> on top of the Linux metainfo (App Center data). A pre-release (X.Y.Z-alpha, -beta.2)
 #   is a type="development" release there, and the next version replaces it instead of stacking on top.
 # Usage: tools/bump-version.sh X.Y.Z[-pre] [YYYY-MM-DD]     (date of the release, default today)
@@ -16,7 +16,6 @@ cd "$(dirname "$0")/.."
 METAINFO=linux/packaging/io.github.phifogg.Squire.metainfo.xml
 
 # perl -pi behaves the same on macOS and Linux (sed -i does not).
-V="$VERSION" perl -pi -e 's/^__version__ = ".*"$/__version__ = "$ENV{V}"/' squire.py
 V="$VERSION" perl -pi -e 's/^    MARKETING_VERSION: ".*"$/    MARKETING_VERSION: "$ENV{V}"/' macos/project.yml
 V="$VERSION" perl -0pi -e 's/^\[workspace\.package\]\nversion = ".*"$/[workspace.package]\nversion = "$ENV{V}"/m' \
   rust/Cargo.toml
@@ -37,5 +36,5 @@ else
     's/^(\s*)(<release )/$1<release version="$ENV{V}"$ENV{T} date="$ENV{D}" \/>\n$1$2/m' "$METAINFO"
 fi
 
-python3 -m unittest test_version
+tools/check-version.sh
 echo "Version $VERSION set. Review with: git diff"
