@@ -44,7 +44,8 @@ class GoldenTests(unittest.TestCase):
                                 f"{name} differs from the Python core: run tools/export_golden.py, review the diff")
 
     def test_no_extra_files(self):
-        self.assertEqual(sorted(p.name for p in GOLDEN.iterdir()), sorted(export_golden.snapshots()))
+        # cli.json is the Rust CLI's reference since phase 8 (squire-cli's test), no longer exported from Python
+        self.assertEqual(sorted(p.name for p in GOLDEN.iterdir()), sorted([*export_golden.snapshots(), "cli.json"]))
 
     def test_refusals_are_squires_own_messages(self):
         """A message from Python's own parsing (int(), bytes.fromhex()) could not be repeated by another language."""

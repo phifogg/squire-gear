@@ -1,11 +1,13 @@
 #!/bin/bash
 # Installs Squire for the current user on Linux (tested on Ubuntu 26.04, GNOME):
-#   ~/.local/share/squire-gear/       squire.py (core + CLI) + squirelib/ + devices.json (device models),
+#   ~/.local/share/squire-gear/       squire.py (the version) + squirelib/ + devices.json (device models),
 #                                     squire_tray.py (top bar app), squire_settings.py + settings/ (settings window),
-#                                     squire_rust.abi3.so (the Rust core, built when cargo is installed)
-#   ~/.local/bin/squire               command line wrapper (--json, --list, --debug, ...)
+#                                     squire_rust.abi3.so (the Rust core of tray and window)
+#   ~/.local/bin/squire               the command line tool, the Rust binary (--json, --list, --debug, ...)
 #   ~/.local/share/applications/      "Squire" launcher
 #   /etc/udev/rules.d/70-squire-gear.rules   access to the vendor HID interfaces (asks before using sudo)
+# Needs a Rust toolchain (rustup: https://rustup.rs): the CLI and the core are built here. Without one, install the
+# .deb / .rpm from the releases instead.
 # Usage: ./linux/install.sh [--no-udev] [--no-start]
 set -euo pipefail
 
@@ -39,6 +41,13 @@ if [ ${#missing[@]} -gt 0 ]; then
   echo "    sudo apt install ${missing[*]}"
   exit 1
 fi
+export PATH="$HOME/.cargo/bin:$PATH"
+if ! command -v cargo >/dev/null; then
+  echo "→ cargo not found: the command line tool and the core are built from source with Rust."
+  echo "    Install rustup (https://rustup.rs), or install the .deb / .rpm from"
+  echo "    https://github.com/phifogg/squire-gear/releases instead."
+  exit 1
+fi
 
 if [ -x /usr/bin/squire-tray ]; then
   echo "→ Note: the squire-gear package is installed too. Use one or the other, not both"
@@ -49,7 +58,8 @@ echo "→ Installing to: $APP_DIR"
 mkdir -p "$APP_DIR" "$BIN_DIR" "$DATA/applications"
 install -m 0644 "$REPO/squire.py" "$APP_DIR/squire.py"
 install -m 0644 "$REPO/devices.json" "$APP_DIR/devices.json"     # device models, read by squire.py
-"$REPO/tools/build-id.sh" > "$APP_DIR/BUILD"      # which build this is: --version and About show 0.7.0+<id>
+BUILD_ID="$("$REPO/tools/build-id.sh")"
+echo "$BUILD_ID" > "$APP_DIR/BUILD"      # which build this is: --version and About show 0.7.0+<id>
 rm -rf "$APP_DIR/squirelib"
 (cd "$REPO" && find squirelib -name '*.py') | while read -r f; do   # squirelib/ and its subpackages
   mkdir -p "$APP_DIR/$(dirname "$f")"
@@ -63,21 +73,13 @@ rm -rf "$APP_DIR/settings"
   install -m 0644 "$HERE/$f" "$APP_DIR/$f"
 done
 install -D -m 0644 "$HERE/icons/squire-gear-symbolic.svg" "$APP_DIR/icons/squire-gear-symbolic.svg"
-# The Rust core of tray and window (squire_rust, docs/rust-core.md phase 7), when cargo is here; without it they
-# run on the Python core (squirelib/rust.py), and a module of an older version is never used.
+# The Rust core of tray and window (squire_rust) and the command line tool (docs/rust-core.md phases 7 and 8)
 rm -f "$APP_DIR"/squire_rust*.so
-if command -v cargo >/dev/null || [ -x "$HOME/.cargo/bin/cargo" ]; then
-  echo "→ Building the Rust core (squire_rust)"
-  "$REPO/rust/scripts/build-linux-py.sh" "$APP_DIR" >/dev/null
-else
-  echo "→ cargo not found: tray and window use the Python core (install rustup for the Rust core)"
-fi
-
-cat > "$BIN_DIR/squire" <<EOF
-#!/bin/sh
-exec /usr/bin/python3 "$APP_DIR/squire.py" "\$@"
-EOF
-chmod 0755 "$BIN_DIR/squire"
+echo "→ Building the Rust core (squire_rust) and the command line tool"
+"$REPO/rust/scripts/build-linux-py.sh" "$APP_DIR" >/dev/null
+(cd "$REPO/rust" && SQUIRE_BUILD="$BUILD_ID" cargo build --locked --release -q -p squire-cli)
+rm -f "$BIN_DIR/squire"   # a shell wrapper around squire.py before 0.9
+install -m 0755 "$REPO/rust/target/release/squire" "$BIN_DIR/squire"
 
 for size in 32 64 128 256 512; do
   icon="$REPO/macos/App/Assets.xcassets/AppIcon.appiconset/icon_$size.png"

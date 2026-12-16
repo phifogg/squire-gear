@@ -20,6 +20,9 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # abi3-py310: one module for every Python from 3.10 on (the packages depend on python3 >= 3.10)
 pyo3 = { version = "0.30", features = ["abi3-py310"], optional = true }
 
+[dev-dependencies]
+squire-core = { path = "../squire-core", features = ["testing"] }
+
 [features]
 # The Python module itself (rust/scripts/build-linux-py.sh, linux/build-packages.sh, release.yml turn it on). Off,
 # the crate is the calls behind it, so `cargo test` needs no libpython to link against.
