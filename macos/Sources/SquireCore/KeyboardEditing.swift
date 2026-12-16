@@ -2,7 +2,7 @@ import Foundation
 
 // Logic of the keyboard page in the settings window, same as the kb_* functions in linux/squire_settings.py. UI-free
 // so it can be tested. The keyboard reports only its effect, never colour or brightness: `known` is what Squire last
-// saved to the active profile (KeyboardLightMemory), or nil.
+// saved to the active profile (remembered by the core), or nil.
 
 /// A pending sleep value (minutes, nil = never).
 public struct KeyboardSleep: Equatable, Hashable, Sendable {
@@ -21,32 +21,29 @@ public struct KeyboardEdits: Equatable, Sendable {
 
     public var isEmpty: Bool { sleep == nil && warning == nil && light == nil && keys == nil }
 
-    /// Apply order: sleep, warning, lighting (the last of these is saved), then per-key colours (never saved).
-    public var changes: [KeyboardChange] { changes(.bundled) }
-
-    /// The same for one keyboard model (the lighting normalised by its capability).
+    /// Apply order: sleep, warning, lighting (the last of these is saved), then per-key colours (never saved). The
+    /// lighting as the core normalises it.
     public func changes(_ caps: KeyboardCapabilities) -> [KeyboardChange] {
         [sleep.map { KeyboardChange.sleep($0.minutes) }, warning.map { KeyboardChange.warning($0) },
          light.flatMap { try? caps.lighting.normalized($0) }.map { KeyboardChange.light($0) },
          keys.map { KeyboardChange.keys($0) }].compactMap { $0 }
     }
 
-    /// The changes Apply saves (50 55 once, with the last of them).
-    public var savedChanges: [KeyboardChange] { savedChanges(.bundled) }
+    /// The changes Apply saves (once, with the last of them).
     public func savedChanges(_ caps: KeyboardCapabilities) -> [KeyboardChange] { changes(caps).filter(\.isSaved) }
 }
 
 public enum KeyboardEditing {
     /// What the lighting editor shows before any edit: what Squire saved, else the effect read with AC's defaults.
     public static func lightStart(_ k: KeyboardSettings, known: KeyboardLight?,
-                                  caps: KeyboardCapabilities = .bundled) -> KeyboardLight {
+                                  caps: KeyboardCapabilities) -> KeyboardLight {
         if let known { return known }
         let effect = k.lightMode.flatMap { caps.lighting.speeds[$0] != nil ? $0 : nil } ?? "static"
         return (try? caps.lighting.normalized(KeyboardLight(effect: effect))) ?? KeyboardLight(effect: "static")
     }
 
     /// Whether the keyboard runs an effect Squire can write (else the editor starts from static).
-    public static func isEditing(_ k: KeyboardSettings, _ edits: KeyboardEdits, caps: KeyboardCapabilities = .bundled) -> Bool {
+    public static func isEditing(_ k: KeyboardSettings, _ edits: KeyboardEdits, caps: KeyboardCapabilities) -> Bool {
         edits.light != nil || k.lightMode.map { caps.lighting.speeds[$0] != nil } == true
     }
 
@@ -60,7 +57,7 @@ public enum KeyboardEditing {
     /// thickness and background stay as chosen for a later effect that uses them. The edit is dropped only when it
     /// is back to what Squire knows the keyboard has.
     public static func editLight(_ k: KeyboardSettings, _ edits: KeyboardEdits, known: KeyboardLight?,
-                                 caps: KeyboardCapabilities = .bundled,
+                                 caps: KeyboardCapabilities,
                                  _ change: (inout KeyboardLight) -> Void) -> KeyboardEdits {
         let old = edits.light ?? lightStart(k, known: known, caps: caps)
         var light = old
@@ -96,7 +93,7 @@ public enum KeyboardEditing {
 
     /// Sleep or warning edits: kept pending, or dropped when back to what the keyboard has.
     public static func editSleep(_ k: KeyboardSettings, _ edits: KeyboardEdits, _ minutes: Int?,
-                                 caps: KeyboardCapabilities = .bundled) -> KeyboardEdits {
+                                 caps: KeyboardCapabilities) -> KeyboardEdits {
         var e = edits
         e.sleep = KeyboardChange.sleep(minutes).matches(k, caps: caps) ? nil : KeyboardSleep(minutes)
         return e
@@ -109,17 +106,15 @@ public enum KeyboardEditing {
     }
 
     /// Only a sleep code Squire can write back (nil means "never" only for ff, not for an unknown code).
-    public static func canEditSleep(_ k: KeyboardSettings, caps: KeyboardCapabilities = .bundled) -> Bool {
+    public static func canEditSleep(_ k: KeyboardSettings, caps: KeyboardCapabilities) -> Bool {
         let codes = caps.sleep.codes
-        if let raw = k.raw["battery"]?.split(separator: " ").compactMap({ UInt8($0, radix: 16) }),
-           raw.count > caps.sleep.offset {
-            return codes.values.contains(raw[caps.sleep.offset])
-        }
+        let raw = hexBytes(k.raw["battery"] ?? "")
+        if raw.count > caps.sleep.offset { return codes.values.contains(raw[caps.sleep.offset]) }
         return codes[k.sleepMinutes] != nil
     }
 
-    public static func canEditWarning(_ k: KeyboardSettings, caps: KeyboardCapabilities = .bundled) -> Bool {
-        k.lowWarning.map { caps.warning.levels.contains($0) } ?? false
+    public static func canEditWarning(_ k: KeyboardSettings, caps: KeyboardCapabilities) -> Bool {
+        k.lowWarning.map { caps.warningLevels.contains($0) } ?? false
     }
 
     /// (settings, lighting) as they will be after Apply, for the drawing and the cards.
@@ -139,7 +134,7 @@ public enum KeyboardEditing {
         return "\(KeyboardSettings.effectTitle(k.lightMode)) · \(light.brightness) %"
     }
 
-    public static func applyStatus(_ edits: KeyboardEdits, caps: KeyboardCapabilities = .bundled) -> String {
+    public static func applyStatus(_ edits: KeyboardEdits, caps: KeyboardCapabilities) -> String {
         let changes = edits.changes(caps)
         guard !changes.isEmpty else {
             return "Showing the values read from the keyboard. Nothing is sent until you click Apply."
@@ -152,39 +147,36 @@ public enum KeyboardEditing {
             + (edits.keys != nil ? " Per-key colors are sent but not saved." : "")
     }
 
-    /// Exactly what Apply will send, for "Show bytes".
-    public static func plannedPackets(_ k: KeyboardSettings, _ edits: KeyboardEdits,
-                                      caps: KeyboardCapabilities = .bundled) -> [String] {
-        let device = caps.model.id
-        guard let target = Target.route(device, k.connection == .wired ? .wired : .omni)
-                ?? Target.routes(of: device).first else { return [] }
-        let reportID = target.reportID, length = target.reportLengths[0]
-        func packets(_ change: KeyboardChange) -> [String] {
-            ((try? change.commands(caps: caps)) ?? []).compactMap { command in
-                (try? Packet.build(device: device, reportID: reportID, command: command, length: length))
-                    .map { ReplyParser.hex(Array($0.prefix(command.bytes.count + 1))) + " …" }
+    /// Exactly what Apply will send, for "Show bytes": the saved changes' packets (`packets`: the core's, as they
+    /// go out) and the save line, then the per-key colours (never saved). A change the core refuses says so.
+    public static func plannedPackets(_ edits: KeyboardEdits, caps: KeyboardCapabilities,
+                                      packets: (KeyboardChange) throws -> [String], save: String?) -> [String] {
+        var refused = false
+        func lines(_ change: KeyboardChange) -> [String] {
+            do {
+                return try packets(change)
+            } catch {
+                refused = true
+                return ["\(change.title): not sent (\(error))"]
             }
         }
-        var lines = edits.savedChanges(caps).flatMap(packets)
-        if !lines.isEmpty,
-           let bytes = try? Packet.build(device: device, reportID: reportID, command: caps.save, length: length) {
-            lines.append(ReplyParser.hex(Array(bytes.prefix(3))) + " …  (save)")
-        }
+        var out = edits.savedChanges(caps).flatMap(lines)
+        // Apply saves only when every change went through
+        if !out.isEmpty, !refused, let save { out.append(save) }
         if let keys = edits.keys {
-            let perKey = packets(.keys(keys))
-            lines += perKey
-            if !perKey.isEmpty { lines[lines.count - 1] += "  (per-key colors, not saved)" }
+            let perKey = lines(.keys(keys))
+            out += perKey
+            if !perKey.isEmpty { out[out.count - 1] += "  (per-key colors, not saved)" }
         }
-        return lines
+        return out
     }
 
     // MARK: per-key colours (same as kb_* in linux/squire_settings.py)
 
     /// The effect row: effects by name, then per-key colours, then off.
     public static let perKey = "per-key"
-    public static let effectChoices: [String] = effectChoices(.bundled)
 
-    /// The same for one keyboard model (its kb_lighting effects).
+    /// The choices of one keyboard model (its lighting effects).
     public static func effectChoices(_ caps: KeyboardCapabilities) -> [String] {
         caps.lighting.effects.filter { $0 != KeyboardLighting.off }
             .sorted { KeyboardSettings.effectTitle($0).localizedCaseInsensitiveCompare(KeyboardSettings.effectTitle($1))
@@ -199,34 +191,36 @@ public enum KeyboardEditing {
         + "and its own profile switching is blocked until then. Save them as a preset in Squire to reuse them."
 
     /// Every key of the layout; keys not in `keys` off (black).
-    public static func fullKeys(_ k: KeyboardSettings, _ keys: [UInt8: String]) -> [UInt8: String] {
-        KeyPresets.full(keys, iso: k.iso)
+    public static func fullKeys(_ k: KeyboardSettings, _ keys: [UInt8: String], caps: KeyboardCapabilities)
+        -> [UInt8: String] {
+        KeyPresets.full(keys, iso: k.iso, caps: caps)
     }
 
     /// Per-key colours before any edit: what this window last sent, else every key off.
-    public static func keysStart(_ k: KeyboardSettings, active: [UInt8: String]?) -> [UInt8: String] {
-        fullKeys(k, active ?? [:])
+    public static func keysStart(_ k: KeyboardSettings, active: [UInt8: String]?, caps: KeyboardCapabilities)
+        -> [UInt8: String] {
+        fullKeys(k, active ?? [:], caps: caps)
     }
 
     /// Choosing "Per-key colors" replaces a pending effect (one or the other is sent).
-    public static func selectPerKey(_ k: KeyboardSettings, _ edits: KeyboardEdits, active: [UInt8: String]?)
-        -> KeyboardEdits {
+    public static func selectPerKey(_ k: KeyboardSettings, _ edits: KeyboardEdits, active: [UInt8: String]?,
+                                    caps: KeyboardCapabilities) -> KeyboardEdits {
         var e = edits
         e.light = nil
-        if e.keys == nil { e.keys = keysStart(k, active: active) }
+        if e.keys == nil { e.keys = keysStart(k, active: active, caps: caps) }
         return e
     }
 
     /// Set some keys; the edit is dropped when it is back to what was last sent.
     public static func paint(_ k: KeyboardSettings, _ edits: KeyboardEdits, active: [UInt8: String]?,
-                             _ changes: [UInt8: String]) -> KeyboardEdits {
-        var keys = edits.keys ?? keysStart(k, active: active)
+                             _ changes: [UInt8: String], caps: KeyboardCapabilities) -> KeyboardEdits {
+        var keys = edits.keys ?? keysStart(k, active: active, caps: caps)
         for (key, colour) in changes where keys[key] != nil {
             if let hex = KeyboardLighting.rgbHex(colour) { keys[key] = hex }
         }
         var e = edits
         e.light = nil
-        if let active, keys == fullKeys(k, active) {
+        if let active, keys == fullKeys(k, active, caps: caps) {
             e.keys = nil
         } else {
             e.keys = keys
@@ -242,9 +236,9 @@ public enum KeyboardEditing {
     }
 
     /// The key id under a point in drawing coordinates (KeyboardDrawing / keyboard_svg), or nil between keys.
-    public static func keyAt(_ k: KeyboardSettings?, x: Double, y: Double,
+    public static func keyAt(_ k: KeyboardSettings?, caps: KeyboardCapabilities, x: Double, y: Double,
                              unit: Double = 36, gap: Double = 4, pad: Double = 18) -> UInt8? {
-        let rows = KeyboardLayout.rows(for: k), ids = KeyboardLayout.ids(for: k)
+        let rows = KeyboardLayout.rows(for: k), ids = KeyboardLayout.ids(for: k, caps: caps)
         let r = Int(((y - pad) / unit).rounded(.down))
         guard rows.indices.contains(r), (y - pad) - Double(r) * unit <= unit - gap else { return nil }
         var left = pad

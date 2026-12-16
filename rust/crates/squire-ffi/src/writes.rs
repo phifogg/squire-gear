@@ -3,12 +3,12 @@
 
 use std::collections::HashMap;
 
+use squire_core::api;
 use squire_core::capabilities::{Change, DeviceCapabilities, Refused};
 use squire_core::edit as core;
 use squire_core::session::WriteResult;
-use squire_core::settings::Settings;
 
-use crate::settings::{KeyboardSettingsReading, MouseSettingsReading};
+use crate::{failed, CoreError};
 
 /// What a write did.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -21,28 +21,49 @@ pub struct WriteOutcome {
     pub saved: bool,
     /// What went wrong, or a remark.
     pub message: String,
-    /// A mouse's settings as read back (only the fields of the edit's reads are filled).
-    pub mouse_after: Option<MouseSettingsReading>,
-    /// A keyboard's settings as read back (only the fields of the edit's reads are filled).
-    pub keyboard_after: Option<KeyboardSettingsReading>,
+    /// The settings as read back, as JSON like a read (only the fields of the edit's reads are filled); `None` when
+    /// nothing was read back.
+    pub after: Option<String>,
 }
 
-impl From<WriteResult> for WriteOutcome {
-    fn from(r: WriteResult) -> Self {
-        let (mouse_after, keyboard_after) = match r.after_settings {
-            Some(Settings::Mouse(m)) => (Some(m.into()), None),
-            Some(Settings::Keyboard(k)) => (None, Some(k.into())),
-            None => (None, None),
-        };
-        WriteOutcome {
+impl WriteOutcome {
+    pub(crate) fn new(r: WriteResult) -> Result<Self, CoreError> {
+        let after = r.after_settings.as_ref().map(api::settings_json).transpose()?;
+        Ok(WriteOutcome {
             status: r.status,
             sent: r.sent,
             saved: r.saved,
             message: r.message,
-            mouse_after,
-            keyboard_after,
-        }
+            after: after.map(|v| v.to_string()),
+        })
     }
+}
+
+/// An edit as the JSON the core's calls take.
+pub(crate) fn edit_json(edit: &Edit) -> Result<String, CoreError> {
+    serde_json::to_string(&core::Edit::from(edit.clone())).map_err(failed)
+}
+
+/// A lighting value as the JSON the core's calls take.
+pub(crate) fn lighting_json(value: &LightingEdit) -> Result<String, CoreError> {
+    serde_json::to_string(&core::LightingEdit::from(value.clone())).map_err(failed)
+}
+
+/// A lighting value from the core's JSON.
+pub(crate) fn lighting_from_json(json: &str) -> Result<LightingEdit, CoreError> {
+    let l: core::LightingEdit = serde_json::from_str(json).map_err(failed)?;
+    Ok(LightingEdit {
+        effect: l.effect,
+        brightness: l.brightness,
+        color: l.color,
+        speed: l.speed,
+        gradient: l.gradient,
+        direction: l.direction,
+        thickness: l.thickness,
+        mode: l.mode,
+        color2: l.color2,
+        background: l.background,
+    })
 }
 
 /// A keyboard lighting edit, the fields of the remembered lighting file. A field the effect does not use is `None`.

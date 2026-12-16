@@ -6,12 +6,11 @@ struct SquireApp: App {
     @StateObject private var store = BatteryStore.shared
 
     init() {
-        // Development aid (spike A, docs/rust-core.md): prints the Rust core's version and quits; sends nothing.
+        // Development aid: prints the Rust core's version and quits; sends nothing.
         if CommandLine.arguments.contains("--rust-core") {
             print("Rust core \(coreVersion())")
             exit(0)
         }
-        CoreChecks.runIfAsked()   // development aids (phase 6): --read-batteries, --compare-settings
         BatteryStore.shared.start()   // poll from launch, not only when the popover opens
         Self.handleLaunchArguments()
     }

@@ -52,7 +52,7 @@ struct KeyboardLightEditor: View {
                 if !known { Text("Not readable from the keyboard") }
             }
             if options {
-                choice("Colors", page.caps.lighting.colourModes.map(\.0), KeyboardEditing.modeNames, light.mode ?? "single") { mode in
+                choice("Colors", page.caps.lighting.colourModes, KeyboardEditing.modeNames, light.mode ?? "single") { mode in
                     page.editLight { $0.mode = mode }
                 }
             }
@@ -82,22 +82,22 @@ struct KeyboardLightEditor: View {
             }
             if KeyboardLighting.gradientEffects.contains(effect) {
                 let current = light.gradient ?? "spectrum"
-                let presets = page.caps.lighting.gradients.map(\.0)
+                let presets = page.caps.lighting.gradients
                 let names = KeyboardEditing.gradientNames.merging([current: "Custom"]) { old, _ in old }
                 choice("Colors", subtitle: "Gradients from Armoury Crate", presets.contains(current) ? presets : presets + [current],
                        names, current) { gradient in page.editLight { $0.gradient = gradient } }
-                choice("Thickness", page.caps.lighting.thicknesses.map(\.0), KeyboardEditing.thicknessNames,
+                choice("Thickness", page.caps.lighting.thicknesses, KeyboardEditing.thicknessNames,
                        light.thickness ?? "strong") { value in page.editLight { $0.thickness = value } }
             } else if effect == "quicksand" {
-                choice("Colors", subtitle: "The six-color scale Armoury Crate uses by default", page.caps.lighting.quicksandModes.map(\.0),
+                choice("Colors", subtitle: "The six-color scale Armoury Crate uses by default", page.caps.lighting.quicksandModes,
                        KeyboardEditing.modeNames, light.mode ?? "scale") { mode in page.editLight { $0.mode = mode } }
             }
-            if let directions = page.caps.lighting.directions[effect]?.map(\.0), directions.count > 1 {
+            if let directions = page.caps.lighting.directions[effect], directions.count > 1 {
                 choice("Direction", directions, KeyboardEditing.directionNames, light.direction ?? directions[0]) { way in
                     page.editLight { $0.direction = way }
                 }
             }
-            if let speeds = page.caps.lighting.speeds[effect]?.map(\.0), speeds.count > 1 {
+            if let speeds = page.caps.lighting.speeds[effect], speeds.count > 1 {
                 choice("Speed", speeds, KeyboardEditing.speedNames, light.speed ?? "normal") { speed in
                     page.editLight { $0.speed = speed }
                 }

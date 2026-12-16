@@ -18,6 +18,32 @@ pub fn modalias_pid(modalias: &str, vendor_id: u16) -> Option<u16> {
     (four(vendor)? == vendor_id).then(|| four(product)).flatten()
 }
 
+/// The battery a GATT Battery Level value shows for model `device` (one byte, 0..100): 0 = asleep, empty or above
+/// 100 = error. `None` for a model without a Bluetooth route. There is no charging flag or warning level over GATT.
+pub fn gatt_battery(registry: &Registry, device: &str, level: &[u8]) -> Option<Battery> {
+    let model = registry
+        .devices()
+        .iter()
+        .find(|d| d.id() == device && d.route(Connection::Bluetooth).is_some())?;
+    let mut b = Battery {
+        device: model.id().to_owned(),
+        name: model.name().to_owned(),
+        connection: "bluetooth".into(),
+        percent: None,
+        charging: false,
+        status: "ok".into(),
+        low_warning: None,
+        raw: crate::hex::format(level),
+        kind: model.kind().as_str().into(),
+    };
+    match level.first() {
+        Some(0) => b.status = "asleep".into(),
+        Some(&p) if p <= 100 => b.percent = Some(p),
+        _ => b.status = "error".into(),
+    }
+    Some(b)
+}
+
 /// A property's value: `data` of a typed value, or the value itself.
 fn value<'a>(props: &'a Value, key: &str) -> Option<&'a Value> {
     let v = props.get(key)?;

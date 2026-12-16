@@ -1,7 +1,6 @@
 import Combine
 import Foundation
 import SquireCore
-import SquireHID
 
 /// One model's page: the page class is chosen by the model's kind (like PAGE_CLASSES in linux/settings/window.py).
 @MainActor
@@ -9,7 +8,7 @@ enum DevicePage {
     case mouse(MousePageState)
     case keyboard(KeyboardPageState)
 
-    var model: DeviceModels.Model {
+    var model: DeviceModel {
         switch self {
         case .mouse(let page): return page.model
         case .keyboard(let page): return page.model
@@ -77,12 +76,12 @@ final class SettingsStore: ObservableObject {
 
     private var forwarding: [AnyCancellable] = []
 
-    init(models: DeviceModels = .bundled) {
+    init(models: DeviceModels = RustCore.models) {
         var pages: [String: DevicePage] = [:]
         for model in models.devices {
-            if let caps = MouseCapabilities.of(model.id) {
+            if let caps = RustCore.mice[model.id] {
                 pages[model.id] = .mouse(MousePageState(caps: caps))
-            } else if let caps = KeyboardCapabilities.of(model.id) {
+            } else if let caps = RustCore.keyboards[model.id] {
                 pages[model.id] = .keyboard(KeyboardPageState(caps: caps))
             }
         }
@@ -135,17 +134,22 @@ final class SettingsStore: ObservableObject {
             var mice: [String: MouseSettings] = [:]
             var keyboards: [String: KeyboardSettings] = [:]
             if demo {
-                let data = Self.demoData()
+                let data = RustCore.demo()
                 batteries = data?.batteries ?? []
                 for (id, kind) in kinds {
+                    let json = data?.settings[id]
                     switch kind {
-                    case .mouse: mice[id] = data?.settings ?? MouseSettings(status: .error)
-                    case .keyboard: keyboards[id] = data?.keyboard ?? KeyboardSettings(status: .error)
+                    case .mouse:
+                        mice[id] = json.flatMap { try? JSONDecoder().decode(MouseSettings.self, from: $0) }
+                            ?? MouseSettings(status: .error)
+                    case .keyboard:
+                        keyboards[id] = json.flatMap { try? JSONDecoder().decode(KeyboardSettings.self, from: $0) }
+                            ?? KeyboardSettings(status: .error)
                     }
                 }
             } else {
-                // IOKit reads pump a run loop for up to a second or so: keep them off the main thread.
-                batteries = CoreSwitch.readBatteries()
+                // Device reads take up to a second or so: keep them off the main thread.
+                batteries = RustCore.readBatteries()
                 for (id, kind) in kinds {
                     switch kind {
                     case .mouse: mice[id] = MousePageState.read(id)
@@ -162,7 +166,7 @@ final class SettingsStore: ObservableObject {
         hasRead = true
         // Over Bluetooth only the menu bar's reading exists (no settings): show that level in the sidebar.
         let bluetooth = demo ? [] : BatteryStore.shared.batteries.filter { $0.connection == .bluetooth }
-        let merged = CoreSwitch.merge(hid: batteries, bluetooth: bluetooth, order: order)
+        let merged = RustCore.merge(hid: batteries, bluetooth: bluetooth, order: order)
         self.batteries = Dictionary(merged.map { ($0.device, $0) }, uniquingKeysWith: { first, _ in first })
         for (id, page) in pages {
             switch page {
@@ -171,14 +175,6 @@ final class SettingsStore: ObservableObject {
             }
         }
         if device != Self.firmwarePage { device = SettingsSidebar.pick(listed, current: device) }
-    }
-
-    private nonisolated static func demoData()
-        -> (batteries: [Battery], settings: MouseSettings, keyboard: KeyboardSettings)? {
-        guard let url = Bundle.main.url(forResource: "protocol", withExtension: "json"),
-              let captures = try? ProtocolCaptures.load(url) else { return nil }
-        let demo = captures.demo()
-        return (demo.batteries, demo.settings, captures.demoKeyboard())
     }
 
     // MARK: the page shown (apply bar)

@@ -44,6 +44,11 @@ impl KbProfile {
             modes,
         }
     }
+
+    /// How many profiles the keyboard holds.
+    pub fn profiles(&self) -> u8 {
+        self.params.profiles
+    }
 }
 
 impl Capability for KbProfile {

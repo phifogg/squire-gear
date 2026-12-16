@@ -3,25 +3,27 @@
 //! The Swift side (`squire_ffi.swift` plus a C header and module map) is generated from this crate by
 //! `rust/scripts/build-macos-lib.sh`; nothing here is written by hand on the Swift side.
 //!
-//! [`Core`] is the app's handle on the Rust core. Its calls block (HID reads wait for replies), so the app makes
-//! them from a background queue; the object is `Send + Sync` and holds no open device between calls.
+//! [`Core`] is the app's handle on the Rust core. Calls that talk to a device block (HID reads wait for replies),
+//! so the app makes them from a background queue; the object is `Send + Sync` and holds no open device between
+//! calls. Settings, a model's options and the model list cross as JSON text with the field names of
+//! `--settings --json` (the same text squire-py hands the Linux window, see [`squire_core::api`]); everything else
+//! as records.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
+use squire_core::api;
 use squire_core::battery::{check_low_battery, Battery, Notified};
-use squire_core::firmware::gearlink_pids;
 use squire_core::hex;
-use squire_core::registry::Registry;
+use squire_core::registry::{Connection, Registry};
 use squire_core::session::{best_reading, Sessions};
-use squire_core::settings::Settings;
 use squire_core::transport::Transport;
+use squire_core::{bluez, lighting_memory, presets};
 
 mod firmware;
-mod settings;
 mod writes;
 
-pub use firmware::PublishedFirmware;
-pub use settings::{KeyboardSettingsReading, LedReading, MouseSettingsReading};
+pub use firmware::{FirmwareCheck, FirmwareStatus};
 pub use writes::{Edit, LightingEdit, WriteOutcome};
 
 uniffi::setup_scaffolding!();
@@ -35,7 +37,7 @@ pub fn core_version() -> String {
 /// Why a call into the core failed.
 #[derive(Debug, PartialEq, Eq, uniffi::Error)]
 pub enum CoreError {
-    /// The core could not do what was asked; `message` says why.
+    /// The core could not do what was asked, or refused the value; `message` says why.
     Failed { message: String },
 }
 
@@ -48,6 +50,14 @@ impl std::fmt::Display for CoreError {
 }
 
 impl std::error::Error for CoreError {}
+
+impl From<api::Error> for CoreError {
+    fn from(e: api::Error) -> Self {
+        match e {
+            api::Error::Refused(message) | api::Error::Failed(message) => CoreError::Failed { message },
+        }
+    }
+}
 
 fn failed(message: impl ToString) -> CoreError {
     CoreError::Failed {
@@ -70,6 +80,12 @@ pub struct LowBatteryCheck {
     pub notices: Vec<LowBatteryNotice>,
     /// Model ids, sorted.
     pub notified: Vec<String>,
+}
+
+/// The warning level of a device that does not report its own, in percent.
+#[uniffi::export]
+pub fn default_low_warning() -> u8 {
+    squire_core::battery::DEFAULT_LOW_WARNING
 }
 
 /// Notify once per device when its battery falls to the device's own warning level; `notified` holds the devices
@@ -146,6 +162,45 @@ impl From<BatteryReading> for Battery {
     }
 }
 
+/// One captured reply for [`Core::parse_settings`].
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CapturedReply {
+    /// The devices.json read name, or `battery`.
+    pub read: String,
+    /// The reply as hex, from the echoed command on.
+    pub payload: String,
+}
+
+/// One stop of a gradient.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GradientStop {
+    /// Position in %.
+    pub position: u8,
+    /// `rrggbb`.
+    pub color: String,
+}
+
+/// A named set of per-key colours.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct KeyPreset {
+    pub name: String,
+    /// Key id -> `#rrggbb`.
+    pub keys: HashMap<u8, String>,
+    /// One of the presets that come with Squire (cannot be saved over or deleted).
+    pub builtin: bool,
+}
+
+/// A model reachable over Bluetooth: how macOS lists it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BluetoothModel {
+    /// Model id.
+    pub device: String,
+    /// The Bluetooth product id.
+    pub pid: u16,
+    /// A part of the name the device advertises, upper case.
+    pub gatt_name: String,
+}
+
 /// The Rust core with the bundled device models.
 #[derive(uniffi::Object)]
 pub struct Core {
@@ -172,14 +227,17 @@ impl Core {
             .collect()
     }
 
-    /// What ASUS publishes for every model that names Gear Link as its update source, sorted by cable pid: one
-    /// HTTPS request carrying those pids and nothing else. No such model: no request, an empty list. Blocks for up
-    /// to the request's timeout.
-    pub fn fetch_firmware(&self) -> Result<Vec<PublishedFirmware>, CoreError> {
-        let pids = gearlink_pids(self.sessions.registry());
-        let body = squire_io::net::fetch_gearlink(&pids).map_err(failed)?;
-        firmware::published(&body).map_err(failed)
+    /// The device models as JSON: `[{id, name, kind, capabilities, firmware_source}, ...]` in model order.
+    pub fn devices(&self) -> Result<String, CoreError> {
+        Ok(api::devices_with(&self.sessions)?)
     }
+
+    /// The choices the settings window offers for each capability of `device`, as JSON keyed by capability.
+    pub fn options(&self, device: String) -> Result<String, CoreError> {
+        Ok(api::options_with(&self.sessions, &device)?)
+    }
+
+    // --- batteries -----------------------------------------------------------------------------------------------
 
     /// The battery of every device found over HID (receiver, then cable), in model order; a device not found has
     /// no entry. Takes the device lock and blocks for the length of the reads.
@@ -198,25 +256,82 @@ impl Core {
             .collect()
     }
 
-    /// Every confirmed read of mouse model `device` (active profile only), parsed. Takes the device lock and blocks
-    /// for the length of the reads; a device not found or asleep comes back with that status, not as an error.
-    pub fn read_mouse_settings(&self, device: String) -> Result<MouseSettingsReading, CoreError> {
-        let transport = squire_io::system().map_err(failed)?;
-        self.read_mouse_settings_with(transport.as_ref(), &device)
+    /// The battery a captured reply shows (`--demo`): `reply` as hex, with the report ID on the receiver route.
+    pub fn parse_battery(
+        &self,
+        device: String,
+        connection: String,
+        reply: String,
+    ) -> Result<BatteryReading, CoreError> {
+        let connection = connection_of(&connection)?;
+        let reply = hex::parse(&reply).ok_or_else(|| failed(format!("not hex: {reply}")))?;
+        let battery = self
+            .sessions
+            .battery_from_reply(&device, connection, &reply)
+            .map_err(|r| failed(r.0))?;
+        Ok(battery.into())
     }
 
-    /// Every confirmed read of keyboard model `device` (active profile only), parsed; as `read_mouse_settings`.
-    pub fn read_keyboard_settings(&self, device: String) -> Result<KeyboardSettingsReading, CoreError> {
-        let transport = squire_io::system().map_err(failed)?;
-        self.read_keyboard_settings_with(transport.as_ref(), &device)
+    /// The vendor id every model shares (the one macOS lists Bluetooth devices under).
+    pub fn vendor_id(&self) -> u16 {
+        self.sessions.registry().vendor_id()
     }
 
-    /// The packets `edit` would send to `device` now, in sending order, as hex without the report ID. An edit built
-    /// on the current value reads the device first (its settings reads; nothing is written). An error for a value
-    /// the model refuses or a packet its write allowlist does not take.
-    pub fn plan_write(&self, device: String, edit: Edit) -> Result<Vec<String>, CoreError> {
+    /// The models reachable over Bluetooth, in model order.
+    pub fn bluetooth_models(&self) -> Vec<BluetoothModel> {
+        self.sessions
+            .registry()
+            .devices()
+            .iter()
+            .filter_map(|d| {
+                let route = d.route(Connection::Bluetooth)?;
+                Some(BluetoothModel {
+                    device: d.id().to_owned(),
+                    pid: route.pid,
+                    gatt_name: route.gatt_name.clone().unwrap_or_default().to_uppercase(),
+                })
+            })
+            .collect()
+    }
+
+    /// The battery a GATT Battery Level value (read by the app) shows for `device`; `None` for a model without a
+    /// Bluetooth route.
+    pub fn gatt_battery(&self, device: String, level: Vec<u8>) -> Option<BatteryReading> {
+        bluez::gatt_battery(self.sessions.registry(), &device, &level).map(BatteryReading::from)
+    }
+
+    // --- settings ------------------------------------------------------------------------------------------------
+
+    /// Every confirmed read of model `device` (active profile only), parsed, as JSON. Takes the device lock and
+    /// blocks for the length of the reads; a device not found or asleep comes back with that status, not as an
+    /// error.
+    pub fn read_settings(&self, device: String) -> Result<String, CoreError> {
         let transport = squire_io::system().map_err(failed)?;
-        self.plan_write_with(transport.as_ref(), &device, &edit)
+        Ok(api::read_settings_with(&self.sessions, transport.as_ref(), &device)?)
+    }
+
+    /// Settings of `device` filled from captured replies the way a read fills them, without a device (`--demo`).
+    pub fn parse_settings(
+        &self,
+        device: String,
+        connection: String,
+        replies: Vec<CapturedReply>,
+    ) -> Result<String, CoreError> {
+        let replies: Vec<(String, String)> = replies.into_iter().map(|r| (r.read, r.payload)).collect();
+        let replies = serde_json::to_string(&replies).map_err(failed)?;
+        Ok(api::parse_settings_with(
+            &self.sessions,
+            &device,
+            &connection,
+            &replies,
+        )?)
+    }
+
+    /// What the settings window shows without a device (`--demo`), from protocol.json's text: JSON
+    /// `{"batteries": [...], "settings": {model id: settings}}`.
+    pub fn demo(&self, protocol: String) -> Result<String, CoreError> {
+        let protocol: serde_json::Value = serde_json::from_str(&protocol).map_err(failed)?;
+        Ok(api::demo_with(&self.sessions, &protocol)?)
     }
 
     /// Write `edit` to `device` the verified way: awake check, the reads it depends on, the write (each chunk echoed
@@ -227,60 +342,137 @@ impl Core {
         let transport = squire_io::system().map_err(failed)?;
         self.write_with(transport.as_ref(), &device, &edit, save)
     }
+
+    /// The packets `edit` sends to `device` (hex, without report ID) when the device holds `settings` (JSON, as
+    /// read): an edit built on a value read first (surface, lift-off, DPI stages) is built on them, as Apply builds
+    /// it on the read it makes just before. Without `settings` such an edit gives `None`, every other one its
+    /// packets. An error for a value the model refuses.
+    pub fn planned(
+        &self,
+        device: String,
+        edit: Edit,
+        settings: Option<String>,
+    ) -> Result<Option<Vec<String>>, CoreError> {
+        let edit = writes::edit_json(&edit)?;
+        Ok(api::planned_with(&self.sessions, &device, &edit, settings.as_deref())?)
+    }
+
+    /// `command` (hex) as it goes out to `device` over `connection` (omni | wired), through the allowlist gate like
+    /// every packet sent: Show bytes.
+    pub fn packet(&self, device: String, connection: String, command: String) -> Result<String, CoreError> {
+        Ok(api::packet_with(&self.sessions, &device, &connection, &command)?)
+    }
+
+    // --- keyboard lighting and per-key colours --------------------------------------------------------------------
+
+    /// A lighting value checked and normalised the way it is written: missing options take the effect's defaults,
+    /// colours become lower case `#rrggbb`, a field the effect does not use `None`. An error if it would be refused.
+    pub fn lighting_value(&self, device: String, value: LightingEdit) -> Result<LightingEdit, CoreError> {
+        let json = writes::lighting_json(&value)?;
+        writes::lighting_from_json(&api::lighting_value_with(&self.sessions, &device, &json)?)
+    }
+
+    /// The stops of a gradient preset or of a custom `POS:RRGGBB,...` gradient.
+    pub fn gradient_stops(&self, device: String, gradient: Option<String>) -> Result<Vec<GradientStop>, CoreError> {
+        let stops = api::lighting_of(&self.sessions, &device)?
+            .gradient_stops(gradient.as_deref())
+            .map_err(|r| failed(r.0))?;
+        Ok(stops
+            .into_iter()
+            .map(|(position, color)| GradientStop { position, color })
+            .collect())
+    }
+
+    /// The lighting Squire last saved to `profile` if the keyboard still runs `effect` (read from the state folder's
+    /// file); `None` if there is none or it is stale.
+    pub fn remembered_lighting(
+        &self,
+        device: String,
+        profile: Option<i64>,
+        effect: Option<String>,
+    ) -> Result<Option<LightingEdit>, CoreError> {
+        use squire_io::state::{read_state_file, KEYBOARD_LIGHTING};
+        let file = read_state_file(KEYBOARD_LIGHTING);
+        let lighting = api::lighting_of(&self.sessions, &device)?;
+        lighting_memory::remembered(file.as_deref(), profile, effect.as_deref(), lighting)
+            .map(|v| writes::lighting_from_json(&serde_json::to_string(&v).map_err(failed)?))
+            .transpose()
+    }
+
+    /// Remember `value` (normalised first) as what `profile` was saved with, in the state folder.
+    pub fn remember_lighting(&self, device: String, profile: i64, value: LightingEdit) -> Result<(), CoreError> {
+        use squire_io::state::{read_state_file, write_state_file, KEYBOARD_LIGHTING};
+        let json = api::lighting_value_with(&self.sessions, &device, &writes::lighting_json(&value)?)?;
+        let value = serde_json::from_str(&json).map_err(failed)?;
+        let text = lighting_memory::remember(read_state_file(KEYBOARD_LIGHTING).as_deref(), profile, &value);
+        write_state_file(KEYBOARD_LIGHTING, &text).map_err(failed)
+    }
+
+    /// The key presets for the layout (`iso`; `None` = unknown): the saved ones by name, then the built-in ones.
+    pub fn key_presets(&self, device: String, iso: Option<bool>) -> Result<Vec<KeyPreset>, CoreError> {
+        use squire_io::state::{read_state_file, KEY_PRESETS};
+        let per_key = api::per_key_of(&self.sessions, &device)?;
+        let builtin = presets::builtin_key_presets(per_key, iso);
+        let file = read_state_file(KEY_PRESETS);
+        let mut saved: Vec<KeyPreset> = presets::key_presets(file.as_deref(), per_key)
+            .into_iter()
+            .filter(|(name, _)| !builtin.iter().any(|(b, _)| b == name))
+            .map(|(name, keys)| KeyPreset {
+                name,
+                keys: keys.into_iter().collect(),
+                builtin: false,
+            })
+            .collect();
+        saved.sort_by_key(|p| p.name.to_lowercase());
+        saved.extend(builtin.into_iter().map(|(name, keys)| KeyPreset {
+            name,
+            keys: keys.into_iter().collect(),
+            builtin: true,
+        }));
+        Ok(saved)
+    }
+
+    /// Save `keys` as preset `name` in the state folder; an error for a missing or built-in name or a key the
+    /// layout does not have.
+    pub fn save_key_preset(&self, device: String, name: String, keys: HashMap<u8, String>) -> Result<(), CoreError> {
+        use squire_io::state::{read_state_file, write_state_file, KEY_PRESETS};
+        let per_key = api::per_key_of(&self.sessions, &device)?;
+        let keys = keys.into_iter().collect();
+        let text = presets::save_key_preset(read_state_file(KEY_PRESETS).as_deref(), &name, &keys, per_key)
+            .map_err(|r| failed(r.0))?;
+        write_state_file(KEY_PRESETS, &text).map_err(failed)
+    }
+
+    /// Delete the saved preset `name`; `false` if there was none.
+    pub fn delete_key_preset(&self, device: String, name: String) -> Result<bool, CoreError> {
+        use squire_io::state::{read_state_file, write_state_file, KEY_PRESETS};
+        let per_key = api::per_key_of(&self.sessions, &device)?;
+        match presets::delete_key_preset(read_state_file(KEY_PRESETS).as_deref(), &name, per_key) {
+            Some(text) => write_state_file(KEY_PRESETS, &text).map(|()| true).map_err(failed),
+            None => Ok(false),
+        }
+    }
+
+    // --- firmware ------------------------------------------------------------------------------------------------
+
+    /// One firmware check: the installed versions of every model with an update source (its settings reads,
+    /// read-only), then one HTTPS request to Gear Link carrying the cable pids and nothing else. Blocks for the
+    /// reads and up to the request's timeout; an error if the request failed.
+    pub fn check_firmware(&self) -> Result<Vec<FirmwareCheck>, CoreError> {
+        let transport = squire_io::system().map_err(failed)?;
+        firmware::check(&self.sessions, transport.as_ref(), &squire_io::net::fetch_gearlink)
+    }
+}
+
+/// `omni` | `wired` | `bluetooth`.
+fn connection_of(name: &str) -> Result<Connection, CoreError> {
+    serde_json::from_value(serde_json::Value::String(name.into())).map_err(|_| failed(format!("connection {name}")))
 }
 
 impl Core {
     fn read_batteries_with(&self, transport: &dyn Transport) -> Result<Vec<BatteryReading>, CoreError> {
         let batteries = self.sessions.read_batteries(transport).map_err(failed)?;
         Ok(batteries.into_iter().map(BatteryReading::from).collect())
-    }
-
-    fn read_mouse_settings_with(
-        &self,
-        transport: &dyn Transport,
-        device: &str,
-    ) -> Result<MouseSettingsReading, CoreError> {
-        match self.sessions.read_settings(transport, device).map_err(failed)? {
-            Settings::Mouse(s) => Ok(s.into()),
-            Settings::Keyboard(_) => Err(failed(format!("{device} is not a mouse"))),
-        }
-    }
-
-    fn read_keyboard_settings_with(
-        &self,
-        transport: &dyn Transport,
-        device: &str,
-    ) -> Result<KeyboardSettingsReading, CoreError> {
-        match self.sessions.read_settings(transport, device).map_err(failed)? {
-            Settings::Keyboard(s) => Ok(s.into()),
-            Settings::Mouse(_) => Err(failed(format!("{device} is not a keyboard"))),
-        }
-    }
-
-    fn plan_write_with(&self, transport: &dyn Transport, device: &str, edit: &Edit) -> Result<Vec<String>, CoreError> {
-        let caps = self
-            .sessions
-            .allowlist()
-            .capabilities(device)
-            .ok_or_else(|| failed(format!("unknown device {device}")))?;
-        let change = edit.change(caps).map_err(failed)?;
-        let commands = match change.fixed_commands() {
-            Some(commands) => commands.to_vec(),
-            None => {
-                let settings = self.sessions.read_settings(transport, device).map_err(failed)?;
-                if settings.status() != "ok" {
-                    return Err(failed(format!("{device}: {}", settings.status())));
-                }
-                change.commands(&change.extract(&settings)).map_err(failed)?
-            }
-        };
-        if let Some(c) = commands.iter().find(|c| !caps.is_allowed_write(c)) {
-            return Err(failed(format!(
-                "not on the {device} write allowlist: {}",
-                hex::format(c)
-            )));
-        }
-        Ok(commands.iter().map(|c| hex::format(c)).collect())
     }
 
     fn write_with(
@@ -290,17 +482,13 @@ impl Core {
         edit: &Edit,
         save: bool,
     ) -> Result<WriteOutcome, CoreError> {
-        let caps = self
-            .sessions
-            .allowlist()
-            .capabilities(device)
-            .ok_or_else(|| failed(format!("unknown device {device}")))?;
+        let caps = api::caps_of(&self.sessions, device)?;
         let change = edit.change(caps).map_err(failed)?;
         let result = self
             .sessions
             .write_verified(transport, &change, device, save, false)
             .map_err(failed)?;
-        Ok(result.into())
+        WriteOutcome::new(result)
     }
 }
 
@@ -314,6 +502,7 @@ mod tests {
     use squire_core::transport::{DeviceInfo, HidDevice, OpenError, DRAIN_TIMEOUT_MS};
 
     use super::*;
+    use crate::firmware::{firmware_notice, firmware_status, firmware_succeeded};
 
     /// The exported version is the workspace's product version, not a separate number.
     #[test]
@@ -396,32 +585,6 @@ mod tests {
         serde_json::from_str(include_str!("../../../../protocol.json")).expect("protocol.json parses")
     }
 
-    /// Gear Link's captured answer arrives as one record for the mouse's cable pid; the core's pid list is the
-    /// one that capture was asked for.
-    #[test]
-    fn published_firmware_from_the_captured_answer() {
-        let gearlink = &protocol()["firmware"]["gearlink"];
-        let found = firmware::published(&gearlink["answer"]).unwrap();
-        assert_eq!(
-            found,
-            vec![PublishedFirmware {
-                pid: 0x1c0c,
-                device: Some("1.00.10".into()),
-                receiver: Some("7.00.07".into()),
-                tool: Some("1.00.06".into()),
-                tool_name: Some("ROG KERIS II ORIGIN Firmware Update Tool v1.0.0.6.zip".into()),
-                published: Some("Mon, 15 Jun 2026 07:28:41 GMT".into()),
-            }]
-        );
-        let pids = gearlink_pids(&Registry::bundled().unwrap());
-        assert_eq!(
-            squire_core::firmware::gearlink_url(&pids),
-            gearlink["url"].as_str().unwrap()
-        );
-        assert!(firmware::published(&serde_json::json!({"pid": "7180"})).is_err());
-        assert_eq!(firmware::published(&serde_json::json!([])).unwrap(), vec![]);
-    }
-
     /// The first Omni battery capture of `device` (keyboard | mouse) in protocol.json: (reply, expect).
     fn capture(device: &str) -> (Vec<u8>, Value) {
         let protocol = protocol();
@@ -449,29 +612,6 @@ mod tests {
             }
         }
         out
-    }
-
-    /// A mouse reading with its LED zones as top-level keys, the shape of protocol.json's `expect`.
-    fn mouse_json(m: &MouseSettingsReading) -> Value {
-        let mut v = json!({
-            "profile": m.profile, "dpi_stage": m.dpi_stage, "dpi_stage_count": m.dpi_stage_count,
-            "firmware": m.firmware, "receiver_firmware": m.receiver_firmware, "polling_hz": m.polling_hz,
-            "debounce_ms": m.debounce_ms, "angle_snapping": m.angle_snapping, "angle_tuning": m.angle_tuning,
-            "dpi": m.dpi, "dpi_colors": m.dpi_colors, "liftoff": m.liftoff, "surface_id": m.surface_id,
-            "surface_params": m.surface_params, "low_warning": m.low_warning,
-        });
-        for led in &m.leds {
-            v[&led.zone] = json!({"mode": led.mode, "brightness": led.brightness, "color": led.color});
-        }
-        v
-    }
-
-    fn keyboard_json(k: &KeyboardSettingsReading) -> Value {
-        json!({
-            "profile": k.profile, "light_mode": k.light_mode, "layout_id": k.layout_id, "layout": k.layout,
-            "iso": k.iso, "firmware": k.firmware, "receiver_firmware": k.receiver_firmware,
-            "sleep_minutes": k.sleep_minutes, "low_warning": k.low_warning,
-        })
     }
 
     /// Every `expect` value of `captures` is in `got`.
@@ -567,16 +707,23 @@ mod tests {
         let (battery, battery_expect) = capture("mouse");
         let mut replies: Vec<Vec<u8>> = captures.iter().map(|c| c.1.clone()).collect();
         replies.push(battery);
-        let m = core.read_mouse_settings_with(&Omni::new(replies), device).unwrap();
-        assert_eq!((m.status.as_str(), m.connection.as_str()), ("ok", "omni"));
-        assert_expects(&mouse_json(&m), &captures);
-        assert_eq!(m.low_warning.map(u64::from), battery_expect["low_warning"].as_u64());
-        let zones: Vec<&str> = m.leds.iter().map(|l| l.zone.as_str()).collect();
+        let m = settings(&core, &Omni::new(replies), device);
+        assert_eq!(
+            (m["status"].as_str(), m["connection"].as_str()),
+            (Some("ok"), Some("omni"))
+        );
+        let mut flat = m.clone();
+        for (zone, led) in m["leds"].as_object().unwrap() {
+            flat[zone] = led.clone();
+        }
+        assert_expects(&flat, &captures);
+        assert_eq!(m["low_warning"], battery_expect["low_warning"]);
+        let zones: Vec<&String> = m["leds"].as_object().unwrap().keys().collect();
         assert_eq!(zones, ["logo", "wheel", "side"], "in the order read");
         for (read, reply, _) in &captures {
-            assert_eq!(m.raw[read], hex::format(&reply[1..]), "{read}");
+            assert_eq!(m["raw"][read], hex::format(&reply[1..]), "{read}");
         }
-        assert!(m.raw["battery"].starts_with("12 07"));
+        assert!(m["raw"]["battery"].as_str().unwrap().starts_with("12 07"));
     }
 
     /// The keyboard on the Omni: its profile and layout reads as captured, sleep and warning from the battery read.
@@ -588,21 +735,21 @@ mod tests {
         let (battery, _) = capture("keyboard");
         let mut replies: Vec<Vec<u8>> = captures.iter().map(|c| c.1.clone()).collect();
         replies.push(battery);
-        let k = core.read_keyboard_settings_with(&Omni::new(replies), device).unwrap();
-        assert_eq!((k.status.as_str(), k.connection.as_str()), ("ok", "omni"));
-        assert_expects(&keyboard_json(&k), &captures);
-        assert_eq!((k.sleep_minutes, k.low_warning), (Some(3), Some(20)));
-        assert!(k.raw["battery"].starts_with("12 01"));
+        let k = settings(&core, &Omni::new(replies), device);
+        assert_eq!(
+            (k["status"].as_str(), k["connection"].as_str()),
+            (Some("ok"), Some("omni"))
+        );
+        assert_expects(&k, &captures);
+        assert_eq!((&k["sleep_minutes"], &k["low_warning"]), (&json!(3), &json!(20)));
+        assert!(k["raw"]["battery"].as_str().unwrap().starts_with("12 01"));
     }
 
-    /// Asking for the wrong kind is an error; a device not found is a status.
+    /// A device not found is a status, not an error.
     #[test]
-    fn settings_of_the_wrong_kind_or_of_no_device() {
+    fn settings_of_no_device() {
         let core = Core::new().unwrap();
         let ids = core.device_ids();
-        let omni = Omni::new(Vec::new());
-        assert!(core.read_mouse_settings_with(&omni, &ids[0]).is_err());
-        assert!(core.read_keyboard_settings_with(&omni, &ids[1]).is_err());
         struct Empty;
         impl Transport for Empty {
             fn enumerate(&self, _: u16, _: u16) -> Vec<DeviceInfo> {
@@ -612,20 +759,11 @@ mod tests {
                 unreachable!("nothing is listed")
             }
         }
-        let m = core.read_mouse_settings_with(&Empty, &ids[1]).unwrap();
-        assert_eq!((m.status.as_str(), m.connection.as_str()), ("not-found", ""));
-    }
-
-    /// A transport that must not be touched: edits whose packets do not depend on a read.
-    struct NoDevice;
-
-    impl Transport for NoDevice {
-        fn enumerate(&self, _: u16, _: u16) -> Vec<DeviceInfo> {
-            panic!("a fixed edit must not look for a device")
-        }
-        fn open(&self, _: &str) -> Result<Box<dyn HidDevice + '_>, OpenError> {
-            panic!("a fixed edit must not open a device")
-        }
+        let m = settings(&core, &Empty, &ids[1]);
+        assert_eq!(
+            (m["status"].as_str(), m["connection"].as_str()),
+            (Some("not-found"), Some(""))
+        );
     }
 
     fn golden(device: &str, capability: &str, builder: &str) -> Vec<Value> {
@@ -645,9 +783,9 @@ mod tests {
     fn check_fixed(device: &str, cases: &[Value], edit: impl Fn(&Value) -> Edit) -> usize {
         let core = Core::new().unwrap();
         for case in cases {
-            let planned = core.plan_write_with(&NoDevice, device, &edit(case));
+            let planned = core.planned(device.into(), edit(case), None);
             match case.get("packets") {
-                Some(packets) => assert_eq!(json!(planned.unwrap()), *packets, "{case}"),
+                Some(packets) => assert_eq!(json!(planned.unwrap().unwrap()), *packets, "{case}"),
                 None => assert!(planned.is_err(), "{case}: should be refused"),
             }
         }
@@ -720,63 +858,53 @@ mod tests {
             colours: HashMap::from([(0x01, "#123456".to_owned())]),
         };
         assert_eq!(
-            json!(core.plan_write_with(&NoDevice, kb, &edit).unwrap()),
+            json!(core.planned(kb.into(), edit, None).unwrap().unwrap()),
             one["packets"]
         );
         let outside = Edit::KbKeys {
             colours: HashMap::from([(0x00, "#123456".to_owned())]),
         };
-        assert!(core.plan_write_with(&NoDevice, kb, &outside).is_err());
+        assert!(core.planned(kb.into(), outside, None).is_err());
     }
 
-    /// Edits built on the value read just before: the mouse on the Omni answers with protocol.json's captures, and
-    /// each plan uses what it read (the stage's colour, the surface, the lift-off).
+    /// Edits built on the value read just before are planned on the settings given (here as read through the
+    /// Omni from protocol.json's captures): the stage's colour, the surface, the lift-off. Without settings: `None`.
     #[test]
-    fn built_edits_use_the_value_read_before() {
+    fn built_edits_use_the_settings_given() {
         let core = Core::new().unwrap();
-        let ms = &core.device_ids()[1];
-        let (battery, _) = capture("mouse");
-        let mut replies: Vec<Vec<u8>> = settings_captures("mouse_settings").into_iter().map(|c| c.1).collect();
-        replies.push(battery);
-        let omni = Omni::new(replies);
-        let plan = |edit: Edit| core.plan_write_with(&omni, ms, &edit);
+        let ms = core.device_ids()[1].clone();
+        let read = settings(&core, &mouse_omni(), &ms).to_string();
+        let plan = |edit: Edit| core.planned(ms.clone(), edit, Some(read.clone()));
         // stage 2 reads 800 dpi in #c100ff; 1600 dpi = (1600 - 50) / 50 = 31 = 0x1f
         let kept = plan(Edit::Dpi {
             stage: 2,
             dpi: 1600,
             color: None,
         });
-        assert_eq!(kept.unwrap(), ["51 31 01 00 1f 00 c1 00 ff"]);
+        assert_eq!(kept.unwrap().unwrap(), ["51 31 01 00 1f 00 c1 00 ff"]);
         let chosen = plan(Edit::Dpi {
             stage: 2,
             dpi: 1600,
             color: Some("#00ff00".into()),
         });
-        assert_eq!(chosen.unwrap(), ["51 31 01 00 1f 00 00 ff 00"]);
-        // no surface is set: lift-off alone, with the model's "no surface" id
+        assert_eq!(chosen.unwrap().unwrap(), ["51 31 01 00 1f 00 00 ff 00"]);
         let liftoff = plan(Edit::Liftoff { liftoff: "high".into() });
-        assert_eq!(liftoff.unwrap(), ["51 35 ff 00 ff 01"]);
+        assert_eq!(liftoff.unwrap().unwrap(), ["51 35 ff 00 ff 01"], "no surface set");
         let surface = golden("keris-ii-origin", "surface", "surface_command")
             .into_iter()
             .find(|c| c["args"] == json!([1, "low"]))
             .unwrap();
-        assert_eq!(json!(plan(Edit::Surface { id: 1 }).unwrap()), surface["packets"]);
-        assert_eq!(plan(Edit::ActiveStage { stage: 2 }).unwrap(), ["51 31 09 00 02"]);
+        assert_eq!(
+            json!(plan(Edit::Surface { id: 1 }).unwrap().unwrap()),
+            surface["packets"]
+        );
+        assert_eq!(
+            plan(Edit::ActiveStage { stage: 2 }).unwrap().unwrap(),
+            ["51 31 09 00 02"]
+        );
         assert!(plan(Edit::ActiveStage { stage: 5 }).is_err(), "only stages 1-4");
-    }
-
-    /// A built edit with no device to read from is not planned.
-    #[test]
-    fn built_edits_need_the_device() {
-        let core = Core::new().unwrap();
-        let ms = &core.device_ids()[1];
-        let omni = Omni::new(Vec::new());
-        let dpi = Edit::Dpi {
-            stage: 1,
-            dpi: 800,
-            color: None,
-        };
-        assert!(core.plan_write_with(&omni, ms, &dpi).is_err());
+        let none = core.planned(ms.clone(), Edit::Liftoff { liftoff: "high".into() }, None);
+        assert_eq!(none.unwrap(), None);
     }
 
     /// The mouse on the Omni with its captures, taking every write.
@@ -796,9 +924,8 @@ mod tests {
         let out = core.write_with(&omni, ms, &Edit::Polling { hz: 1000 }, true).unwrap();
         assert_eq!((out.status.as_str(), out.saved), ("ok", true), "{}", out.message);
         assert_eq!(out.sent, ["03 51 31 04 00 03", "03 50 03"]);
-        let after = out.mouse_after.expect("read back");
-        assert_eq!(after.polling_hz, Some(1000));
-        assert!(out.keyboard_after.is_none());
+        let after: Value = serde_json::from_str(&out.after.expect("read back")).unwrap();
+        assert_eq!(after["polling_hz"], 1000);
     }
 
     /// A read-back that differs is a mismatch: nothing is saved, and the save is not sent.
@@ -825,9 +952,9 @@ mod tests {
             .write_with(&omni, kb, &Edit::KbSleep { minutes: Some(3) }, false)
             .unwrap();
         assert_eq!((out.status.as_str(), out.saved), ("ok", false), "{}", out.message);
-        let after = out.keyboard_after.expect("read back");
-        assert_eq!(after.sleep_minutes, Some(3));
-        assert_eq!(after.raw["battery"], hex::format(&battery[1..]));
+        let after: Value = serde_json::from_str(&out.after.expect("read back")).unwrap();
+        assert_eq!(after["sleep_minutes"], 3);
+        assert_eq!(after["raw"]["battery"], hex::format(&battery[1..]));
     }
 
     /// A refused value sends nothing at all; a device that does not answer is a status, not an error.
@@ -886,7 +1013,6 @@ mod tests {
     }
 
     /// A reading survives the trip to Swift and back unchanged.
-
     #[test]
     fn readings_convert_both_ways() {
         let mut r = reading("keris-ii-origin", "wired", Some(42), "ok");
@@ -894,5 +1020,104 @@ mod tests {
         r.low_warning = Some(20);
         r.raw = "03 12 07".into();
         assert_eq!(BatteryReading::from(Battery::from(r.clone())), r);
+    }
+
+    /// The settings `core` reads through `transport`, as JSON.
+    fn settings(core: &Core, transport: &dyn Transport, device: &str) -> Value {
+        serde_json::from_str(&api::read_settings_with(&core.sessions, transport, device).unwrap()).unwrap()
+    }
+
+    /// The demo data is the ui.json fixture the Swift tests read, and its batteries are protocol.json's.
+    #[test]
+    fn demo_is_the_fixture() {
+        let core = Core::new().unwrap();
+        let demo: Value = serde_json::from_str(&core.demo(protocol().to_string()).unwrap()).unwrap();
+        let fixture: Value = serde_json::from_str(include_str!("../../../../tests/golden/ui.json")).unwrap();
+        assert_eq!(demo, fixture["demo"]);
+        let percents: Vec<&Value> = demo["batteries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| &b["percent"])
+            .collect();
+        assert_eq!(percents, [&json!(78), &json!(77)]);
+        let (reply, expect) = capture("mouse");
+        let b = core
+            .parse_battery("keris-ii-origin".into(), "omni".into(), hex::format(&reply))
+            .unwrap();
+        assert_eq!(json!(b.percent), expect["percent"]);
+    }
+
+    /// Bluetooth: the models macOS lists, and a GATT level as a reading.
+    #[test]
+    fn bluetooth_models_and_levels() {
+        let core = Core::new().unwrap();
+        let models = core.bluetooth_models();
+        assert_eq!(models.len(), 2);
+        assert!(models
+            .iter()
+            .all(|m| m.pid != 0 && !m.gatt_name.is_empty() && m.gatt_name == m.gatt_name.to_uppercase()));
+        assert_eq!(core.vendor_id(), 0x0b05);
+        let b = core.gatt_battery("keris-ii-origin".into(), vec![52]).unwrap();
+        assert_eq!((b.connection.as_str(), b.percent), ("bluetooth", Some(52)));
+        assert_eq!(
+            core.gatt_battery("keris-ii-origin".into(), vec![0]).unwrap().status,
+            "asleep"
+        );
+    }
+
+    /// A lighting value comes back normalised (defaults filled in); a value the keyboard refuses is an error.
+    #[test]
+    fn lighting_values_are_normalised() {
+        let core = Core::new().unwrap();
+        let kb = "falchion-rx-lp".to_owned();
+        let value = LightingEdit {
+            effect: "breathing".into(),
+            brightness: 60,
+            color: Some("#FF0000".into()),
+            speed: None,
+            gradient: None,
+            direction: None,
+            thickness: None,
+            mode: None,
+            color2: None,
+            background: None,
+        };
+        let out = core.lighting_value(kb.clone(), value.clone()).unwrap();
+        assert_eq!(out.color.as_deref(), Some("#ff0000"));
+        assert!(out.speed.is_some(), "the effect's default speed");
+        let lava = LightingEdit {
+            effect: "lava".into(),
+            ..value
+        };
+        assert!(core.lighting_value(kb.clone(), lava).is_err());
+        assert!(core.gradient_stops(kb, Some("red".into())).unwrap().len() >= 2);
+    }
+
+    /// The built-in presets come last and are marked; with no saved file they are all there is.
+    #[test]
+    fn builtin_key_presets() {
+        let dir = std::env::temp_dir().join(format!("squire-ffi-test-{}", std::process::id()));
+        std::env::set_var("SQUIRE_STATE_DIR", &dir);
+        let core = Core::new().unwrap();
+        let presets = core.key_presets("falchion-rx-lp".into(), Some(true)).unwrap();
+        assert!(presets.iter().all(|p| p.builtin));
+        assert!(presets.iter().any(|p| p.name == "Fixed rainbow"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A firmware check reads the installed versions through the transport and compares them with the answer.
+    #[test]
+    fn firmware_check_compares_with_the_answer() {
+        let core = Core::new().unwrap();
+        let answer = protocol()["firmware"]["gearlink"]["answer"].clone();
+        let checks = firmware::check(&core.sessions, &mouse_omni(), &|_| Ok(answer.clone())).unwrap();
+        let mouse = checks.iter().find(|c| c.device == "keris-ii-origin").unwrap();
+        assert_eq!(mouse.installed.as_deref(), Some("01.00.09"));
+        assert!(mouse.update, "1.00.10 is published");
+        assert_eq!(firmware_status(mouse.clone()).status, "update");
+        assert!(firmware_notice(mouse.clone()).title.contains("01.00.10"));
+        assert!(firmware_succeeded(checks.clone()));
+        assert!(firmware::check(&core.sessions, &mouse_omni(), &|_| Err("offline".into())).is_err());
     }
 }

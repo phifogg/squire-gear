@@ -136,9 +136,9 @@ xcodebuild -project Squire.xcodeproj -scheme Squire -configuration Debug \
 open .build/xcode/Build/Products/Debug/Squire.app
 ```
 
-`swift run squire-probe` prints what IOKit sees and the parsed batteries without starting the
-app; `--settings` and `--keyboard-settings` print the mouse and keyboard settings (it only
-reads). `swift test` runs the core tests.
+`cargo run -q -p squire-cli -- --list` in `rust/` (or `--debug`, `--settings`,
+`--keyboard-settings`) prints what the core sees without starting the app (it only reads).
+`swift test` runs the tests of the window's logic, `cargo test` in `rust/` those of the core.
 
 ### Linux
 
@@ -298,7 +298,7 @@ No hardware needed:
 ```sh
 rust/scripts/build-linux-py.sh && python3 -m unittest -v   # Linux tray and window on the Rust core's module
 cd rust && cargo test         # Rust core: devices.json, protocol.json captures, golden vectors
-cd macos && swift test        # Swift core, reads the same protocol.json
+cd macos && swift test        # the Mac window's logic, on what the core gives (tests/golden/ui.json)
 ```
 
 ## Roadmap

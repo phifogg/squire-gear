@@ -8,7 +8,7 @@ enum Drawings {
     /// `--plain`: the plain stage for every model (development aid, like the Linux window's --plain).
     static let plain = CommandLine.arguments.contains("--plain")
 
-    static func has(_ model: DeviceModels.Model?) -> Bool {
+    static func has(_ model: DeviceModel?) -> Bool {
         guard let model, !plain else { return false }
         return models.contains(model.id)
     }
