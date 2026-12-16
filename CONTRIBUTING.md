@@ -14,10 +14,9 @@ Open an issue with the [**New device**](https://github.com/phifogg/squire-gear/i
    pages) and **sends nothing to the device**.
    - Linux: `squire --list` (from the .deb / .rpm or `linux/install.sh`), or `python3 squire.py --list`
      in a checkout.
-   - macOS: after `./install.sh`,
+   - macOS: with Squire.app installed,
      ```sh
-     APP="$HOME/Library/Application Support/squire-gear"
-     "$APP/venv/bin/python" "$APP/squire.py" --list
+     ~/Applications/Squire.app/Contents/Helpers/squire --list   # or /Applications/...
      ```
      or `swift run squire-probe` from `macos/` in a checkout.
 3. **Linux only:** `lsusb -d 0b05:` (one line per ASUS USB device).

@@ -1,8 +1,8 @@
 # Rust core: plan
 
 Status: phases 0-5 done (2026-12-09); the Rust CLI ships from 0.7.0. Phase 6 done (the Mac app's default core,
-2026-12-14); phase 7 (Linux, option A, 2026-12-15): the tray and window run on the Rust core from 0.8.0, open is
-the SwiftBar plugin on the Rust CLI (macOS). The decision of 2026-11-13 ("not
+2026-12-14); phase 7 (Linux, option A, 2026-12-15): the tray and window run on the Rust core from 0.8.0; the SwiftBar
+plugin on the Rust CLI (macOS) is in review (branch rust-phase-7-swiftbar). The decision of 2026-11-13 ("not
 now") is reopened by this plan; each phase below still needs the owner's go.
 
 ## Why
@@ -620,9 +620,9 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
 - Decision point (owner): **A** PyO3 module: squirelib becomes a thin shim over `squire_core`, the GTK 3 tray and
   GTK 4 window stay Python (least UI work, recommended first). **B** gtk4-rs window + ksni tray: Python gone, more
   UI work, one language.
-- Packaging per architecture (nfpm per arch, release.yml builds amd64 + arm64), udev rule unchanged, SwiftBar
-  plugin calls the Rust CLI instead of a Python venv.
-- Done when: the .deb tested as in CLAUDE.md (every file present, CLI, tray + Settings… with both devices).
+- Packages stay per architecture as since phase 5, udev rule unchanged.
+- Done when: the .deb tested as in CLAUDE.md (every file present, CLI, tray + Settings… with both devices) and the
+  SwiftBar plugin shows both devices and a low-battery notice through the Rust CLI on the owner's Mac.
 
 #### Phase 7 progress (branch rust-phase-7)
 - Option A now, B later (owner, 2026-12-15).
@@ -656,8 +656,22 @@ Ubuntu 22.04 (glibc 2.35), the oldest supported release; release.yml must do the
   and on the cable (mouse LED, power, polling, angle snapping / tuning, lift-off, surface, DPI, active stage, stage
   count; keyboard sleep, warning, lighting, per-key), each read back and restored, one save per device and route
   (`50 03`, `50 55`) after the restore; final read equal to the first.
-- Open: the .deb in daily use (tray + Settings…, a day in the top bar), the Swift app build with the moved `Edit`
-  (squire-ffi, macOS CI), the SwiftBar plugin on the Rust CLI instead of the Python venv (macOS).
+- Open, in this order:
+  1. The .deb in daily use (tray + Settings…, a day in the top bar).
+  2. The Swift app build with the moved `Edit` (squire-ffi, macOS CI).
+     Done (2026-12-16): the app builds in Xcode (Debug, arm64); `--compare-low-battery` 2040 cases, 0 different;
+     `--compare-writes` with both devices via the Omni: 41 alike, 0 different.
+  3. Last: the SwiftBar plugin calls the Rust CLI (`squire --swiftbar --notify`) instead of the Python venv
+     (macOS). `install.sh` takes the CLI from `Squire.app/Contents/Helpers/squire` (`~/Applications` or
+     `/Applications`), else builds it with cargo, and no longer creates the venv; README's "command line and
+     SwiftBar" section and `<xbar.dependencies>` follow.
+     Done in code (2026-12-16, branch rust-phase-7-swiftbar): `install.sh [--build] [folder]`; the plugin runs
+     the app's `Contents/Helpers/squire` (follows app updates) or, with `--build` or without the app,
+     `bin/squire` in the state folder, built by build-macos-cli.sh with `SQUIRE_BUILD` from tools/build-id.sh.
+     A missing CLI shows a hint in the menu instead of an error. The state folder stays; the old venv,
+     `squire.py`, `squirelib`, `devices.json` and `BUILD` there are only named with an `rm` line. README,
+     CONTRIBUTING and the issue templates ask for the app's CLI instead of the venv. Both ways run on the Mac
+     (no device connected). Open: the owner's plugin with both devices and a low-battery notice.
 
 ### Phase 8: retire the old cores
 - Remove the Python core (or keep only the PyO3 shim) and the Swift core; CLAUDE.md layout, checklist and README

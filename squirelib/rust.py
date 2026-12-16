@@ -8,7 +8,7 @@ Which core runs:
 - the Rust core when squire_rust imports and was built from this version (rust/scripts/build-linux-py.sh; the Linux
   packages ship it), so a stale build never answers for a newer squirelib;
 - the Python core with SQUIRE_CORE=python (the switch for a comparison or a fallback), without the module (a
-  from-source install without cargo, macOS's SwiftBar venv) or for a fake device (tests pass `hid`).
+  from-source install without cargo, macOS) or for a fake device (tests pass `hid`).
 """
 import json
 import os

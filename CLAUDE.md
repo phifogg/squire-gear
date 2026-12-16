@@ -2,8 +2,8 @@
 
 Squire is a lightweight companion for ASUS ROG peripherals: battery level + charging state in the macOS menu bar
 (Swift app) and the Linux top bar (Python, AppIndicator; primary target Ubuntu 26.04 / GNOME), plus a settings
-window on both that configures the devices (since 0.3). The Python script with a SwiftBar plugin stays as testbed
-and alternative on macOS. Public repo: https://github.com/phifogg/squire-gear (MIT, author Daniel Draes).
+window on both that configures the devices (since 0.3). A SwiftBar plugin on the Rust CLI stays the alternative on
+macOS; the Python script stays the testbed. Public repo: https://github.com/phifogg/squire-gear (MIT, author Daniel Draes).
 Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-ignored, may be missing).
 
 ## Supported hardware
@@ -36,8 +36,9 @@ squirelib/         registry.py (loads + checks devices.json, stdlib only; `pytho
                    state.py: state_dir(), SQUIRE_STATE_DIR overrides it (every test module sets it to a temp folder)
 test_*.py          unit tests, no hardware (fake HID device; test_devices.py: checker, installers copy every file);
                    they set SQUIRE_CORE=python, except test_rust_core.py (switch, routing, edit parity with Rust)
-install.sh         macOS: venv + hidapi into ~/Library/Application Support/squire-gear, SwiftBar plugin
-                   squire-gear.5m.sh; on Linux hands over to linux/install.sh
+install.sh         macOS: SwiftBar plugin squire-gear.5m.sh running the Rust CLI (Squire.app's Helpers/squire, or
+                   --build: cargo into ~/Library/Application Support/squire-gear/bin); on Linux hands over to
+                   linux/install.sh
 linux/             squire_tray.py (AppIndicator + GTK 3: one indicator = one menu, never split per device; label
                    "⌨︎ 78%  🖱︎ 80%" with U+FE0E), squire_settings.py (entry point of the GTK 4 + libadwaita window, own
                    process), settings/ (window.py = sidebar, status pages, apply bar, one Apply flow; pages/ = a page
@@ -106,8 +107,7 @@ Squire.app/Contents/MacOS/Squire --write-check [--run]   # every write kind via 
 Squire.app/Contents/MacOS/Squire --compare-low-battery   # both cores' low-battery rule over 2040 cases (no device)
 Squire.app/Contents/MacOS/Squire --compare-firmware   # Gear Link request once per core, answers compared (online)
 defaults write io.github.phifogg.squire core swift   # hidden switch: the app uses the Swift core (delete = Rust, the default)
-./install.sh ~/SwiftBar                        # install / update the SwiftBar plugin (macOS)
-"$HOME/Library/Application Support/squire-gear/venv/bin/python" ".../squire.py" --list   # macOS: venv, not system python
+./install.sh [--build] ~/SwiftBar              # SwiftBar plugin on the app's CLI (--build: from this checkout; macOS)
 # Linux (system python3, no hidapi):
 python3 squire.py --list | --debug | --settings [--json] | --keyboard-settings [--json]   # read-only
 python3 squire.py --check-firmware [--json]    # reads + one request to gearlink.asus.com
@@ -148,7 +148,7 @@ Testing on the .deb: /usr/share/squire-gear has every new file, squire (the Rust
 --settings / --keyboard-settings, tray + Settings… with both devices; on the Mac swift test, squire-probe, the app. A refactoring
 keeps behaviour snapshots (tests/golden/, checked by test_golden.py) and --demo screenshots identical.
 Checklist for every new file / folder: linux/install.sh, linux/packaging/nfpm.yaml (one entry per file, a test
-checks it), the macOS install.sh (SwiftBar venv folder), `.github/workflows/release.yml` `paths:`. After editing
+checks it), `.github/workflows/release.yml` `paths:`. After editing
 devices.json: `cp devices.json macos/Sources/SquireCore/Resources/devices.json` (tests fail on a difference).
 No split of SquireCore into separate SwiftPM targets: a Rust core is planned (docs/rust-core.md).
 
@@ -169,7 +169,7 @@ No split of SquireCore into separate SwiftPM targets: a Rust core is planned (do
   SquireHID, tested against devices.json, protocol.json and golden snapshots exported from Python; UIs stay native
   (uniffi into the Swift app; Linux via PyO3 now, gtk4-rs + ksni later: owner, 2026-12-15). Each phase needs the
   owner's go. The Mac app runs on Rust by default (phase 6); Linux tray + window on squire_rust (phase 7); the
-  Python and Swift cores stay until phase 8 (fallbacks, SwiftBar, tests).
+  SwiftBar plugin on the Rust CLI; the Python and Swift cores stay until phase 8 (fallbacks, tests).
 - Windows (decided 2026-11-13: no app): G-Helper covers it. At most a CLI port as capture/compare tool; an app only
   together with Rust.
 - Icon: shield with a blade (`swift scripts/make-icon.swift` in `macos/`). No ASUS/ROG marks, fonts or artwork.
