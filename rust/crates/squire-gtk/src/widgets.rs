@@ -175,3 +175,71 @@ pub fn brightness_scale(value: u8) -> gtk::Scale {
     }
     scale
 }
+
+/// A choice row: `items` by name, `selected` its index (none selected for `None`).
+pub fn combo_row(title: &str, subtitle: &str, items: &[String], selected: Option<usize>) -> adw::ComboRow {
+    let names: Vec<&str> = items.iter().map(String::as_str).collect();
+    let row = adw::ComboRow::builder()
+        .title(title)
+        .model(&gtk::StringList::new(&names))
+        .build();
+    if !subtitle.is_empty() {
+        row.set_subtitle(subtitle);
+    }
+    row.set_selected(selected.map_or(gtk::INVALID_LIST_POSITION, |i| i as u32));
+    row
+}
+
+/// Popover rows for a choice row whose names are long: wrapped instead of cut off, with the check mark on the
+/// current choice that the default list has.
+pub fn wrapping_list_factory(row: &adw::ComboRow) -> gtk::SignalListItemFactory {
+    let factory = gtk::SignalListItemFactory::new();
+    factory.connect_setup(|_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let bx = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let label = gtk::Label::builder()
+            .xalign(0.0)
+            .wrap(true)
+            .max_width_chars(32)
+            .width_chars(24)
+            .hexpand(true)
+            .build();
+        bx.append(&label);
+        bx.append(&gtk::Image::from_icon_name("object-select-symbolic"));
+        item.set_child(Some(&bx));
+    });
+    let combo = row.downgrade();
+    factory.connect_bind(move |_, item| {
+        let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let (Some(bx), Some(text)) = (item.child(), item.item().and_downcast::<gtk::StringObject>()) else {
+            return;
+        };
+        if let Some(label) = bx.first_child().and_downcast::<gtk::Label>() {
+            label.set_label(&text.string());
+        }
+        let selected = combo.upgrade().is_some_and(|c| c.selected() == item.position());
+        if let Some(mark) = bx.last_child() {
+            mark.set_opacity(if selected { 1.0 } else { 0.0 });
+        }
+    });
+    factory
+}
+
+/// A colour dot (a dashed ring for black / none: the LED is dark) for a read-only row.
+pub fn swatch(color: &str) -> gtk::Picture {
+    let svg = if color == "#000000" || color == "none" {
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="10" fill="none" stroke="#7a828e" stroke-width="2" stroke-dasharray="4 3"/></svg>"##.to_owned()
+    } else {
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="10" fill="{color}" stroke="#00000033" stroke-width="1"/></svg>"##
+        )
+    };
+    let picture = gtk::Picture::for_paintable(&texture(&svg));
+    picture.set_can_shrink(false);
+    picture.set_valign(gtk::Align::Center);
+    picture
+}

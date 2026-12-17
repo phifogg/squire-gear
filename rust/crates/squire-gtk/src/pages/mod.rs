@@ -26,7 +26,7 @@ pub struct Work {
 /// The page of one model.
 pub enum Page {
     /// A mouse (pages/mouse.rs).
-    Mouse(mouse::MousePage),
+    Mouse(Box<mouse::MousePage>),
     /// A keyboard (pages/keyboard.rs).
     #[allow(dead_code)] // read once step 3 ports the keyboard page
     Keyboard(keyboard::KeyboardPage),
@@ -36,7 +36,7 @@ impl Page {
     /// The page for `model`, by its kind.
     pub fn new(model: &Model) -> Option<Self> {
         match model.kind.as_str() {
-            "mouse" => Some(Self::Mouse(mouse::MousePage::new(&model.id))),
+            "mouse" => Some(Self::Mouse(Box::new(mouse::MousePage::new(&model.id)))),
             "keyboard" => Some(Self::Keyboard(keyboard::KeyboardPage::new(&model.id))),
             _ => None,
         }
@@ -118,7 +118,7 @@ impl Page {
     /// The title of a change in the apply bar and the failure dialog.
     pub fn change_title(&self, key: &str) -> String {
         match self {
-            Self::Mouse(_) => mouse_logic::zone_title(key),
+            Self::Mouse(p) => mouse_logic::change_title(&p.caps, key),
             Self::Keyboard(_) => key.into(),
         }
     }

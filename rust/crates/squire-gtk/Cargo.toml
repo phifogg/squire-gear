@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 squire-core = { path = "../squire-core" }
 squire-io = { path = "../squire-io" }
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_12"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_4"] }
