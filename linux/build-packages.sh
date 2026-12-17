@@ -20,7 +20,7 @@ if ! command -v nfpm >/dev/null; then
   exit 1
 fi
 
-VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' squire.py)"
+VERSION="$(tools/version.sh)"
 BUILD_ID="${BUILD_SUFFIX-$(tools/build-id.sh)}"   # set but empty (CI on a release tag) = none
 [ -z "$BUILD_ID" ] || VERSION="$VERSION+$BUILD_ID"
 export VERSION

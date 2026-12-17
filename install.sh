@@ -54,7 +54,7 @@ echo "→ Command line tool: $CLI ($("$CLI" --version))"
 
 if [ -n "$PLUGIN_DIR" ] && [ -d "$PLUGIN_DIR" ]; then
   PLUGIN="$PLUGIN_DIR/squire-gear.5m.sh"
-  VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$HERE/squire.py")"
+  VERSION="$("$HERE/tools/version.sh")"
   cat > "$PLUGIN" <<EOF
 #!/bin/bash
 # <xbar.title>Squire</xbar.title>

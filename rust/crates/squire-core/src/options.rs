@@ -1,5 +1,5 @@
-//! The choices a settings window offers for each capability of a model, as JSON: the Linux window takes them
-//! through squire-py (docs/rust-core.md phase 8), the Mac app through squire-ffi later. Only what people pick
+//! The choices a settings window offers for each capability of a model, as JSON: the Linux window (squire-gtk) and
+//! the Mac app (through squire-ffi) take them. Only what people pick
 //! from (names, ranges, ids); the bytes behind them stay in the capabilities.
 
 use serde_json::{json, Map, Value};

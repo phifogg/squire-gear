@@ -1,5 +1,5 @@
 //! A fake Omni receiver answering with protocol.json's captures, for the tests of the crates built on squire-core
-//! (feature `testing`: squire-py and squire-cli turn it on for their tests only).
+//! (feature `testing`: squire-cli turns it on for its tests only).
 
 use std::cell::RefCell;
 use std::collections::VecDeque;

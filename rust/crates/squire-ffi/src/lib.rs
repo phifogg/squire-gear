@@ -6,7 +6,7 @@
 //! [`Core`] is the app's handle on the Rust core. Calls that talk to a device block (HID reads wait for replies),
 //! so the app makes them from a background queue; the object is `Send + Sync` and holds no open device between
 //! calls. Settings, a model's options and the model list cross as JSON text with the field names of
-//! `--settings --json` (the same text squire-py hands the Linux window, see [`squire_core::api`]); everything else
+//! `--settings --json` (the same text the Linux window reads, see [`squire_core::api`]); everything else
 //! as records.
 
 use std::collections::HashMap;

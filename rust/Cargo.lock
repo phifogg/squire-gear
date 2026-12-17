@@ -983,7 +983,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hid-spike"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "hidapi",
  "libc",
@@ -1336,12 +1336,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "portable-atomic"
-version = "1.15.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
-
-[[package]]
 name = "proc-macro-crate"
 version = "3.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1357,63 +1351,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "pyo3"
-version = "0.30.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "229ca13b8a15bb0d1487b81ab975bfcd97513416499a8312011b6036e42e0de4"
-dependencies = [
- "libc",
- "once_cell",
- "portable-atomic",
- "pyo3-build-config",
- "pyo3-ffi",
- "pyo3-macros",
-]
-
-[[package]]
-name = "pyo3-build-config"
-version = "0.30.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "70130e2b6dd1ee589a8788026a429561ca5c40fa7a2fa7914c2282eddae24700"
-dependencies = [
- "target-lexicon 0.13.6",
-]
-
-[[package]]
-name = "pyo3-ffi"
-version = "0.30.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e7ff73c555c286d212d4ce7e5fbda845a973c4f61bd5f160f5f2c3c2a04d1c4"
-dependencies = [
- "libc",
- "pyo3-build-config",
-]
-
-[[package]]
-name = "pyo3-macros"
-version = "0.30.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c46d2e5862c7bb8207e3b639f713dda3c499933444784154c11d013c5a691b60"
-dependencies = [
- "proc-macro2",
- "pyo3-macros-backend",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "pyo3-macros-backend"
-version = "0.30.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38b89f066f2ae72a2aef52d1537ca2fcd104440ebfadee06e97aa90738a25b9b"
-dependencies = [
- "heck",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
 ]
 
 [[package]]
@@ -1743,7 +1680,7 @@ checksum = "e8e2fb0f499abb4d162f2bedad68f5ef91a1682b5a03596ddb67efd37768d100"
 
 [[package]]
 name = "squire-cli"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "clap",
  "serde",
@@ -1755,7 +1692,7 @@ dependencies = [
 
 [[package]]
 name = "squire-core"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "indexmap",
  "serde",
@@ -1764,7 +1701,7 @@ dependencies = [
 
 [[package]]
 name = "squire-ffi"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "serde_json",
  "squire-core",
@@ -1774,7 +1711,7 @@ dependencies = [
 
 [[package]]
 name = "squire-gtk"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "async-channel",
  "gtk4",
@@ -1789,7 +1726,7 @@ dependencies = [
 
 [[package]]
 name = "squire-io"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "hidapi",
  "libc",
@@ -1797,17 +1734,6 @@ dependencies = [
  "serde_json",
  "squire-core",
  "ureq",
-]
-
-[[package]]
-name = "squire-py"
-version = "0.9.0"
-dependencies = [
- "pyo3",
- "serde",
- "serde_json",
- "squire-core",
- "squire-io",
 ]
 
 [[package]]
@@ -2069,7 +1995,7 @@ dependencies = [
 
 [[package]]
 name = "uniffi-bindgen"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "uniffi",
 ]

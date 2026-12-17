@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import SquireCore
 
-/// A page's zones come from the model's capabilities (same as PlainPageTests in test_squire_settings.py).
+/// A page's zones come from the model's capabilities (ported from the Python window's PlainPageTests).
 @Suite struct PageZonesTests {
     /// One of the bundled models with some capabilities left out.
     private func model(_ id: String, without: Set<String>) throws -> DeviceModel {

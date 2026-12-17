@@ -1,9 +1,8 @@
 # Rust core: plan
 
-Status (2026-12-16): phases 0-8 done. Since 0.9.0 the Rust core is the only core: the CLI `squire`, the Mac app
-(uniffi) and the Linux tray + window (PyO3 module under Python GTK code) all run on it. Spike D tried the Linux UI
-in Rust (gtk4-rs + ksni); **phase 9** ports it (owner's go, 2026-12-16). After that: a Windows app (CLAUDE.md,
-Direction). Each phase needs the owner's go.
+Status (2026-12-16): phases 0-9 done. The Rust core is the only core (since 0.9.0): the CLI `squire`, the Mac app
+(uniffi) and, since 0.10.0, the Linux tray + window (gtk4-rs + ksni, built into `squire`) run on it; the repository
+has no Python left. Next: a Windows app (CLAUDE.md, Direction). Each phase needs the owner's go.
 
 ## Why
 One implementation of the protocol rules (allowlist, echo search, `ff aa`, write_verified, chunk repeat), one CLI
@@ -46,13 +45,15 @@ hand in the same PR.
   the menu bar app in CFRunLoopAddSource on the second poll. `crates/hid-spike` (own IOKit backend) stays as the
   fallback and the `--repeat N` comparison.
 - **Spike C, Linux packages** (2026-12-08): glibc builds on native runners per architecture, one nfpm job packs
-  both. Built on **Ubuntu 22.04** (glibc 2.35): built on 24.04 the binary needs GLIBC_2.39 (`pidfd_spawnp` from
-  `std::process`) and the arm64 loader refuses it on Debian 12 / Ubuntu 22.04. musl stays the fallback. Fedora:
+  both, on the oldest supported Ubuntu: a binary needs the glibc of its build host (built on 24.04: GLIBC_2.39, via
+  `pidfd_spawnp` in `std::process`). Ubuntu 22.04 until 0.9; 24.04 since 0.10 (phase 9 decision 7). musl stays
+  the fallback for the CLI. Fedora:
   `dnf install ./file.rpm` (rpm 6 refuses unsigned packages with `rpm -i`).
 - **Linux transport** (phase 4): own hidraw (sysfs + report descriptors; a node is opened only if every top-level
   collection is vendor-defined), BlueZ via one `busctl` call, the device lock = flock on `squire-gear-device.lock`,
   taken by the transport.
-- **Shipping the CLI** (decision 4, 2026-12-09): Linux `/usr/bin/squire` is the Rust binary; Mac
+- **Shipping the CLI** (decision 4, 2026-12-09): Linux `/usr/bin/squire` is the Rust binary (since 0.10 with the
+  tray and window built in); Mac
   `Squire.app/Contents/Helpers/squire`, signed with the app (not `Contents/MacOS/`: `squire` and `Squire` are one
   name on a case-insensitive disk). The SwiftBar plugin runs it.
 - **Network**: ureq + rustls with ring (aws-lc-rs needs cmake and a large C build on every runner), the system's
@@ -74,6 +75,7 @@ hand in the same PR.
 | 6 (2026-12-14) | Mac app on the core (uniffi) | screenshots identical, every write kind on Omni and cable, default core |
 | 7 (2026-12-15) | Linux tray + window on the core (PyO3) | reads and every write identical in both cores on the devices |
 | 8 (2026-12-16) | Python and Swift cores removed | 0.9.0; all `--demo` screenshots identical before and after |
+| 9 (2026-12-16) | Linux tray + window in Rust, one binary `squire`, Python removed | 0.10.0; every write kind via Apply on the Omni and the cable from the .deb (owner) |
 
 Facts found on the way that still guard behaviour: `50 55` stores everything the keyboard holds in RAM, unsaved
 lighting included (a hardware check saves before it writes lighting); a CLI path into the session is not covered
@@ -126,12 +128,12 @@ Steps, one PR each (the Python apps keep shipping until step 6):
    runs Debian 13, Ubuntu 24.04 / 26.04 and Fedora and takes a `--window --demo --screenshot` under Xvfb on each.
    0.9's autostart entry (`/usr/bin/squire-tray`): a shell wrapper runs `squire --tray` for 0.10, and the tray
    rewrites the entry when it starts; the wrapper goes in 0.11.
-   Hardware check on the .deb: tray + Settings… with both devices, every write kind once via Apply on the Omni
-   and on the cable.
-6. **Removal**: squire-py, squirelib, linux/*.py and settings/, every test_*.py (test_version.py and
-   test_devices.py become tools/ scripts or Rust tests), squire.py once nothing reads it (the version then lives in
-   rust/Cargo.toml), the module's build script and its release steps; CLAUDE.md, README, CONTRIBUTING follow.
-   Release as 0.10.0.
+   Hardware check on the .deb (passed, owner 2026-12-16): tray + Settings… with both devices, every write kind once
+   via Apply on the Omni and on the cable.
+6. **Removal** (done 2026-12-16): squire-py, squirelib, linux/*.py and settings/, every test_*.py, squire.py and
+   the module's build script are gone. The version lives in rust/Cargo.toml (tools/version.sh); test_version.py
+   became tools/check-version.sh, the packaging tests squire-cli/tests/packaging.rs; the window logic's tests are
+   squire-gtk's. tools/linux-ui-screenshots.sh takes the Rust window's views (BEFORE=DIR compares). Version 0.10.0.
 
 Done when: the .deb carries no Python, tray and window run in one process on Ubuntu 24.04 and 26.04 with both
 devices, every function of today's tray and window is there, CI builds and tests the crate on Linux.
