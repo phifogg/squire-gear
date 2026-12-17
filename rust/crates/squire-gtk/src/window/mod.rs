@@ -1,0 +1,702 @@
+//! The settings window (GTK 4 + libadwaita 1.4): devices on the left, the selected device drawn in the middle with
+//! clickable zones, the zone's editor on the right with the apply bar below it. Generic over the pages (pages/):
+//! the sidebar lists the devices a read found, a page shows a status when its device cannot be read, and Apply runs
+//! the same way for each: write every change and read it back, save once with the last saved change and only if
+//! all of them matched, stop at the first failure.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use adw::prelude::*;
+use gtk::{gdk, gio, glib};
+use indexmap::IndexMap;
+use squire_core::session::WriteResult;
+use squire_core::settings::Settings;
+
+use crate::core::{self, Model, Reading};
+use crate::pages::{mouse::Shown, Page, Work};
+use crate::widgets::{icon_of, sidebar_text};
+
+/// Command-line switches the window takes.
+#[derive(Debug, Clone, Default)]
+pub struct Options {
+    /// Show protocol.json's captures; Apply sends nothing.
+    pub demo: bool,
+    /// The plain stage (cards, no drawing) for every model.
+    pub plain: bool,
+    /// `--screenshot PATH [ZONE] [edit] [nobytes]`: save a PNG and quit.
+    pub screenshot: Vec<String>,
+}
+
+/// Styles of the stage.
+pub const CSS: &str = "
+.squire-stage { background: alpha(@view_fg_color, 0.03); }
+.squire-hotspot { min-width: 0; min-height: 0; padding: 0; background: transparent; box-shadow: none;
+  border: 2px dashed alpha(@view_fg_color, 0.45); border-radius: 12px; }
+.squire-hotspot:hover { background: alpha(@accent_bg_color, 0.12); }
+.squire-hotspot.selected { border: 2px solid @accent_bg_color; background: alpha(@accent_bg_color, 0.16); }
+.squire-callout { padding: 8px 10px; border-radius: 8px; }
+.squire-callout.selected { outline: 2px solid @accent_bg_color; outline-offset: -2px; }
+.squire-line { min-height: 0; border-top: 1px dashed alpha(@view_fg_color, 0.45); }
+.squire-line.selected { border-top: 1px solid @accent_bg_color; }
+.squire-bytes { font-family: monospace; font-size: 0.9em; }
+";
+
+/// What the window shows; changed on the GTK thread only, never borrowed across a GTK call that can fire a signal.
+#[derive(Default)]
+pub struct State {
+    /// Every model, devices.json's order.
+    pub models: Vec<Model>,
+    /// The last read.
+    pub reading: Reading,
+    /// One page per model id.
+    pub pages: IndexMap<String, Page>,
+    /// Model id of the page shown; `None`: no device found (or not read yet).
+    pub device: Option<String>,
+    loading: bool,
+    applying: bool,
+    /// "Show bytes" is offered once Alt was pressed while the window is open.
+    bytes_unlocked: bool,
+    rebuilding: bool,
+}
+
+/// The widgets an edit updates without rebuilding the page.
+#[derive(Default)]
+pub struct Live {
+    pub(crate) drawing: Option<gtk::Picture>,
+    pub(crate) value_labels: Vec<(String, gtk::Label)>,
+    pub(crate) brightness_row: Option<adw::ActionRow>,
+    pub(crate) color_row: Option<adw::ActionRow>,
+    apply_label: Option<gtk::Label>,
+    apply_button: Option<gtk::Button>,
+    revert_button: Option<gtk::Button>,
+    bytes_label: Option<gtk::Label>,
+    bytes_toggle: Option<gtk::ToggleButton>,
+}
+
+/// The settings window.
+pub struct Window {
+    window: adw::ApplicationWindow,
+    content_view: adw::ToolbarView,
+    banner: adw::Banner,
+    toasts: adw::ToastOverlay,
+    refresh_button: gtk::Button,
+    device_list: gtk::ListBox,
+    pub(crate) options: Options,
+    pub(crate) state: RefCell<State>,
+    pub(crate) live: RefCell<Live>,
+}
+
+impl Window {
+    /// Build the window and start the first read.
+    pub fn new(app: &adw::Application, options: Options) -> Rc<Self> {
+        let window = adw::ApplicationWindow::builder()
+            .application(app)
+            .title("Squire")
+            .default_width(1320)
+            .default_height(800)
+            .build();
+        let content_view = adw::ToolbarView::new();
+        let header = adw::HeaderBar::new();
+        let refresh_button = gtk::Button::builder()
+            .icon_name("view-refresh-symbolic")
+            .tooltip_text("Read devices again")
+            .build();
+        header.pack_start(&refresh_button);
+        content_view.add_top_bar(&header);
+        let banner = adw::Banner::new("Nothing is sent until you click Apply.");
+        content_view.add_top_bar(&banner);
+
+        let device_list = gtk::ListBox::new();
+        device_list.add_css_class("navigation-sidebar");
+        let sidebar = adw::ToolbarView::new();
+        sidebar.add_top_bar(&adw::HeaderBar::new());
+        sidebar.set_content(Some(
+            &gtk::ScrolledWindow::builder()
+                .child(&device_list)
+                .vexpand(true)
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .build(),
+        ));
+        let split = adw::NavigationSplitView::builder()
+            .min_sidebar_width(240.0)
+            .max_sidebar_width(280.0)
+            .build();
+        split.set_sidebar(Some(&adw::NavigationPage::new(&sidebar, "Devices")));
+        split.set_content(Some(&adw::NavigationPage::new(&content_view, "Settings")));
+        let toasts = adw::ToastOverlay::new();
+        toasts.set_child(Some(&split));
+        window.set_content(Some(&toasts));
+
+        let models = core::models();
+        let pages = models
+            .iter()
+            .filter_map(|m| Page::new(m).map(|p| (m.id.clone(), p)))
+            .collect();
+        let this = Rc::new(Self {
+            window,
+            content_view,
+            banner,
+            toasts,
+            refresh_button,
+            device_list,
+            options,
+            state: RefCell::new(State {
+                models,
+                pages,
+                ..Default::default()
+            }),
+            live: RefCell::default(),
+        });
+
+        let weak = Rc::downgrade(&this);
+        this.refresh_button.connect_clicked(move |_| {
+            if let Some(w) = weak.upgrade() {
+                w.refresh();
+            }
+        });
+        let weak = Rc::downgrade(&this);
+        this.device_list.connect_row_selected(move |_, row| {
+            let (Some(w), Some(row)) = (weak.upgrade(), row) else {
+                return;
+            };
+            if w.state.borrow().rebuilding {
+                return;
+            }
+            w.state.borrow_mut().device = Some(row.widget_name().to_string());
+            w.render();
+        });
+        // Alt offers "Show bytes" until the window closes (a developer aid)
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = Rc::downgrade(&this);
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if let Some(w) = weak.upgrade() {
+                if matches!(key, gdk::Key::Alt_L | gdk::Key::Alt_R) && !w.state.borrow().bytes_unlocked {
+                    w.state.borrow_mut().bytes_unlocked = true;
+                    if let Some(t) = &w.live.borrow().bytes_toggle {
+                        t.set_visible(true);
+                    }
+                }
+            }
+            glib::Propagation::Proceed
+        });
+        this.window.add_controller(keys);
+
+        this.show_status(
+            "Reading your devices…",
+            "Squire reads the current settings. This takes about a second.",
+            None,
+        );
+        this.refresh();
+        this
+    }
+
+    /// Bring the window to the front.
+    pub fn present(&self) {
+        self.window.present();
+    }
+
+    /// The GTK window (to watch it close).
+    pub fn gtk_window(&self) -> &adw::ApplicationWindow {
+        &self.window
+    }
+
+    // --- reading ---------------------------------------------------------------------------------------------
+
+    /// Read batteries and settings again, off the GTK thread.
+    pub fn refresh(self: &Rc<Self>) {
+        {
+            let mut st = self.state.borrow_mut();
+            if st.loading || st.applying {
+                return;
+            }
+            st.loading = true;
+        }
+        self.refresh_button.set_sensitive(false);
+        let demo = self.options.demo;
+        let this = Rc::clone(self);
+        glib::spawn_future_local(async move {
+            let reading = gio::spawn_blocking(move || core::read(demo)).await.unwrap_or_default();
+            this.loaded(reading);
+        });
+    }
+
+    fn loaded(self: &Rc<Self>, reading: Reading) {
+        {
+            let mut st = self.state.borrow_mut();
+            st.loading = false;
+            st.reading = reading;
+        }
+        self.refresh_button.set_sensitive(true);
+        self.update_sidebar();
+        self.render();
+        if !self.options.screenshot.is_empty() {
+            self.capture_later(800);
+        }
+    }
+
+    /// The devices a read found (incl. asleep, no access, Bluetooth only), in devices.json's order.
+    fn listed(&self) -> Vec<Model> {
+        let st = self.state.borrow();
+        st.models
+            .iter()
+            .filter(|m| {
+                st.reading.batteries.contains_key(&m.id)
+                    || st
+                        .reading
+                        .settings
+                        .get(&m.id)
+                        .is_some_and(|s| status_of(s) != "not-found")
+            })
+            .cloned()
+            .collect()
+    }
+
+    pub(crate) fn update_sidebar(&self) {
+        let listed = self.listed();
+        // the rows are built with the state released: selecting a row fires row-selected right away
+        let (selected, rows) = {
+            let mut st = self.state.borrow_mut();
+            if !st.device.as_ref().is_some_and(|d| listed.iter().any(|m| &m.id == d)) {
+                st.device = listed.first().map(|m| m.id.clone());
+            }
+            st.rebuilding = true;
+            let rows: Vec<(Model, String)> = listed
+                .iter()
+                .map(|m| (m.clone(), sidebar_text(st.reading.batteries.get(&m.id))))
+                .collect();
+            (st.device.clone(), rows)
+        };
+        while let Some(row) = self.device_list.row_at_index(0) {
+            self.device_list.remove(&row);
+        }
+        for (model, subtitle) in &rows {
+            let row = adw::ActionRow::builder().title(&model.name).subtitle(subtitle).build();
+            row.add_prefix(&gtk::Image::from_icon_name(icon_of(&model.kind)));
+            row.set_widget_name(&model.id);
+            self.device_list.append(&row);
+            if selected.as_ref() == Some(&model.id) {
+                self.device_list.select_row(Some(&row));
+            }
+        }
+        if rows.is_empty() {
+            let label = gtk::Label::builder()
+                .label("No devices found")
+                .margin_top(12)
+                .margin_bottom(12)
+                .build();
+            label.add_css_class("dim-label");
+            self.device_list.append(
+                &gtk::ListBoxRow::builder()
+                    .child(&label)
+                    .activatable(false)
+                    .selectable(false)
+                    .build(),
+            );
+        }
+        self.state.borrow_mut().rebuilding = false;
+    }
+
+    // --- content ---------------------------------------------------------------------------------------------
+
+    /// A status page; without an icon a spinner (libadwaita 1.4 has no spinner paintable: a GTK spinner below).
+    fn show_status(&self, title: &str, description: &str, icon: Option<&str>) {
+        let page = adw::StatusPage::builder().title(title).description(description).build();
+        match icon {
+            Some(icon) => page.set_icon_name(Some(icon)),
+            None => {
+                let spinner = gtk::Spinner::builder()
+                    .spinning(true)
+                    .width_request(32)
+                    .height_request(32)
+                    .build();
+                page.set_child(Some(&spinner));
+            }
+        }
+        self.content_view.set_content(Some(&page));
+    }
+
+    /// Rebuild the content for the device shown.
+    pub(crate) fn render(self: &Rc<Self>) {
+        let (device, settings, battery, noun, banner, keyboard) = {
+            let st = self.state.borrow();
+            let Some(device) = st.device.clone() else {
+                let loading = st.loading;
+                drop(st);
+                if !loading {
+                    self.banner.set_revealed(false);
+                    self.show_status(
+                        "No devices found",
+                        "Squire found no supported device. Plug in the Omni receiver or the USB cable, or connect \
+                         a device over Bluetooth, then read again.",
+                        Some("input-mouse-symbolic"),
+                    );
+                }
+                return;
+            };
+            let Some(page) = st.pages.get(&device) else {
+                return;
+            };
+            (
+                device.clone(),
+                st.reading.settings.get(&device).cloned(),
+                st.reading.batteries.get(&device).cloned(),
+                page.noun(),
+                page.banner(),
+                matches!(page, Page::Keyboard(_)),
+            )
+        };
+        self.banner.set_revealed(true);
+        self.banner.set_title(banner);
+        let icon = icon_of(noun);
+        let status = settings.as_ref().map_or("not-found", status_of).to_owned();
+        if status != "ok" {
+            // no settings over Bluetooth (no vendor HID collection there), but the device is connected: say so
+            if battery
+                .as_ref()
+                .is_some_and(|b| b.connection == "bluetooth" && b.percent.is_some())
+            {
+                self.banner
+                    .set_title("Connected over Bluetooth: battery level only, no settings.");
+                self.show_status(
+                    &format!("The {noun} is connected over Bluetooth"),
+                    &format!(
+                        "Over Bluetooth Squire can only read the battery level. To change settings, connect the \
+                         {noun} through the Omni receiver or the USB cable, then read again."
+                    ),
+                    Some(icon),
+                );
+                return;
+            }
+            let (title, text) = self.state.borrow().pages[&device].status_text(&status);
+            self.show_status(&title, &text, Some(icon));
+            return;
+        }
+        if keyboard {
+            self.banner.set_revealed(false);
+            self.show_status(
+                "The keyboard page comes next",
+                "Phase 9 ports the keyboard page in its step 3; the Python window has it until then.",
+                Some(icon),
+            );
+            return;
+        }
+        let Some(Settings::Mouse(settings)) = settings else {
+            return;
+        };
+        *self.live.borrow_mut() = Live::default();
+        let shown = Shown {
+            device: device.clone(),
+            settings,
+            battery,
+        };
+        let stage = self.mouse_stage(&shown);
+        let inspector = self.mouse_inspector(&shown);
+        self.content_view
+            .set_content(Some(&self.page_layout(&stage, &inspector)));
+        self.update_preview();
+    }
+
+    /// Stage on the left (scrolls), the inspector and the apply bar in a fixed-width column on the right.
+    fn page_layout(self: &Rc<Self>, stage: &gtk::Widget, inspector: &gtk::Widget) -> gtk::Box {
+        let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        stage.set_halign(gtk::Align::Center);
+        let stage_scroll = gtk::ScrolledWindow::builder().child(stage).hexpand(true).build();
+        stage_scroll.add_css_class("squire-stage");
+        body.append(&stage_scroll);
+        body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        column.set_hexpand(false); // set explicitly: stops the editor's rows from widening the column
+        column.set_size_request(360, -1);
+        let scroll = gtk::ScrolledWindow::builder()
+            .child(inspector)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .build();
+        column.append(&scroll);
+        column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        column.append(&self.build_apply_bar());
+        body.append(&column);
+        body
+    }
+
+    /// After an edit: the page's drawing and cards, then the apply bar (status, buttons, planned bytes).
+    pub(crate) fn update_preview(&self) {
+        let Some(device) = self.state.borrow().device.clone() else {
+            return;
+        };
+        self.mouse_preview(&device);
+        let st = self.state.borrow();
+        let (Some(page), Some(s)) = (st.pages.get(&device), st.reading.settings.get(&device)) else {
+            return;
+        };
+        let live = self.live.borrow();
+        let dirty = !page.work(s).is_empty();
+        if let Some(label) = &live.apply_label {
+            label.set_label(&if st.applying {
+                "Applying…".into()
+            } else {
+                page.apply_status(s)
+            });
+        }
+        for button in [&live.apply_button, &live.revert_button].into_iter().flatten() {
+            button.set_sensitive(dirty && !st.applying);
+        }
+        if let Some(label) = &live.bytes_label {
+            let lines = page.planned(s);
+            label.set_label(&if lines.is_empty() {
+                "Nothing to send.".into()
+            } else {
+                lines.join("\n")
+            });
+        }
+    }
+
+    // --- apply bar and Apply -----------------------------------------------------------------------------------
+
+    fn build_apply_bar(self: &Rc<Self>) -> gtk::Widget {
+        let bar = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(8)
+            .margin_top(12)
+            .margin_bottom(12)
+            .margin_start(12)
+            .margin_end(12)
+            .build();
+        let label = gtk::Label::builder().xalign(0.0).wrap(true).max_width_chars(40).build();
+        label.add_css_class("dim-label");
+        label.add_css_class("caption");
+        bar.append(&label);
+        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let toggle = gtk::ToggleButton::builder()
+            .label("Show bytes")
+            .tooltip_text("The packets Apply will send")
+            .visible(self.state.borrow().bytes_unlocked)
+            .build();
+        // hidden unless unlocked (Alt); stays visible while on, so it can be turned off again
+        toggle.connect_active_notify(|b| {
+            if b.is_active() {
+                b.set_visible(true);
+            }
+        });
+        buttons.append(&toggle);
+        buttons.append(&gtk::Box::builder().hexpand(true).build());
+        let revert = gtk::Button::with_label("Revert");
+        let this = Rc::clone(self);
+        revert.connect_clicked(move |_| this.revert());
+        let apply = gtk::Button::with_label("Apply");
+        apply.add_css_class("suggested-action");
+        let this = Rc::clone(self);
+        apply.connect_clicked(move |_| this.apply());
+        buttons.append(&revert);
+        buttons.append(&apply);
+        bar.append(&buttons);
+        let bytes = gtk::Label::builder()
+            .xalign(0.0)
+            .selectable(true)
+            .wrap(true)
+            .max_width_chars(40)
+            .build();
+        bytes.add_css_class("squire-bytes");
+        let revealer = gtk::Revealer::builder().child(&bytes).build();
+        toggle.bind_property("active", &revealer, "reveal-child").build();
+        bar.append(&revealer);
+        let mut live = self.live.borrow_mut();
+        live.apply_label = Some(label);
+        live.apply_button = Some(apply);
+        live.revert_button = Some(revert);
+        live.bytes_label = Some(bytes);
+        live.bytes_toggle = Some(toggle);
+        bar.upcast()
+    }
+
+    fn revert(self: &Rc<Self>) {
+        {
+            let mut st = self.state.borrow_mut();
+            if let Some(device) = st.device.clone() {
+                if let Some(page) = st.pages.get_mut(&device) {
+                    page.revert();
+                }
+            }
+        }
+        self.render();
+    }
+
+    /// Write each change and read it back; save once with the last saved one, and only if all of them matched;
+    /// stop at the first failure (nothing more is written, nothing saved). Unsaved changes go after the saved ones.
+    fn apply(self: &Rc<Self>) {
+        let (device, work) = {
+            let mut st = self.state.borrow_mut();
+            let Some(device) = st.device.clone() else {
+                return;
+            };
+            let (Some(page), Some(s)) = (st.pages.get(&device), st.reading.settings.get(&device)) else {
+                return;
+            };
+            let mut work = page.work(s);
+            if st.applying || work.is_empty() {
+                return;
+            }
+            work.sort_by_key(|w| !w.saved); // stable: saved first, in the page's order
+            st.applying = true;
+            (device, work)
+        };
+        self.refresh_button.set_sensitive(false);
+        self.update_preview();
+        let demo = self.options.demo;
+        let this = Rc::clone(self);
+        glib::spawn_future_local(async move {
+            let (dev, jobs) = (device.clone(), work.clone());
+            let results = gio::spawn_blocking(move || {
+                let last_saved = jobs.iter().rposition(|w| w.saved);
+                let mut results: Vec<WriteResult> = Vec::new();
+                for (i, w) in jobs.iter().enumerate() {
+                    let save = Some(i) == last_saved;
+                    let result = if demo {
+                        demo_result(save)
+                    } else {
+                        core::write(&dev, &w.edit, save)
+                    };
+                    let ok = result.status == "ok";
+                    results.push(result);
+                    if !ok {
+                        break;
+                    }
+                }
+                results
+            })
+            .await
+            .unwrap_or_default();
+            this.apply_done(&device, &work, results);
+        });
+    }
+
+    fn apply_done(self: &Rc<Self>, device: &str, work: &[Work], results: Vec<WriteResult>) {
+        // saved = every saved change written and matched, and the save (sent with the last of them) echoed
+        let saved_count = work.iter().filter(|w| w.saved).count();
+        let saved = results.iter().take(saved_count).filter(|r| r.status == "ok").count() == saved_count
+            && (saved_count == 0 || results.get(saved_count - 1).is_some_and(|r| r.saved));
+        let mut failed: Vec<(String, WriteResult)> = Vec::new();
+        {
+            let mut st = self.state.borrow_mut();
+            st.applying = false;
+            let State { pages, reading, .. } = &mut *st;
+            let (Some(page), Some(s)) = (pages.get_mut(device), reading.settings.get_mut(device)) else {
+                return;
+            };
+            for (w, r) in work.iter().zip(&results) {
+                if r.status == "ok" && (!w.saved || saved) {
+                    page.accept(s, w);
+                } else {
+                    failed.push((page.change_title(&w.key), r.clone()));
+                }
+            }
+        }
+        self.refresh_button.set_sensitive(true);
+        let (failure_lines, success) = {
+            let st = self.state.borrow();
+            let page = &st.pages[device];
+            let lines: Vec<String> = failed
+                .iter()
+                .map(|(title, r)| {
+                    let mut line = format!("{title}: {}", page.failure_text(r));
+                    if r.status == "ok" && !r.message.is_empty() {
+                        line += &format!(" ({})", r.message);
+                    }
+                    line
+                })
+                .collect();
+            (lines, page.success_title())
+        };
+        if failure_lines.is_empty() {
+            let demo = if self.options.demo { " (demo, nothing sent)" } else { "" };
+            self.toasts.add_toast(adw::Toast::new(&format!("{success}{demo}")));
+        } else {
+            let dialog =
+                adw::MessageDialog::new(Some(&self.window), Some("Not applied"), Some(&failure_lines.join("\n")));
+            dialog.add_response("ok", "OK");
+            dialog.present();
+        }
+        self.render();
+    }
+
+    // --- --screenshot ----------------------------------------------------------------------------------------
+
+    fn capture_later(self: &Rc<Self>, millis: u64) {
+        let this = Rc::clone(self);
+        glib::timeout_add_local_once(Duration::from_millis(millis), move || this.capture());
+    }
+
+    /// `--screenshot PATH [ZONE] [edit] [nobytes]`: select the zone's page and zone, make a sample edit (not sent),
+    /// save the window as PNG and quit (development aid; tools/linux-ui-screenshots.sh takes every view).
+    fn capture(self: &Rc<Self>) {
+        let args = self.options.screenshot.clone();
+        let path = args[0].clone();
+        if let Some(zone) = args.get(1) {
+            let wanted = {
+                let st = self.state.borrow();
+                let kind = if zone == "keyboard" || zone.starts_with("kb_") {
+                    "keyboard"
+                } else {
+                    "mouse"
+                };
+                st.models.iter().find(|m| m.kind == kind).map(|m| m.id.clone())
+            };
+            if wanted.is_some() && self.state.borrow().device != wanted {
+                self.state.borrow_mut().device = wanted;
+                self.update_sidebar();
+                self.render();
+                return self.capture_later(400);
+            }
+            let device = wanted.unwrap_or_default();
+            // a zone of the mouse page not selected yet (firmware, board: not ported, the window as it is)
+            let mouse_zone = matches!(self.state.borrow().pages.get(&device),
+                Some(Page::Mouse(p)) if p.selected != *zone && p.caps.page_zones().iter().any(|(z, _)| z == zone));
+            if mouse_zone {
+                self.select_mouse_zone(&device, zone);
+                return self.capture_later(400);
+            }
+            if args.iter().any(|a| a == "edit") && self.mouse_demo_edit(&device, zone) {
+                self.render();
+                if let Some(t) = &self.live.borrow().bytes_toggle {
+                    t.set_active(!args.iter().any(|a| a == "nobytes"));
+                }
+                return self.capture_later(600);
+            }
+        }
+        let (w, h) = (self.window.width(), self.window.height());
+        let snapshot = gtk::Snapshot::new();
+        gtk::WidgetPaintable::new(Some(&self.window)).snapshot(&snapshot, f64::from(w), f64::from(h));
+        if let (Some(node), Some(renderer)) = (snapshot.to_node(), self.window.renderer()) {
+            match renderer.render_texture(node, None).save_to_png(&path) {
+                Ok(()) => eprintln!("saved {path}"),
+                Err(e) => eprintln!("squire-gear: {path}: {e}"),
+            }
+        }
+        if let Some(app) = self.window.application() {
+            app.quit();
+        }
+    }
+}
+
+/// A settings read's status.
+fn status_of(s: &Settings) -> &str {
+    match s {
+        Settings::Mouse(m) => &m.status,
+        Settings::Keyboard(k) => &k.status,
+    }
+}
+
+fn demo_result(save: bool) -> WriteResult {
+    WriteResult {
+        status: "ok".into(),
+        sent: Vec::new(),
+        before: None,
+        after: None,
+        saved: save,
+        message: "demo".into(),
+        after_settings: None,
+    }
+}
