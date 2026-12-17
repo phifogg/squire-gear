@@ -116,7 +116,7 @@ Steps, one PR each (the Python apps keep shipping until step 6):
    icon only (same settings.json), Debug submenu, About, the daily firmware check (firmware.json, as today).
 2. **Mouse page complete** (done 2026-12-16): DPI (values, colours, active stage, count), sensor (polling, angle snapping / tuning,
    surface, lift-off), power; their logic tests ported from test_squire_settings.py.
-3. **Keyboard page**: drawing with the key layout per ISO / ANSI, lighting editor (effects, speeds, colours,
+3. **Keyboard page** (done 2026-12-16): drawing with the key layout per ISO / ANSI, lighting editor (effects, speeds, colours,
    gradients, quicksand), per-key editor with presets, sleep and warning, the remembered lighting per profile.
 4. **Firmware and motherboard pages**, "No devices found", Bluetooth-only and asleep pages.
 5. **Packaging switch**: `/usr/bin/squire-gear` replaces `squire-tray` and `squire-settings`, one desktop entry

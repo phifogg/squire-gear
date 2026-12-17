@@ -89,8 +89,8 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    step 3: devices, planned (an edit's packets on given settings), gradient_stops, builtin presets);
                    squire-gtk (phase 9: binary `squire-gear`, the Linux tray (ksni) + window (gtk4-rs +
                    libadwaita 1.4) in one process, app id io.github.phifogg.Squire; `--tray` = tray only, no argument
-                   = tray + window, `--settings` = window only; window/ (generic), pages/ (one per kind; keyboard,
-                   firmware, board still to come), editors/ (one per capability), drawings/, widgets.rs, tray.rs, notifier.rs; not in
+                   = tray + window, `--settings` = window only; window/ (generic), pages/ (one per kind; firmware,
+                   board still to come), editors/ (one per capability), drawings/, widgets.rs, tray.rs, notifier.rs; not in
                    default-members, `cargo build -p squire-gtk` needs libgtk-4-dev + libadwaita-1-dev), squire-cli (binary `squire`, the only CLI since phase 8: reads, writes, presets, --list, --debug,
                    --swiftbar, --check-firmware, --repeat N; its output against tests/golden/cli.json; shipped as
                    /usr/bin/squire in the per-architecture Linux packages and as Squire.app/Contents/Helpers/squire,
