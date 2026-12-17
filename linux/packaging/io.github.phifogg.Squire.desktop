@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Squire
+Comment=Battery and settings of ROG keyboard and mouse
+Exec=squire --app
+Icon=squire-gear
+Terminal=false
+StartupNotify=true
+Categories=Utility;
+Keywords=battery;keyboard;mouse;lighting;RGB;DPI;ROG;ASUS;

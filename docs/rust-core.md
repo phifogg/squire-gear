@@ -119,9 +119,13 @@ Steps, one PR each (the Python apps keep shipping until step 6):
 3. **Keyboard page** (done 2026-12-16): drawing with the key layout per ISO / ANSI, lighting editor (effects, speeds, colours,
    gradients, quicksand), per-key editor with presets, sleep and warning, the remembered lighting per profile.
 4. **Firmware and motherboard pages** (done 2026-12-16), "No devices found", Bluetooth-only and asleep pages.
-5. **Packaging switch**: `/usr/bin/squire-gear` replaces `squire-tray` and `squire-settings`, one desktop entry
-   `io.github.phifogg.Squire.desktop` replaces both (the autostart entry runs `squire-gear --tray`), nfpm.yaml, linux/install.sh, release.yml (GTK dev packages on the build host, the
-   libadwaita floor below), the install job starts the window with `--demo --screenshot` on every distribution.
+5. **Packaging switch** (done 2026-12-16, decisions 6 and 7): one binary `/usr/bin/squire` (squire-cli with feature
+   `gui`; squire-gtk is a library) replaces `squire-tray` and `squire-settings`: `squire --app` (the app grid),
+   `--tray` (launch at login), `--window`; one desktop entry `io.github.phifogg.Squire.desktop` replaces both. The
+   packages carry no Python and depend on GTK 4 + libadwaita >= 1.4. Built on ubuntu-24.04 / -arm; the install job
+   runs Debian 13, Ubuntu 24.04 / 26.04 and Fedora and takes a `--window --demo --screenshot` under Xvfb on each.
+   0.9's autostart entry (`/usr/bin/squire-tray`): a shell wrapper runs `squire --tray` for 0.10, and the tray
+   rewrites the entry when it starts; the wrapper goes in 0.11.
    Hardware check on the .deb: tray + Settings… with both devices, every write kind once via Apply on the Omni
    and on the cable.
 6. **Removal**: squire-py, squirelib, linux/*.py and settings/, every test_*.py (test_version.py and
@@ -137,13 +141,18 @@ devices, every function of today's tray and window is there, CI builds and tests
 2. **libadwaita 1.4**: the crate builds with `v1_4` and uses only APIs up to 1.4 (`adw::MessageDialog`,
    `gtk::Spinner`), no version-dependent code: Ubuntu 24.04 (1.5) and newer. Ubuntu 22.04 (1.1) and Debian 12 (1.2)
    get the CLI only; fallbacks for them only if someone asks.
-3. **One name**: one binary `squire-gear`, one app id `io.github.phifogg.Squire` (= the metainfo's), one desktop
+3. **One name**: one binary (`squire`, decision 6), one app id `io.github.phifogg.Squire` (= the metainfo's), one desktop
    entry (GNOME ties a window to its .desktop file by app id). Started from the app grid: tray + window, or the
    window raised in the running one; the login autostart starts the tray only (`--tray`).
 4. **Repository checks** (test_version.py, test_devices.py) move to shell scripts in tools/ or Rust tests; Python
    leaves the repository's checks too.
 5. **Not pixel-perfect**: the windows need not match the Python window's screenshots. The functionality must be
    there and the UX good; changes are fine. The screenshot comparison is a review aid, not a gate.
+6. **One binary `squire`** (owner, 2026-12-16): the CLI is the binary; the tray and window are built in on Linux
+   (`--app`, `--tray`, `--window`; `--settings` stays the CLI's mouse read). The Mac CLI stays without GTK.
+7. **Ubuntu 22.04 and Debian 12 dropped now** (owner, 2026-12-16; replaces "CLI only" in decision 2): one binary
+   linking libadwaita 1.4 needs a build host with it (Ubuntu 24.04, glibc 2.39), which the older systems cannot run.
+   0.9 stays the last release for them.
 
 ## Risks
 - Re-confirming writes on hardware takes owner time; a mistake there is the only way to send a wrong byte.

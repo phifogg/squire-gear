@@ -66,9 +66,11 @@ confirmed on both devices: written, read back and saved. Over Bluetooth, the bat
 devices is confirmed on both systems.
 
 The macOS app (since 0.7), the `squire` command line tool and the Linux top bar app and settings
-window (since 0.8) share one core written in Rust. The Linux packages (amd64 and arm64) are installed
-and started on Debian 12, Ubuntu 22.04, 24.04 and 26.04 and Fedora for every release; arm64 and
-Fedora are not tested with the devices.
+window (since 0.8) share one core written in Rust. On Linux the top bar app and the window are
+written in Rust too and built into the `squire` binary (since 0.10). The Linux packages (amd64 and
+arm64) are installed and started on Debian 13, Ubuntu 24.04 and 26.04 and Fedora for every release;
+arm64 and Fedora are not tested with the devices. Ubuntu 22.04 and Debian 12 are not supported since
+0.10 (their libadwaita is too old for the window); 0.9 still runs there.
 
 The warning level for the low-battery notification is read from the device, so it follows changes
 made in Squire or Armoury Crate. If a reply carries no plausible level, 20 % is used; a level of
@@ -142,7 +144,8 @@ open .build/xcode/Build/Products/Debug/Squire.app
 
 ### Linux
 
-Tested on Ubuntu 26.04 (GNOME). Download the package for your distribution from the
+Tested on Ubuntu 26.04 (GNOME); needs Ubuntu 24.04, Debian 13, Fedora or newer (GTK 4 and
+libadwaita 1.4). Download the package for your distribution from the
 [latest release](https://github.com/phifogg/squire-gear/releases/latest) and install it:
 
 ```sh
@@ -150,8 +153,9 @@ sudo apt install ./squire-gear_<version>-1_amd64.deb       # Ubuntu, Debian (arm
 sudo dnf install ./squire-gear-<version>-1.x86_64.rpm      # Fedora (arm64: .aarch64.rpm; not tested on hardware)
 ```
 
-Then start **Squire** from the app grid. The package installs the dependencies, the commands
-`squire` (command line) and `squire-tray` (top bar app) and a udev rule
+Then start **Squire** from the app grid. The package installs the dependencies, one command,
+`squire` (the command line tool; `squire --app` starts the top bar app and the settings window,
+`squire --tray` the top bar app alone, `squire --window` the window alone), and a udev rule
 (`/usr/lib/udev/rules.d/70-squire-gear.rules`) that lets the logged-in user read the vendor
 interfaces of the Omni receiver and the wired devices without root. The keyboard and mouse input
 interfaces stay untouched. On Fedora, GNOME also needs the
@@ -160,11 +164,10 @@ the top bar icon; Ubuntu enables it by default.
 
 #### From source
 
-Needs `python3-gi`, `gir1.2-gtk-3.0`, `gir1.2-ayatanaappindicator3-0.1` (top bar),
-`gir1.2-gtk-4.0`, `gir1.2-adw-1` (settings window) and `libnotify-bin`; Ubuntu Desktop has them
-installed, and the installer tells you if one is missing. It also needs [rustup](https://rustup.rs):
-the command line tool and the core are built from `rust/` (without a Rust toolchain, use the
-packages above).
+Needs [rustup](https://rustup.rs) and the GTK 4 and libadwaita development packages
+(`sudo apt install pkg-config libgtk-4-dev libadwaita-1-dev`; Fedora: `gtk4-devel libadwaita-devel`):
+the `squire` binary is built from `rust/`. The installer tells you if something is missing; without a
+Rust toolchain, use the packages above.
 
 ```sh
 git clone https://github.com/phifogg/squire-gear.git
@@ -172,9 +175,9 @@ cd squire-gear
 ./linux/install.sh
 ```
 
-The installer copies Squire to `~/.local/share/squire-gear/`, adds a **Squire** launcher to the
-app grid and the command `~/.local/bin/squire`, builds the Rust core the top bar app and the
-settings window run on, as the packages do, and starts the app. It asks before it uses `sudo`
+The installer builds `~/.local/bin/squire` (the command line tool with the top bar app and the
+settings window, as in the packages), adds a **Squire** launcher to the app grid and the top bar
+icon to `~/.local/share/squire-gear/`, and starts the top bar app. It asks before it uses `sudo`
 for one thing: the udev rule `/etc/udev/rules.d/70-squire-gear.rules`, which lets the logged-in
 user read the vendor interfaces of the Omni receiver and the wired devices without root. The
 keyboard and mouse input interfaces stay untouched.
@@ -195,8 +198,8 @@ To uninstall the package: `sudo apt remove squire-gear` (or `sudo dnf remove squ
 To uninstall the `install.sh` version: turn off **Launch at login**, quit Squire, then
 
 ```sh
-rm -r ~/.local/share/squire-gear ~/.local/bin/squire ~/.local/share/applications/squire-gear.desktop \
-  ~/.local/share/applications/io.github.phifogg.Squire.Settings.desktop
+rm -r ~/.local/share/squire-gear ~/.local/bin/squire \
+  ~/.local/share/applications/io.github.phifogg.Squire.desktop
 rm ~/.local/share/icons/hicolor/*/apps/squire-gear.png
 sudo rm /etc/udev/rules.d/70-squire-gear.rules
 ```

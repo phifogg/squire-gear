@@ -1,3 +1,0 @@
-#!/bin/sh
-# Squire settings window (packaged, GTK 4 + libadwaita).
-exec /usr/bin/python3 /usr/share/squire-gear/squire_settings.py "$@"

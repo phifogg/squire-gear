@@ -1749,6 +1749,7 @@ dependencies = [
  "serde",
  "serde_json",
  "squire-core",
+ "squire-gtk",
  "squire-io",
 ]
 

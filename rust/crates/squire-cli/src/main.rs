@@ -26,6 +26,13 @@ use squire_io::SystemTransport;
 /// profiles.
 #[derive(Parser, Debug)]
 #[command(name = "squire", version = env!("SQUIRE_VERSION"))]
+#[cfg_attr(
+    all(feature = "gui", target_os = "linux"),
+    command(
+        after_help = "Top bar and window: squire --app (both), --tray (the top bar alone, as at login), \
+                          --window (the settings window alone; --demo shows captured values and sends nothing)"
+    )
+)]
 pub struct Args {
     /// JSON output
     #[arg(long, group = "output")]
@@ -369,6 +376,10 @@ fn reads(
 }
 
 fn main() -> ExitCode {
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    if raw.iter().any(|a| GUI_FLAGS.contains(&a.as_str())) {
+        return gui(raw);
+    }
     let args = Args::parse();
     match run(&args) {
         Ok(code) => ExitCode::from(code),
@@ -377,6 +388,22 @@ fn main() -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+/// The flags that start the tray or the settings window (Linux packages) instead of the command line tool.
+const GUI_FLAGS: [&str; 3] = ["--app", "--tray", "--window"];
+
+/// The tray and / or the window (squire-gtk), until they quit.
+#[cfg(all(feature = "gui", target_os = "linux"))]
+fn gui(args: Vec<String>) -> ExitCode {
+    debug_assert!(squire_gtk::is_gui(&args));
+    squire_gtk::run(args)
+}
+
+#[cfg(not(all(feature = "gui", target_os = "linux")))]
+fn gui(_args: Vec<String>) -> ExitCode {
+    eprintln!("squire: this build has no tray or window (they come with the Linux packages)");
+    ExitCode::from(2)
 }
 
 #[cfg(test)]

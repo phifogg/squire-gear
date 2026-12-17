@@ -1,5 +1,4 @@
 #!/bin/sh
-# Squire top bar app (packaged). SQUIRE_EXEC tells "Launch at login" which command to write.
-SQUIRE_EXEC=/usr/bin/squire-tray
-export SQUIRE_EXEC
-exec /usr/bin/python3 /usr/share/squire-gear/squire_tray.py "$@"
+# 0.9's "Launch at login" entry runs this; the tray (squire --tray) rewrites that entry when it starts, so this
+# wrapper only bridges the first login after the upgrade from 0.9. Remove it in 0.11.
+exec /usr/bin/squire --tray "$@"

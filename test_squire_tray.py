@@ -158,9 +158,8 @@ class PackagingTests(unittest.TestCase):
         self.config = yaml.safe_load((self.ROOT / "linux/packaging/nfpm.yaml").read_text())
         self.contents = {(c["dst"], c.get("packager")): c for c in self.config["contents"]}
 
-    # written by linux/build-packages.sh before nfpm runs: the Rust CLI and the Rust core's Python module for the
-    # package's architecture, and the build id
-    BUILT = ("rust/target/package/squire", "rust/target/package/squire_rust.abi3.so", "rust/target/package/BUILD")
+    # written by linux/build-packages.sh before nfpm runs: the binary for the package's architecture
+    BUILT = ("rust/target/package/squire",)
 
     def test_every_source_exists(self):
         for c in self.config["contents"]:
@@ -171,35 +170,29 @@ class PackagingTests(unittest.TestCase):
         for script in self.config["scripts"].values():
             self.assertTrue((self.ROOT / script).is_file())
 
-    def test_tray_finds_its_icon_next_to_the_installed_script(self):
-        dsts = {dst for dst, _ in self.contents}
-        script = "/usr/share/squire-gear/squire_tray.py"
-        self.assertIn(script, dsts)
-        self.assertIn(f"{Path(script).parent}/icons/{tray.ICON}.svg", dsts)
+    def test_tray_icon_is_where_the_binary_looks(self):
+        # squire-gtk's icon_dir(): /usr/share/squire-gear/icons for a binary under /usr
+        self.assertIn(f"/usr/share/squire-gear/icons/{tray.ICON}.svg", {dst for dst, _ in self.contents})
 
-    def test_launchers_point_to_installed_files(self):
-        dsts = {dst for dst, _ in self.contents}
-        for launcher in ("squire-tray", "squire-settings"):
-            text = (self.ROOT / "linux/packaging" / launcher).read_text()
-            target = text.split("/usr/bin/python3 ")[1].split()[0]
-            self.assertIn(target, dsts)
-            self.assertIn(f"/usr/bin/{launcher}", dsts)
-            self.assertEqual(self.contents[(f"/usr/bin/{launcher}", None)]["file_info"]["mode"], 0o755)
+    def test_one_desktop_entry_starts_tray_and_window(self):
+        """The app id's entry runs squire --app; 0.9's autostart wrapper only runs squire --tray."""
+        entry = "/usr/share/applications/io.github.phifogg.Squire.desktop"
+        text = (self.ROOT / self.contents[(entry, None)]["src"]).read_text()
+        self.assertIn("\nExec=squire --app\n", text)
+        apps = [dst for dst, _ in self.contents if dst.startswith("/usr/share/applications/")]
+        self.assertEqual(apps, [entry])
+        wrapper = (self.ROOT / self.contents[("/usr/bin/squire-tray", None)]["src"]).read_text()
+        self.assertIn('exec /usr/bin/squire --tray "$@"', wrapper)
 
-    def test_squire_is_the_rust_cli_and_squire_py_stays(self):
-        """/usr/bin/squire is the binary build-packages.sh copies; the tray and window import squire.py."""
-        cli, module, build_id = self.BUILT
+    def test_squire_is_the_one_binary(self):
+        """/usr/bin/squire is the binary build-packages.sh builds with the tray and window (feature gui)."""
+        (cli,) = self.BUILT
         self.assertEqual(self.contents[("/usr/bin/squire", None)]["src"], cli)
         self.assertEqual(self.contents[("/usr/bin/squire", None)]["file_info"]["mode"], 0o755)
-        self.assertIn("/usr/share/squire-gear/squire.py", {dst for dst, _ in self.contents})
         self.assertEqual(self.config["arch"], "${ARCH}")
-        # the Rust core of tray and window: next to squirelib, where squirelib/rust.py imports it from
-        self.assertEqual(self.contents[("/usr/share/squire-gear/squire_rust.abi3.so", None)]["src"], module)
-        # next to squire.py, where squirelib/build.py reads it
-        self.assertEqual(self.contents[("/usr/share/squire-gear/BUILD", None)]["src"], build_id)
         script = (self.ROOT / "linux/build-packages.sh").read_text()
-        for built in self.BUILT:
-            self.assertIn(built, script)
+        self.assertIn(cli, script)
+        self.assertIn("-p squire-cli --features gui", script)
 
     def test_udev_rule_is_the_same_file_as_install_sh_uses(self):
         self.assertEqual(self.contents[("/usr/lib/udev/rules.d/70-squire-gear.rules", None)]["src"],
@@ -213,7 +206,7 @@ class PackagingTests(unittest.TestCase):
         root = ET.parse(self.ROOT / src).getroot()
         self.assertEqual(root.findtext("project_license"), "MIT")
         self.assertEqual(root.findtext("pkgname"), self.config["name"])     # App Center links the package by it
-        self.assertEqual(root.find("launchable").text, "squire-gear.desktop")
+        self.assertEqual(root.find("launchable").text, "io.github.phifogg.Squire.desktop")
         version = re.search(r'^__version__ = "(.+)"', (self.ROOT / "squire.py").read_text(), re.M).group(1)
         self.assertEqual(root.find("releases/release").get("version"), version)
 
@@ -227,10 +220,11 @@ class PackagingTests(unittest.TestCase):
         paragraphs = [words(p) for p in "\n".join(rest).split("\n\n")]
         self.assertEqual(paragraphs, [words(p.text) for p in root.find("description").findall("p")])
 
-    def test_deb_and_rpm_both_have_dependencies(self):
+    def test_deb_and_rpm_need_gtk4_and_libadwaita_1_4(self):
         for packager in ("deb", "rpm"):
             depends = " ".join(self.config["overrides"][packager]["depends"])
-            self.assertIn("appindicator", depends)
+            self.assertIn("gtk", depends)
+            self.assertRegex(depends, r"libadwaita[-\w]* \(?>= 1\.4")
 
 
 class PanelModeTests(unittest.TestCase):
