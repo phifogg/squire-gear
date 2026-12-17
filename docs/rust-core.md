@@ -118,7 +118,7 @@ Steps, one PR each (the Python apps keep shipping until step 6):
    surface, lift-off), power; their logic tests ported from test_squire_settings.py.
 3. **Keyboard page** (done 2026-12-16): drawing with the key layout per ISO / ANSI, lighting editor (effects, speeds, colours,
    gradients, quicksand), per-key editor with presets, sleep and warning, the remembered lighting per profile.
-4. **Firmware and motherboard pages**, "No devices found", Bluetooth-only and asleep pages.
+4. **Firmware and motherboard pages** (done 2026-12-16), "No devices found", Bluetooth-only and asleep pages.
 5. **Packaging switch**: `/usr/bin/squire-gear` replaces `squire-tray` and `squire-settings`, one desktop entry
    `io.github.phifogg.Squire.desktop` replaces both (the autostart entry runs `squire-gear --tray`), nfpm.yaml, linux/install.sh, release.yml (GTK dev packages on the build host, the
    libadwaita floor below), the install job starts the window with `--demo --screenshot` on every distribution.

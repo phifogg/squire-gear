@@ -150,6 +150,13 @@ fn show_window(app: &adw::Application, state: &Rc<App>) {
         return;
     }
     let w = window::Window::new(app, state.options.clone());
+    // the window's firmware check notifies through the process's notifier (one notification per key)
+    let weak = Rc::downgrade(state);
+    *w.notify.borrow_mut() = Some(Box::new(move |title, body, key| {
+        if let Some(state) = weak.upgrade() {
+            state.notifier.post(title, body, key);
+        }
+    }));
     let weak = Rc::downgrade(state);
     w.gtk_window().connect_close_request(move |_| {
         if let Some(state) = weak.upgrade() {

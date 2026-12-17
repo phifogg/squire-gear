@@ -19,6 +19,16 @@ use crate::pages::keyboard::Shown as KeyboardShown;
 use crate::pages::{mouse::Shown, Page, Work};
 use crate::widgets::{icon_of, sidebar_text};
 
+mod info;
+
+/// Shows a notification: title, body, key (a newer one with the same key replaces it).
+pub type Notify = Box<dyn Fn(&str, &str, &str)>;
+
+/// The sidebar entry below the devices (not a model id).
+pub const FIRMWARE: &str = "squire.firmware";
+/// The ASUS motherboard, listed after the devices (read-only, not a model id).
+pub const BOARD: &str = "squire.board";
+
 /// Command-line switches the window takes.
 #[derive(Debug, Clone, Default)]
 pub struct Options {
@@ -63,6 +73,9 @@ pub struct State {
     /// "Show bytes" is offered once Alt was pressed while the window is open.
     bytes_unlocked: bool,
     rebuilding: bool,
+    checking_firmware: bool,
+    /// Why the last check from this window failed.
+    firmware_error: Option<String>,
 }
 
 /// The widgets an edit updates without rebuilding the page.
@@ -87,7 +100,10 @@ pub struct Window {
     pub(crate) toasts: adw::ToastOverlay,
     refresh_button: gtk::Button,
     device_list: gtk::ListBox,
+    firmware_list: gtk::ListBox,
     pub(crate) options: Options,
+    /// Shows a notification (title, body, key): the process's notifier, set by main.
+    pub notify: RefCell<Option<Notify>>,
     pub(crate) state: RefCell<State>,
     pub(crate) live: RefCell<Live>,
 }
@@ -114,15 +130,29 @@ impl Window {
 
         let device_list = gtk::ListBox::new();
         device_list.add_css_class("navigation-sidebar");
-        let sidebar = adw::ToolbarView::new();
-        sidebar.add_top_bar(&adw::HeaderBar::new());
-        sidebar.set_content(Some(
+        // "Firmware updates" pinned to the bottom, below a separator: stays put while the devices are read in
+        let firmware_list = gtk::ListBox::new();
+        firmware_list.add_css_class("navigation-sidebar");
+        let firmware_row = adw::ActionRow::builder()
+            .title("Firmware updates")
+            .subtitle("Newest firmware from ASUS")
+            .build();
+        firmware_row.add_prefix(&gtk::Image::from_icon_name("software-update-available-symbolic"));
+        firmware_row.set_widget_name(FIRMWARE);
+        firmware_list.append(&firmware_row);
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        column.append(
             &gtk::ScrolledWindow::builder()
                 .child(&device_list)
                 .vexpand(true)
                 .hscrollbar_policy(gtk::PolicyType::Never)
                 .build(),
-        ));
+        );
+        column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        column.append(&firmware_list);
+        let sidebar = adw::ToolbarView::new();
+        sidebar.add_top_bar(&adw::HeaderBar::new());
+        sidebar.set_content(Some(&column));
         let split = adw::NavigationSplitView::builder()
             .min_sidebar_width(240.0)
             .max_sidebar_width(280.0)
@@ -145,7 +175,9 @@ impl Window {
             toasts,
             refresh_button,
             device_list,
+            firmware_list,
             options,
+            notify: RefCell::default(),
             state: RefCell::new(State {
                 models,
                 pages,
@@ -155,22 +187,52 @@ impl Window {
         });
 
         let weak = Rc::downgrade(&this);
+        // one button, the page's action: read the devices again, or (firmware page) check for new firmware
         this.refresh_button.connect_clicked(move |_| {
             if let Some(w) = weak.upgrade() {
-                w.refresh();
+                if w.state.borrow().device.as_deref() == Some(FIRMWARE) {
+                    w.check_firmware();
+                } else {
+                    w.refresh();
+                }
             }
         });
-        let weak = Rc::downgrade(&this);
-        this.device_list.connect_row_selected(move |_, row| {
-            let (Some(w), Some(row)) = (weak.upgrade(), row) else {
-                return;
-            };
-            if w.state.borrow().rebuilding {
-                return;
-            }
-            w.state.borrow_mut().device = Some(row.widget_name().to_string());
-            w.render();
-        });
+        // one selection across both lists
+        for (list, other) in [
+            (&this.device_list, &this.firmware_list),
+            (&this.firmware_list, &this.device_list),
+        ] {
+            let weak = Rc::downgrade(&this);
+            let other = other.clone();
+            list.connect_row_selected(move |_, row| {
+                let (Some(w), Some(row)) = (weak.upgrade(), row) else {
+                    return;
+                };
+                // before the first read the firmware row is the only one, and the window's first focus selects it
+                let first_read = {
+                    let st = w.state.borrow();
+                    if st.rebuilding {
+                        return;
+                    }
+                    st.loading && st.device.is_none()
+                };
+                w.state.borrow_mut().rebuilding = true;
+                if first_read {
+                    if let Some(list) = row.parent().and_downcast::<gtk::ListBox>() {
+                        list.unselect_all();
+                    }
+                    w.state.borrow_mut().rebuilding = false;
+                    return;
+                }
+                other.unselect_all();
+                {
+                    let mut st = w.state.borrow_mut();
+                    st.rebuilding = false;
+                    st.device = Some(row.widget_name().to_string());
+                }
+                w.render();
+            });
+        }
         // Alt offers "Show bytes" until the window closes (a developer aid)
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -218,7 +280,7 @@ impl Window {
             }
             st.loading = true;
         }
-        self.refresh_button.set_sensitive(false);
+        self.update_refresh_button();
         let demo = self.options.demo;
         let this = Rc::clone(self);
         glib::spawn_future_local(async move {
@@ -239,7 +301,6 @@ impl Window {
                 }
             }
         }
-        self.refresh_button.set_sensitive(true);
         self.update_sidebar();
         self.render();
         if !self.options.screenshot.is_empty() {
@@ -267,9 +328,15 @@ impl Window {
     pub(crate) fn update_sidebar(&self) {
         let listed = self.listed();
         // the rows are built with the state released: selecting a row fires row-selected right away
-        let (selected, rows) = {
+        let (selected, rows, board) = {
             let mut st = self.state.borrow_mut();
-            if !st.device.as_ref().is_some_and(|d| listed.iter().any(|m| &m.id == d)) {
+            let keep = match st.device.as_deref() {
+                Some(FIRMWARE) => true,
+                Some(BOARD) => st.reading.board.is_some(),
+                Some(d) => listed.iter().any(|m| m.id == d),
+                None => false,
+            };
+            if !keep {
                 st.device = listed.first().map(|m| m.id.clone());
             }
             st.rebuilding = true;
@@ -277,7 +344,7 @@ impl Window {
                 .iter()
                 .map(|m| (m.clone(), sidebar_text(st.reading.batteries.get(&m.id))))
                 .collect();
-            (st.device.clone(), rows)
+            (st.device.clone(), rows, st.reading.board.clone())
         };
         while let Some(row) = self.device_list.row_at_index(0) {
             self.device_list.remove(&row);
@@ -306,6 +373,26 @@ impl Window {
                     .build(),
             );
         }
+        if let Some(b) = board {
+            let row = adw::ActionRow::builder()
+                .title(&b.model)
+                .subtitle(crate::pages::board::TITLE)
+                .use_markup(false)
+                .build();
+            row.add_prefix(&gtk::Image::from_icon_name("application-x-firmware-symbolic"));
+            row.set_widget_name(BOARD);
+            self.device_list.append(&row);
+            if selected.as_deref() == Some(BOARD) {
+                self.device_list.select_row(Some(&row));
+            }
+        }
+        // one selection across both lists
+        if selected.as_deref() == Some(FIRMWARE) {
+            self.firmware_list
+                .select_row(self.firmware_list.row_at_index(0).as_ref());
+        } else {
+            self.firmware_list.unselect_all();
+        }
         self.state.borrow_mut().rebuilding = false;
     }
 
@@ -328,8 +415,40 @@ impl Window {
         self.content_view.set_content(Some(&page));
     }
 
+    /// The top bar button follows the page: Check for new firmware there, Read devices again elsewhere.
+    fn update_refresh_button(&self) {
+        let st = self.state.borrow();
+        let firmware = st.device.as_deref() == Some(FIRMWARE);
+        self.refresh_button.set_tooltip_text(Some(if firmware {
+            "Check for new firmware"
+        } else {
+            "Read devices again"
+        }));
+        self.refresh_button.set_sensitive(if firmware {
+            !st.checking_firmware
+        } else {
+            !(st.loading || st.applying)
+        });
+    }
+
     /// Rebuild the content for the device shown.
     pub(crate) fn render(self: &Rc<Self>) {
+        self.update_refresh_button();
+        let shown = self.state.borrow().device.clone();
+        if shown.as_deref() == Some(FIRMWARE) {
+            self.banner.set_revealed(false);
+            self.content_view.set_content(Some(&self.build_firmware_page()));
+            return;
+        }
+        if shown.as_deref() == Some(BOARD) {
+            let board = self.state.borrow().reading.board.clone();
+            if let Some(b) = board {
+                self.banner.set_revealed(true);
+                self.banner.set_title(crate::pages::board::BANNER);
+                self.content_view.set_content(Some(&self.build_board_page(&b)));
+                return;
+            }
+        }
         let (device, settings, battery, noun, banner, keyboard) = {
             let st = self.state.borrow();
             let Some(device) = st.device.clone() else {
@@ -554,7 +673,7 @@ impl Window {
             st.applying = true;
             (device, work)
         };
-        self.refresh_button.set_sensitive(false);
+        self.update_refresh_button();
         self.update_preview();
         let demo = self.options.demo;
         let this = Rc::clone(self);
@@ -605,7 +724,7 @@ impl Window {
                 }
             }
         }
-        self.refresh_button.set_sensitive(true);
+        self.update_refresh_button();
         let (failure_lines, success) = {
             let st = self.state.borrow();
             let page = &st.pages[device];
@@ -645,7 +764,19 @@ impl Window {
     fn capture(self: &Rc<Self>) {
         let args = self.options.screenshot.clone();
         let path = args[0].clone();
-        if let Some(zone) = args.get(1) {
+        // the firmware page (the last check from firmware.json), the motherboard page (--demo: the sample board)
+        if let Some(page @ (FIRMWARE | BOARD)) = args.get(1).map(|z| match z.as_str() {
+            "firmware" => FIRMWARE,
+            "board" => BOARD,
+            _ => "",
+        }) {
+            if self.state.borrow().device.as_deref() != Some(page) {
+                self.state.borrow_mut().device = Some(page.to_owned());
+                self.update_sidebar();
+                self.render();
+                return self.capture_later(400);
+            }
+        } else if let Some(zone) = args.get(1) {
             let wanted = {
                 let st = self.state.borrow();
                 let kind = if zone == "keyboard" || zone.starts_with("kb_") {
