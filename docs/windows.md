@@ -1,8 +1,8 @@
 # Windows app: plan
 
 Status (2026-12-22): plan accepted by the owner, tray library decided, spikes W-A, W-B and W-C done (W-C: one
-recheck open), steps 1-4 done, step 5 (settings window): done 2026-12-22 (all four parts). Next phase:
-an installer. Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
+recheck open), steps 1-4 done, step 5 (settings window): done 2026-12-22 (all four parts). Step 6
+(installer): built and tested silently, the wizard and a PC without the runtime still open. Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
 
 ## Goal
 A Windows tray app for ROG peripherals on desktops and non-ASUS machines (CLAUDE.md, Direction): battery level and
@@ -268,6 +268,25 @@ Then the next phase: an installer.
    the core's JSON calls (`api`), as for
    squire-gtk and the Mac app.
 
+6. **Installer** (started 2026-12-22): `Squire-X.Y.Z-windows-x64-setup.exe` + `.sha256` next to the zip, made from the
+   zip's files (`windows/build-installer.ps1` runs `build-zip.ps1`, then compiles `windows/setup.iss`).
+   - Tool: Inno Setup 6.7 (one script, one exe, per-user installs, scriptable checks). WiX / MSI suits managed
+     company installs, and its per-user support is weaker; MSIX must be signed, which Squire is not.
+   - Per user, no admin rights, `%LOCALAPPDATA%\Programs\Squire`. Start menu: "Squire" (tray) and, on Windows 11,
+     "Squire Settings". "Launch at login" is a box, off by default, shown only without an existing Run entry.
+   - Runtime check before anything is installed: the window's own question to Windows
+     (`TryCreatePackageDependency`, 2.6.4 or newer, x64). Missing: open Microsoft's page and wait, install without it,
+     or cancel. Setup downloads nothing (CLAUDE.md, Network). Silent: installs without it. The version is
+     windows-reactor's, so it changes with that crate.
+   - A running tray is ended with the new `squire-tray --quit` (a named event, then waits for the process), by setup
+     and uninstaller. An open settings window has to be closed by the user: it may be writing.
+   - Uninstall removes the program, the shortcuts, the notification name and the Run entry if it starts this copy.
+     Settings and presets stay.
+   - release.yml: Inno Setup pinned with its checksum; `windows/test-installer.ps1` installs, updates over a running
+     tray and uninstalls. The draft expects 14 files.
+   - Checked 2026-12-22 on the owner's PC, silently: `test-installer.ps1` passes; the runtime check finds the installed
+     2.x and says "missing" to a build asking for 99.0.0; setup and uninstaller refuse while the settings window is
+     open. Open: the wizard and its messages by eye, a PC without the runtime, the release job in CI.
+
 ## Later
-Daily firmware check in the tray, arm64, installer / winget, code
-signing.
+arm64, winget, code signing.

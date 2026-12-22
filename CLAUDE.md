@@ -24,7 +24,9 @@ linux/             install.sh (per-user install: builds the one binary), 70-squi
                    binary /usr/bin/squire, one desktop entry io.github.phifogg.Squire.desktop, metainfo; squire-tray =
                    0.9's autostart path, a wrapper for 0.10 only)
 windows/           build-zip.ps1 (squire.exe + squire-tray.exe + squire-settings.exe -> windows/dist/Squire-<version>[+<build id>]-windows-x64.zip
-                   + .sha256; local and in release.yml), README.txt (shipped in the zip); the exes' version resource
+                   + .sha256; local and in release.yml), build-installer.ps1 + setup.iss (Inno Setup 6.7: the zip's files as
+                   ...-windows-x64-setup.exe, per user; checks for the Windows App Runtime, ends the tray with
+                   squire-tray --quit), test-installer.ps1 (silent install, update, uninstall), README.txt (shipped in the zip); the exes' version resource
                    and icon come from rust/build/windows_resource.rs (both build.rs include it; the .ico is made from
                    the Mac app's PNGs at build time)
 macos/             SwiftPM package (SquireCore + its tests) + XcodeGen app project (project.yml); the app links the
@@ -120,6 +122,7 @@ cd rust && cargo run -q -p squire-cli -- --list | --debug | --settings [--json] 
 cd rust && cargo run -q -p squire-win            # the tray (one instance; Quit in its menu)
 cd rust && cargo run -q -p squire-winui -- [--demo] [--plain] [--debug] [--screenshot PATH [keyboard|ZONE [edit [perkey|rainbow|raindrop]] [nobytes]]]   # settings window
 powershell -File windows/build-zip.ps1         # the release zip -> windows/dist/ (BUILD_SUFFIX or tools/build-id.sh)
+powershell -File windows/build-installer.ps1   # zip + installer (Inno Setup 6.7, or ISCC=path); then test-installer.ps1
 ```
 On Linux the Rust parts apply (squire-gtk needs the GTK 4 + libadwaita dev packages); `macos/` needs macOS + Xcode
 (CI runs `swift test`).
@@ -348,7 +351,8 @@ check for the Keris + its Omni); details in git history and PRs.
       (hidapi already covers Windows); settings window later. Device data from G-Helper (see below).
       docs/windows.md: spikes W-A, W-B, W-C and steps 1 (squire-io + CLI), 2 (Bluetooth battery), 3 (tray) and
       4 (zip in release.yml) done 2026-12-22, PRs #76-#79 + step 4's; 5 (settings window): WinUI 3 via
-      windows-reactor, own process, needs Windows 11, runtime not bundled (owner, 2026-12-22); done 2026-12-22; next an installer that checks for it
+      windows-reactor, own process, needs Windows 11, runtime not bundled (owner, 2026-12-22); done 2026-12-22; 6 (installer, Inno Setup) in
+      progress
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget
@@ -405,7 +409,7 @@ check for the Keris + its Omni); details in git history and PRs.
 
 ## Release
 Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml` (tests + builds on macOS and Linux) and creates a
-**draft** release with twelve files (Mac zip, .deb and .rpm for amd64 and arm64, the Windows zip, each + .sha256), after every Linux
+**draft** release with fourteen files (Mac zip, .deb and .rpm for amd64 and arm64, the Windows zip and installer, each + .sha256), after every Linux
 package was installed and run on Debian 13, Ubuntu 24.04 / 26.04 and Fedora, the window included (job `install`). The owner writes "What's new" and publishes;
 never publish the draft unless asked.
 ```sh
@@ -418,7 +422,7 @@ git tag -a vX.Y.Z -m "Squire X.Y.Z" && git push origin vX.Y.Z
   Linux + macOS; Linux also squire-gtk and the gui build) and cargo-deny on every push and PR. A Rust update = new channel in rust/rust-toolchain.toml + rust-version. PRs touching build files also build
   (Artifacts, 7 days, names with `+pr<N>.<YYYYMMDD>.<sha7>`).
 - GitHub deletes a PR's head branch on merge; locally `git branch -d` and `git fetch --prune`.
-- nfpm is pinned in release.yml (version + sha256 of the .deb); update both together.
+- nfpm and Inno Setup are pinned in release.yml (version + sha256); update both values together.
 - Local builds: `macos/scripts/build-release.sh` -> `macos/dist/`, `linux/build-packages.sh` -> `linux/dist/`,
   `windows/build-zip.ps1` -> `windows/dist/` (MSVC + VS Build Tools; the zip is not signed: SmartScreen warns once).
 - The app is ad-hoc signed, not notarized. Launch at login from a downloaded copy works (owner, 2026-12-16).

@@ -29,17 +29,17 @@ Then start **Squire** from the app grid. On Fedora, GNOME needs the [AppIndicato
 Verify the download: `sha256sum -c squire-gear_{{VERSION}}-1_amd64.deb.sha256`
 
 ## Install on Windows
-1. Download `Squire-{{VERSION}}-windows-x64.zip` and unzip it somewhere it can stay, for example `%LOCALAPPDATA%\Programs\Squire`.
-2. Start `squire-tray.exe`. Windows 11 first puts it in the hidden tray icons (the **^** next to the clock): drag the shield onto the taskbar to keep it visible. **Launch at login** and **Settings…** are in its menu.
+1. Download `Squire-{{VERSION}}-windows-x64-setup.exe` and run it (for your user only, no admin rights). Or without installing: unzip `Squire-{{VERSION}}-windows-x64.zip` somewhere it can stay and start `squire-tray.exe`.
+2. Start **Squire** from the Start menu. Windows 11 first puts it in the hidden tray icons (the **^** next to the clock): drag the shield onto the taskbar to keep it visible. **Launch at login** and **Settings…** are in its menu.
 
 **These files are not signed**, so SmartScreen may say "Windows protected your PC" on the first start: click **More info**, then **Run anyway**. Armoury Crate can keep running next to Squire.
 
-The settings window needs Windows 11 and Microsoft's **Windows App Runtime 2**. Many PCs have it already; if not, the window offers the download page, or run `winget install -e --id Microsoft.WindowsAppRuntime.2`.
+The settings window needs Windows 11 and Microsoft's **Windows App Runtime 2**. Many PCs have it already; if not, the installer and the window offer the download page, or run `winget install -e --id Microsoft.WindowsAppRuntime.2`.
 
-Verify the download (PowerShell): `Get-FileHash Squire-{{VERSION}}-windows-x64.zip` and compare it with the `.sha256` file.
+Verify the download (PowerShell): `Get-FileHash Squire-{{VERSION}}-windows-x64-setup.exe` and compare it with the `.sha256` file.
 
 ## Command line
-`squire` (battery levels, `--settings`, `--keyboard-settings`, `--set-...`, `--check-firmware`; `squire --help`) is the same tool everywhere: `/usr/bin/squire` on Linux, `Squire.app/Contents/Helpers/squire` on macOS, `squire.exe` in the Windows zip.
+`squire` (battery levels, `--settings`, `--keyboard-settings`, `--set-...`, `--check-firmware`; `squire --help`) is the same tool everywhere: `/usr/bin/squire` on Linux, `Squire.app/Contents/Helpers/squire` on macOS, `squire.exe` in the installed folder or the zip on Windows.
 
 ## Feedback wanted
 Output from `squire --list` / `squire --debug` (Linux; on macOS `Squire.app/Contents/Helpers/squire`) helps add other ROG devices.

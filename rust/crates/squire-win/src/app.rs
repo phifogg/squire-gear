@@ -16,7 +16,7 @@ use windows_sys::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetMessageW, GetSystemMetrics, PostQuitMessage, PostThreadMessageW, SetTimer, TranslateMessage,
-    MSG, SM_CXSMICON, WM_APP, WM_TIMER,
+    MSG, SM_CXSMICON, WM_APP, WM_QUIT, WM_TIMER,
 };
 
 use crate::icon;
@@ -72,6 +72,12 @@ pub fn run() -> Result<(), String> {
         .collect();
     // SAFETY: plain Win32 call on this thread.
     let main_thread = unsafe { GetCurrentThreadId() };
+
+    // `squire-tray --quit` ends the message loop like the menu's Quit
+    // SAFETY: posting to a thread that runs a message loop.
+    win::on_quit_request(move || unsafe {
+        PostThreadMessageW(main_thread, WM_QUIT, 0, 0);
+    });
 
     let (jobs, results) = worker(main_thread)?;
     let menu_events: Arc<std::sync::Mutex<Vec<MenuEvent>>> = Arc::default();

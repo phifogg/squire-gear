@@ -215,24 +215,31 @@ sudo rm /etc/udev/rules.d/70-squire-gear.rules
 Windows 11, x64: battery levels in the tray and the settings window. On Windows 10 the tray and the command
 line tool only.
 
-1. Download `Squire-<version>-windows-x64.zip` from the
-   [latest release](https://github.com/phifogg/squire-gear/releases/latest) and unzip it somewhere it
-   can stay, for example `%LOCALAPPDATA%\Programs\Squire`.
-2. Start `squire-tray.exe`. Windows 11 first puts new tray icons in the hidden area (the **^** next to
+1. Download `Squire-<version>-windows-x64-setup.exe` from the
+   [latest release](https://github.com/phifogg/squire-gear/releases/latest) and run it. It installs for your
+   user only and needs no admin rights.
+2. Start **Squire** from the Start menu. Windows 11 first puts new tray icons in the hidden area (the **^** next to
    the clock); drag the shield onto the taskbar to keep it visible.
 3. **Launch at login** in its menu starts it with Windows; **Settings…** opens the settings window.
 
 **The settings window needs Microsoft's Windows App Runtime 2** (2.6.4 or newer). Many PCs have it already.
-If it is missing, the window says so and offers Microsoft's
+If it is missing, the installer and the window say so and offer Microsoft's
 [download page](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads); or run
 `winget install -e --id Microsoft.WindowsAppRuntime.2`. The tray does not need it.
 
 **The files are not signed**, so SmartScreen may say "Windows protected your PC" on the first start:
 click **More info**, then **Run anyway**. No driver or admin rights are needed, and Armoury Crate can
-keep running. `squire.exe` in the same folder is the command line tool (`squire --help`).
+keep running. `squire.exe` in the installed folder (`%LOCALAPPDATA%\Programs\Squire`) is the command line tool
+(`squire --help`).
+
+Without installing: unzip `Squire-<version>-windows-x64.zip` somewhere it can stay and start `squire-tray.exe`.
+
+Uninstall: Windows Settings > Apps. Squire's settings stay in `%LOCALAPPDATA%\squire-gear` and
+`%APPDATA%\squire-gear`; delete these folders to remove them too.
 
 Build from source: the Rust toolchain (MSVC) and the Visual Studio Build Tools (C++), then
-`powershell -File windows/build-zip.ps1` (writes `windows/dist/`).
+`powershell -File windows/build-zip.ps1`, or `windows/build-installer.ps1` for zip and installer (needs
+[Inno Setup](https://jrsoftware.org/isinfo.php) 6.7). Both write to `windows/dist/`.
 
 ## Alternative: command line and SwiftBar
 

@@ -14,6 +14,10 @@ mod win;
 
 #[cfg(windows)]
 fn main() {
+    // the installer and uninstaller end a running tray with this before they touch its file (windows/setup.iss)
+    if std::env::args().skip(1).any(|a| a == "--quit") {
+        std::process::exit(if win::quit_running() { 0 } else { 1 });
+    }
     if let Err(e) = app::run() {
         // a GUI program has no console: say it in a box
         win::alert("Squire", &format!("Squire could not start: {e}"));

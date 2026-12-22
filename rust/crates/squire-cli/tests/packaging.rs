@@ -294,13 +294,44 @@ fn windows_zip_carries_the_three_exes_and_is_released() {
     assert!(root().join("windows/README.txt").is_file());
     let release = read(".github/workflows/release.yml");
     for needle in [
-        "./windows/build-zip.ps1",
+        "./windows/build-installer.ps1",
+        "./windows/test-installer.ps1",
         "\"Squire-$v-windows-x64.zip\"",
-        "-eq 12",
+        "\"Squire-$v-windows-x64-setup.exe\"",
+        "-eq 14",
         "- windows/**",
     ] {
         assert!(release.contains(needle), "{needle}");
     }
+}
+
+#[test]
+fn windows_installer_carries_the_zips_files() {
+    let setup = read("windows/setup.iss");
+    for file in [
+        "squire.exe",
+        "squire-tray.exe",
+        "squire-settings.exe",
+        "LICENSE.txt",
+        "README.txt",
+    ] {
+        assert!(setup.contains(&format!("Source: \"{{#Source}}\\{file}\"")), "{file}");
+    }
+    // per user, and the names it shares with the programs
+    assert!(setup.contains("PrivilegesRequired=lowest"));
+    let window = read("rust/crates/squire-winui/src/win.rs");
+    assert!(window.contains("Local\\\\io.github.phifogg.Squire.settings"));
+    assert!(setup.contains("AppMutex=Local\\io.github.phifogg.Squire.settings"));
+    let tray = read("rust/crates/squire-win/src/win.rs");
+    assert!(tray.contains("RUN_VALUE: &str = \"Squire\"") && setup.contains("ValueName: \"Squire\""));
+    assert!(read("rust/crates/squire-win/src/main.rs").contains("\"--quit\""));
+    // the runtime version belongs to this windows-reactor (its RUNTIME_VERSION): look at both on an update
+    assert!(read("rust/crates/squire-winui/Cargo.toml").contains("=0.101"));
+    for needle in ["RuntimeMajor 2", "RuntimeMinor 6", "RuntimeBuild 4"] {
+        assert!(setup.contains(needle), "{needle}");
+    }
+    // the same programs as the zip: built once, by build-zip.ps1
+    assert!(read("windows/build-installer.ps1").contains("'build-zip.ps1'"));
 }
 
 #[test]
