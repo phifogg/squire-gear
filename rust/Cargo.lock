@@ -2227,7 +2227,9 @@ name = "squire-winui"
 version = "0.10.0"
 dependencies = [
  "resvg",
+ "serde_json",
  "squire-core",
+ "squire-io",
  "squire-ui",
  "windows-reactor",
  "windows-sys 0.61.2",

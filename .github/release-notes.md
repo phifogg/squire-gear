@@ -30,9 +30,11 @@ Verify the download: `sha256sum -c squire-gear_{{VERSION}}-1_amd64.deb.sha256`
 
 ## Install on Windows
 1. Download `Squire-{{VERSION}}-windows-x64.zip` and unzip it somewhere it can stay, for example `%LOCALAPPDATA%\Programs\Squire`.
-2. Start `squire-tray.exe`. Windows 11 first puts it in the hidden tray icons (the **^** next to the clock): drag the shield onto the taskbar to keep it visible. **Launch at login** is in its menu.
+2. Start `squire-tray.exe`. Windows 11 first puts it in the hidden tray icons (the **^** next to the clock): drag the shield onto the taskbar to keep it visible. **Launch at login** and **Settings…** are in its menu.
 
-**These files are not signed**, so SmartScreen may say "Windows protected your PC" on the first start: click **More info**, then **Run anyway**. Armoury Crate can keep running next to Squire. The settings window is not on Windows yet.
+**These files are not signed**, so SmartScreen may say "Windows protected your PC" on the first start: click **More info**, then **Run anyway**. Armoury Crate can keep running next to Squire.
+
+The settings window needs Windows 11 and Microsoft's **Windows App Runtime 2**. Many PCs have it already; if not, the window offers the download page, or run `winget install -e --id Microsoft.WindowsAppRuntime.2`.
 
 Verify the download (PowerShell): `Get-FileHash Squire-{{VERSION}}-windows-x64.zip` and compare it with the `.sha256` file.
 

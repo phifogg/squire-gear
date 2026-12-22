@@ -23,7 +23,7 @@ linux/             install.sh (per-user install: builds the one binary), 70-squi
                    icon), build-packages.sh + packaging/nfpm.yaml (one config for .deb + .rpm, per arch: the one
                    binary /usr/bin/squire, one desktop entry io.github.phifogg.Squire.desktop, metainfo; squire-tray =
                    0.9's autostart path, a wrapper for 0.10 only)
-windows/           build-zip.ps1 (squire.exe + squire-tray.exe -> windows/dist/Squire-<version>[+<build id>]-windows-x64.zip
+windows/           build-zip.ps1 (squire.exe + squire-tray.exe + squire-settings.exe -> windows/dist/Squire-<version>[+<build id>]-windows-x64.zip
                    + .sha256; local and in release.yml), README.txt (shipped in the zip); the exes' version resource
                    and icon come from rust/build/windows_resource.rs (both build.rs include it; the .ico is made from
                    the Mac app's PNGs at build time)
@@ -254,7 +254,7 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   in protocol.json `firmware`): on `--check-firmware`, the top bar button of the settings window's "Firmware
   updates" page (sidebar entry below the devices; not in the menu, owner's choice), or daily if "Check daily" is on
   (off by default; owner 2026-12-04). The daily check runs in the tray / menu bar app: a day after a success, an
-  hour after a failure or an asleep device; the switch lives in state_dir()/firmware.json (Linux: window writes,
+  hour after a failure or an asleep device; the switch lives in state_dir()/firmware.json (Linux, Windows: window writes,
   tray reads every tick) or UserDefaults (Mac). Notifies once per device and published version. Sends the cable
   pid only (no serial, versions or user data), User-Agent "Squire". Never downloads or applies firmware. Versions
   are shown with two-digit parts (Gear Link's 1.00.10 = 01.00.10).
@@ -347,8 +347,8 @@ check for the Keris + its Omni); details in git history and PRs.
 - [ ] Windows app (after the Rust migration): tray with battery levels + low-battery warning on the Rust core
       (hidapi already covers Windows); settings window later. Device data from G-Helper (see below).
       docs/windows.md: spikes W-A, W-B, W-C and steps 1 (squire-io + CLI), 2 (Bluetooth battery), 3 (tray) and
-      4 (zip in release.yml) done 2026-12-22, PRs #76-#79 + step 4's; 5 (settings window) started: WinUI 3
-      via windows-reactor, own process, runtime not bundled (owner, 2026-12-22); then an installer that checks for it
+      4 (zip in release.yml) done 2026-12-22, PRs #76-#79 + step 4's; 5 (settings window): WinUI 3 via
+      windows-reactor, own process, needs Windows 11, runtime not bundled (owner, 2026-12-22); done 2026-12-22; next an installer that checks for it
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget

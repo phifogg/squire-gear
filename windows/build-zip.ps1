@@ -1,6 +1,7 @@
-# Builds squire.exe (the CLI) and squire-tray.exe (the tray) and zips them for Windows (x64):
+# Builds squire.exe (the CLI), squire-tray.exe (the tray) and squire-settings.exe (the settings window) and zips them for Windows (x64):
 #   windows/dist/Squire-<version>[+<build id>]-windows-x64.zip and a .sha256 file (sha256sum's format).
-# The zip holds one folder "Squire" with both exes, LICENSE and README.txt. Not signed: SmartScreen warns once.
+# The zip holds one folder "Squire" with the three exes, LICENSE and README.txt. Not signed: SmartScreen warns once.
+# The Windows App Runtime the settings window needs is not in it (docs/windows.md).
 #
 # The build id (squire --version, the tray's About, the exes' product version and the file name) is BUILD_SUFFIX if
 # set (CI: pr<N>.<date>.<sha7> for pull requests; set but empty on a release tag = none), else tools/build-id.sh
@@ -36,7 +37,7 @@ Write-Host "Squire $Full"
 Push-Location (Join-Path $Root 'rust')
 try {
     $env:SQUIRE_BUILD = $BuildId
-    cargo build --locked --release -p squire-cli -p squire-win
+    cargo build --locked --release -p squire-cli -p squire-win -p squire-winui
     if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
 } finally {
     Pop-Location
@@ -50,7 +51,7 @@ $Name = "Squire-$Full-windows-x64.zip"
 $Stage = Join-Path $Dist 'stage/Squire'
 if (Test-Path (Join-Path $Dist 'stage')) { Remove-Item -Recurse -Force (Join-Path $Dist 'stage') }
 New-Item -ItemType Directory -Force $Stage | Out-Null
-Copy-Item (Join-Path $Bin 'squire.exe'), (Join-Path $Bin 'squire-tray.exe') $Stage
+foreach ($exe in 'squire.exe', 'squire-tray.exe', 'squire-settings.exe') { Copy-Item (Join-Path $Bin $exe) $Stage }
 Copy-Item (Join-Path $Root 'LICENSE') (Join-Path $Stage 'LICENSE.txt')
 Copy-Item (Join-Path $PSScriptRoot 'README.txt') $Stage
 

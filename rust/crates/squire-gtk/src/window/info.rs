@@ -1,17 +1,14 @@
 //! The two pages that are not a device: "Firmware updates" (pinned below the devices) and the ASUS motherboard
 //! (read-only, after the devices).
 
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
 use squire_core::firmware::{notice, Status, HOW_TO_UPDATE};
-use squire_core::settings::Settings;
 use squire_io::board::Board;
 
 use super::Window;
-use crate::core;
 use crate::pages::{board, firmware};
 use crate::widgets::{texture, value_row};
 
@@ -23,10 +20,7 @@ impl Window {
         let prefs = adw::PreferencesPage::new();
         let check = adw::PreferencesGroup::builder()
             .title("Firmware updates")
-            .description(
-                "Squire asks ASUS Gear Link (gearlink.asus.com) for the newest firmware of each device. It sends \
-                 the device's USB product id, nothing else.",
-            )
+            .description(firmware::DESCRIPTION)
             .build();
         let daily = adw::SwitchRow::builder()
             .title("Check daily")
@@ -61,18 +55,7 @@ impl Window {
             .build();
         let rows = {
             let st = self.state.borrow();
-            let installed: HashMap<String, String> = st
-                .reading
-                .settings
-                .iter()
-                .filter_map(|(id, s)| {
-                    let v = match s {
-                        Settings::Mouse(m) => m.firmware.clone(),
-                        Settings::Keyboard(k) => k.firmware.clone(),
-                    };
-                    v.map(|v| (id.clone(), v))
-                })
-                .collect();
+            let installed = firmware::installed(&st.reading);
             let mut rows = firmware::page_rows(&st.models, &state, &installed);
             if let Some(b) = &st.reading.board {
                 rows.push(board::firmware_row(b)); // the motherboard's BIOS, display only
@@ -99,22 +82,11 @@ impl Window {
         let demo = self.options.demo;
         let this = Rc::clone(self);
         glib::spawn_future_local(async move {
-            let result = gio::spawn_blocking(move || {
-                if demo {
-                    return Err("demo: nothing is sent".to_owned());
-                }
-                let transport = squire_io::system()?;
-                squire_io::firmware::run(
-                    core::sessions(),
-                    transport.as_ref(),
-                    squire_io::firmware::now(),
-                    &squire_io::net::fetch_gearlink,
-                )
-            })
-            .await
-            .unwrap_or_else(|_| Err("the check stopped".into()));
+            let result = gio::spawn_blocking(move || firmware::check_now(demo))
+                .await
+                .unwrap_or_else(|_| Err("Check failed: the check stopped".into()));
             let error = match result {
-                Ok((_, fresh)) => {
+                Ok(fresh) => {
                     if let Some(notify) = this.notify.borrow().as_ref() {
                         for c in &fresh {
                             let (title, body) = notice(c);
@@ -123,7 +95,7 @@ impl Window {
                     }
                     None
                 }
-                Err(e) => Some(format!("Check failed: {e}")),
+                Err(e) => Some(e),
             };
             {
                 let mut st = this.state.borrow_mut();

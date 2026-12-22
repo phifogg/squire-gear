@@ -1,7 +1,8 @@
 # Windows app: plan
 
 Status (2026-12-22): plan accepted by the owner, tray library decided, spikes W-A, W-B and W-C done (W-C: one
-recheck open), steps 1-4 done, step 5 (settings window): parts 1-3 done. Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
+recheck open), steps 1-4 done, step 5 (settings window): done 2026-12-22 (all four parts). Next phase:
+an installer. Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
 
 ## Goal
 A Windows tray app for ROG peripherals on desktops and non-ASUS machines (CLAUDE.md, Direction): battery level and
@@ -81,7 +82,7 @@ Spike on the owner's PC (demo data from protocol.json, nothing sent; release bui
   panics as fatal.
 
 Follow-ups of the choice:
-- **Own process**: the tray stays as it is (1.9 MB, tray-icon) and "Settings…" starts a separate exe, so the window
+- **Own process**: the tray stays as it is (1.9 MB, tray-icon; 3.9 MB since it runs the daily firmware check, for TLS) and "Settings…" starts a separate exe, so the window
   costs memory only while open and a crash in the preview toolkit cannot take the tray down. A second start must
   bring the open window to the front.
 - **Runtime**: not bundled (owner, 2026-12-22). The window uses the installed Windows App Runtime 2 (windows-reactor
@@ -109,7 +110,14 @@ Order of work:
    off, and closing the window waits for a running Apply; an LED effect Squire cannot write shows no brightness or
    colour until another one is picked. One fix for both: an Apply that ends without a result is no longer reported as
    saved.
-4. "Settings…" in the tray (with the runtime check), firmware page, zip and release job, README.
+4. "Settings…" in the tray, firmware page, zip and release job, README. Done 2026-12-22, tried by the owner.
+   - "Settings…" starts `squire-settings.exe` from the tray's folder. No runtime check of its own: the window's program
+     says what is missing and offers Microsoft's download page (winget: `Microsoft.WindowsAppRuntime.2`).
+   - The window needs **Windows 11**: windows-reactor attaches the runtime with `TryCreatePackageDependency` (build
+     22000 and later) and links it at load time, so on Windows 10 the program would not load. The tray checks the
+     build and says so; tray and CLI are unaffected. Not tried on a Windows 10 PC.
+   - Firmware page: sidebar entry below the devices as on Linux, "Check for new firmware" on the page itself. No toast
+     for a version the page shows. "Check daily" (off by default) is run by the tray, as on Linux.
 Then the next phase: an installer.
 
 ## Spikes (on the owner's Windows machine, read-only)

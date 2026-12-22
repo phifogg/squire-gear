@@ -1,9 +1,9 @@
 # Squire
 
-**A lightweight companion for ASUS ROG peripherals on macOS and Linux, with a battery tray for Windows.**
+**A lightweight companion for ASUS ROG peripherals on macOS, Linux and Windows.**
 
 Squire shows the battery level of the **ASUS ROG Falchion RX Low Profile** keyboard and the
-**ASUS ROG Keris II Origin** mouse in the macOS menu bar or the Linux top bar, and lets you change
+**ASUS ROG Keris II Origin** mouse in the macOS menu bar, the Linux top bar or the Windows tray, and lets you change
 their lighting and settings, without Armoury Crate.
 Like a squire looking after a knight's blades, it keeps an eye on your Falchion and Keris.
 
@@ -17,7 +17,7 @@ Like a squire looking after a knight's blades, it keeps an eye on your Falchion 
 | ![Mouse settings on macOS: Keris II Origin with logo, scroll wheel and side light](docs/screenshots/mouse-settings.png) | ![Mouse settings on Linux: Keris II Origin with logo, scroll wheel and side light](docs/screenshots/linux/mouse-settings.png) |
 | ![Keyboard lighting on macOS: raindrop with two colours and a background colour](docs/screenshots/keyboard-lighting.png) | ![Keyboard lighting on Linux: raindrop with two colours and a background colour](docs/screenshots/linux/keyboard-lighting.png) |
 
-Per-key colours, mouse lights / DPI / sensor / power, and keyboard lighting effects: the same window on both.
+Per-key colours, mouse lights / DPI / sensor / power, and keyboard lighting effects: the same window on both, and on Windows 11.
 
 ## Features
 
@@ -78,7 +78,7 @@ made in Squire or Armoury Crate. If a reply carries no plausible level, 20 % is 
 "never" turns the notification off.
 
 Windows (new, not in a release yet): a tray app with the battery levels, the low-battery notification
-and Bluetooth battery, plus the `squire` command line tool; no settings window yet. Tested on Windows 11
+and Bluetooth battery, the settings window (Windows 11) and the `squire` command line tool. Tested on Windows 11
 with both devices through the Omni receiver, over the USB cable and over Bluetooth, with Armoury Crate
 running next to it.
 
@@ -212,14 +212,20 @@ sudo rm /etc/udev/rules.d/70-squire-gear.rules
 
 ### Windows
 
-Windows 10 or 11, x64. Battery levels in the tray; the settings window is not on Windows yet.
+Windows 11, x64: battery levels in the tray and the settings window. On Windows 10 the tray and the command
+line tool only.
 
 1. Download `Squire-<version>-windows-x64.zip` from the
    [latest release](https://github.com/phifogg/squire-gear/releases/latest) and unzip it somewhere it
    can stay, for example `%LOCALAPPDATA%\Programs\Squire`.
 2. Start `squire-tray.exe`. Windows 11 first puts new tray icons in the hidden area (the **^** next to
    the clock); drag the shield onto the taskbar to keep it visible.
-3. **Launch at login** in its menu starts it with Windows.
+3. **Launch at login** in its menu starts it with Windows; **Settings…** opens the settings window.
+
+**The settings window needs Microsoft's Windows App Runtime 2** (2.6.4 or newer). Many PCs have it already.
+If it is missing, the window says so and offers Microsoft's
+[download page](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads); or run
+`winget install -e --id Microsoft.WindowsAppRuntime.2`. The tray does not need it.
 
 **The files are not signed**, so SmartScreen may say "Windows protected your PC" on the first start:
 click **More info**, then **Run anyway**. No driver or admin rights are needed, and Armoury Crate can

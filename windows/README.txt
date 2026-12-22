@@ -1,14 +1,16 @@
 Squire for Windows
 ==================
 
-Battery level of ASUS ROG keyboards and mice in the Windows tray: the ROG Falchion RX Low Profile and the
-ROG Keris II Origin, via the ROG Omni receiver, the cable or Bluetooth.
+Battery level of ASUS ROG keyboards and mice in the Windows tray, and a window for their lights and settings: the
+ROG Falchion RX Low Profile and the ROG Keris II Origin, via the ROG Omni receiver or the cable (over Bluetooth
+the battery level only).
 https://github.com/phifogg/squire-gear
 
 Files
 -----
-squire-tray.exe   the tray: battery levels in the tooltip and the menu, a notification when a battery is low
-squire.exe        the command line tool (battery levels, settings reads, --list, --debug; squire --help)
+squire-tray.exe      the tray: battery levels in the tooltip and the menu, a notification when a battery is low
+squire-settings.exe  the settings window (Settings... in the tray's menu)
+squire.exe           the command line tool (battery levels, settings reads, --list, --debug; squire --help)
 
 Start
 -----
@@ -17,6 +19,13 @@ Start
    clock); drag the shield onto the taskbar to keep it visible.
 3. In its menu, "Launch at login" starts it with Windows. Move the folder later and Squire updates that entry
    the next time it runs.
+
+Settings window
+---------------
+It needs Windows 11 and Microsoft's Windows App Runtime 2 (2.6.4 or newer, x64). Many PCs have it already. If it is
+missing, the window says so and offers Microsoft's download page. Or install it in a terminal:
+  winget install -e --id Microsoft.WindowsAppRuntime.2
+The tray and squire.exe do not need it and also run on Windows 10.
 
 These files are not signed. On the first start Windows SmartScreen may say "Windows protected your PC":
 click "More info", then "Run anyway".

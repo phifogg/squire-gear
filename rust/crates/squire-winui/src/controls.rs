@@ -39,41 +39,17 @@ impl Rows<'_> {
     }
 
     fn row(&self, r: &Row) -> View {
-        let mut text: Vec<View> = vec![TextBlock::new().text(&r.title).text_wrapping(TextWrapping::Wrap).into()];
-        if !r.note.is_empty() {
-            text.push(small(&r.note).into());
-        }
-        let text = StackPanel::new()
-            .children(text)
-            .vertical_alignment(VerticalAlignment::Center);
         let wide = matches!(r.controls[..], [Control::Choice { wide: true, .. }]);
         let controls: Vec<View> = r.controls.iter().map(|c| self.control(&r.title, c)).collect();
-        let content: View = if wide {
-            StackPanel::new()
-                .spacing(8.0)
-                .children((text, StackPanel::new().children(controls)))
-                .into()
-        } else {
-            let right = StackPanel::new()
-                .orientation(Orientation::Horizontal)
-                .spacing(8.0)
-                .children(controls)
-                .vertical_alignment(VerticalAlignment::Center);
-            Grid::new()
-                .columns([GridLength::STAR, GridLength::Auto])
-                .column_spacing(12.0)
-                .children((text.grid_column(0), right.grid_column(1)))
-                .into()
-        };
-        Border::new()
-            .background(ThemeBrush::CardBackground)
-            .border_brush(ThemeBrush::CardStroke)
-            .border_thickness(1.0)
-            .corner_radius(4.0)
-            .padding(Thickness::xy(14.0, 8.0))
-            .content(content)
-            .min_height(48.0)
-            .into()
+        if wide {
+            let parts = (labels(&r.title, &r.note), StackPanel::new().children(controls));
+            return card(StackPanel::new().spacing(8.0).children(parts));
+        }
+        let right = StackPanel::new()
+            .orientation(Orientation::Horizontal)
+            .spacing(8.0)
+            .children(controls);
+        card_row(&r.title, &r.note, right)
     }
 
     /// Tells the window about a change made with a control.
@@ -207,6 +183,45 @@ impl Rows<'_> {
             .automation_name(format!("{name}, {hex}"))
             .flyout_with(Flyout::rich(picker).placement(FlyoutPlacement::Left))
     }
+}
+
+/// The box around a row.
+pub fn card(content: impl Into<View>) -> View {
+    Border::new()
+        .background(ThemeBrush::CardBackground)
+        .border_brush(ThemeBrush::CardStroke)
+        .border_thickness(1.0)
+        .corner_radius(4.0)
+        .padding(Thickness::xy(14.0, 8.0))
+        .content(content)
+        .min_height(48.0)
+        .into()
+}
+
+/// A row: title and note on the left, `right` on the right.
+pub fn card_row(title: &str, note: &str, right: impl Into<View>) -> View {
+    card(
+        Grid::new()
+            .columns([GridLength::STAR, GridLength::Auto])
+            .column_spacing(12.0)
+            .children((
+                labels(title, note).grid_column(0),
+                Border::new()
+                    .content(right)
+                    .vertical_alignment(VerticalAlignment::Center)
+                    .grid_column(1),
+            )),
+    )
+}
+
+fn labels(title: &str, note: &str) -> StackPanel {
+    let mut text: Vec<View> = vec![TextBlock::new().text(title).text_wrapping(TextWrapping::Wrap).into()];
+    if !note.is_empty() {
+        text.push(small(note).into());
+    }
+    StackPanel::new()
+        .children(text)
+        .vertical_alignment(VerticalAlignment::Center)
 }
 
 fn swatch(hex: &str) -> Border {

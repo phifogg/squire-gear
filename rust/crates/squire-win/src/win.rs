@@ -1,15 +1,19 @@
 //! What the tray asks of Windows: the Run entry (launch at login), the taskbar's light / dark setting, one instance,
-//! toasts under Squire's own name, a message box and the local time. Registry access is HKCU only (no admin).
+//! toasts under Squire's own name, the settings window's program, a message box and the local time. Registry access is HKCU only (no admin), but for
+//! Windows' own build number.
 
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
-    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ,
+    RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
 };
 use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 use windows_sys::Win32::System::Threading::CreateMutexW;
-use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    AllowSetForegroundWindow, MessageBoxW, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND,
+};
 
 /// The app's identity: the Linux desktop entry's id, also the toasts' AppUserModelID.
 pub const APP_ID: &str = "io.github.phifogg.Squire";
@@ -23,12 +27,16 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 fn reg_string(key: &str, value: &str) -> Option<String> {
+    reg_string_in(HKEY_CURRENT_USER, key, value)
+}
+
+fn reg_string_in(root: HKEY, key: &str, value: &str) -> Option<String> {
     let (key, value) = (wide(key), wide(value));
     let mut size = 0u32;
     // SAFETY: NUL-terminated names; a null buffer asks for the size in bytes.
     let r = unsafe {
         RegGetValueW(
-            HKEY_CURRENT_USER,
+            root,
             key.as_ptr(),
             value.as_ptr(),
             RRF_RT_REG_SZ,
@@ -44,7 +52,7 @@ fn reg_string(key: &str, value: &str) -> Option<String> {
     // SAFETY: `buf` holds `size` bytes.
     let r = unsafe {
         RegGetValueW(
-            HKEY_CURRENT_USER,
+            root,
             key.as_ptr(),
             value.as_ptr(),
             RRF_RT_REG_SZ,
@@ -127,6 +135,42 @@ pub fn first_instance() -> bool {
     !handle.is_null() && unsafe { GetLastError() } != ERROR_ALREADY_EXISTS
 }
 
+/// The settings window's program, next to the tray's.
+const SETTINGS_EXE: &str = "squire-settings.exe";
+/// Windows 11's first build. The window attaches the Windows App Runtime with functions Windows 10 does not have,
+/// so there the program would not even load.
+const WINDOWS_11: u32 = 22000;
+
+/// Windows' build number.
+fn windows_build() -> Option<u32> {
+    let key = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+    reg_string_in(HKEY_LOCAL_MACHINE, key, "CurrentBuildNumber")?
+        .parse()
+        .ok()
+}
+
+/// Start the settings window (one already open comes to the front by itself). `Err`: what to tell the user. A missing
+/// Windows App Runtime is not checked here: the program says so and offers Microsoft's download page.
+pub fn open_settings(tray: &std::path::Path) -> Result<(), String> {
+    if windows_build().is_some_and(|b| b < WINDOWS_11) {
+        return Err("The settings window needs Windows 11. The tray and squire.exe work on Windows 10 too.".into());
+    }
+    let exe = tray.with_file_name(SETTINGS_EXE);
+    if !exe.exists() {
+        return Err(format!(
+            "{SETTINGS_EXE} is missing. It belongs in the same folder as squire-tray.exe:\n{}",
+            tray.parent().unwrap_or(tray).display()
+        ));
+    }
+    let child = std::process::Command::new(&exe)
+        .spawn()
+        .map_err(|e| format!("The settings window could not start: {e}"))?;
+    // the click was the tray's, so the window (or the open one it raises) needs leave to come to the front
+    // SAFETY: plain Win32 call; failing only leaves the window behind others.
+    unsafe { AllowSetForegroundWindow(child.id()) };
+    Ok(())
+}
+
 /// A modal message box; returns when it is closed.
 pub fn alert(title: &str, text: &str) {
     let (title, text) = (wide(title), wide(text));
@@ -197,5 +241,22 @@ pub mod toast {
             ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP_ID))?.Show(&toast)
         };
         run().map_err(|e| e.message().to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_without_its_program_say_so() {
+        assert!(windows_build().is_some_and(|b| b >= 10240), "{:?}", windows_build());
+        let folder = std::env::temp_dir().join("squire-no-such-folder");
+        let text = open_settings(&folder.join("squire-tray.exe")).unwrap_err();
+        // on a Windows Server 2019 or a Windows 10 the first answer is the version
+        assert!(
+            text.contains("is missing") || text.contains("needs Windows 11"),
+            "{text}"
+        );
     }
 }

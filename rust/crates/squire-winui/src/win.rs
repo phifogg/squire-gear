@@ -2,7 +2,7 @@
 
 use std::ptr::{null, null_mut};
 
-use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, RECT};
+use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, FILETIME, HWND, RECT, SYSTEMTIME};
 use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows_sys::Win32::Graphics::Gdi::{
     CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject,
@@ -11,6 +11,7 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::Storage::Xps::PrintWindow;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::CreateMutexW;
+use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GetSystemMetrics, GetWindowRect, IsIconic, LoadImageW, MessageBoxW, SendMessageW, SetForegroundWindow,
     ShowWindow, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_SHARED, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND,
@@ -57,6 +58,31 @@ pub fn alert(title: &str, text: &str) {
             MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND,
         )
     };
+}
+
+/// Seconds since 1970 as local time, `YYYY-MM-DD HH:MM`; empty when that is no time.
+pub fn local_stamp(seconds: f64) -> String {
+    // FILETIME: 100 ns steps since 1601
+    let ticks = (seconds + 11_644_473_600.0) * 1e7;
+    if !(0.0..9e18).contains(&ticks) {
+        return String::new();
+    }
+    let ticks = ticks as u64;
+    let time = FILETIME {
+        dwLowDateTime: ticks as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
+    };
+    // SAFETY: plain structs in and out; null = this PC's time zone.
+    unsafe {
+        let (mut utc, mut t): (SYSTEMTIME, SYSTEMTIME) = (std::mem::zeroed(), std::mem::zeroed());
+        if FileTimeToSystemTime(&time, &mut utc) == 0 || SystemTimeToTzSpecificLocalTime(null(), &utc, &mut t) == 0 {
+            return String::new();
+        }
+        format!(
+            "{}-{:02}-{:02} {:02}:{:02}",
+            t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute
+        )
+    }
 }
 
 /// Whether `code` is windows-reactor's "the Windows App Runtime is not installed" (it has shown its own dialog then).

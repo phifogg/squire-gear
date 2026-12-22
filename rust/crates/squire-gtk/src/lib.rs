@@ -368,9 +368,7 @@ fn maybe_check_firmware(state: &Rc<App>) {
     if state.options.demo || state.checking_firmware.get() {
         return;
     }
-    let saved = squire_io::firmware::load_state();
-    let time = |key: &str| saved.get(key).and_then(serde_json::Value::as_f64);
-    if !firmware::daily(&saved) || !firmware::is_due(time("checked"), time("attempted"), squire_io::firmware::now()) {
+    if !squire_io::firmware::daily_due(squire_io::firmware::now()) {
         return;
     }
     state.checking_firmware.set(true);

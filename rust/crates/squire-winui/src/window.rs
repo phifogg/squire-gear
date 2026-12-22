@@ -9,21 +9,24 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use squire_core::battery::Battery;
+use squire_core::firmware::{Status, HOW_TO_UPDATE};
 use squire_core::session::WriteResult;
 use squire_core::settings::{KeyboardSettings, MouseSettings, Settings};
 use squire_ui::core::{self, status_of, Model, Reading};
 use squire_ui::drawings::{self, keyboard as kb_drawing, mouse as mouse_drawing};
 use squire_ui::pages::keyboard::KeyboardPage;
 use squire_ui::pages::mouse::MousePage;
-use squire_ui::pages::{self, apply, keyboard_logic, mouse_logic, Page, Work};
+use squire_ui::pages::{self, apply, firmware, keyboard_logic, mouse_logic, Page, Work};
 use windows_reactor::*;
 
-use crate::controls::Rows;
+use crate::controls::{self, Rows};
 use crate::editors::{self, Change, Row};
 use crate::options::Options;
 use crate::picture;
 use crate::win;
 
+/// The sidebar's entry below the devices (not a model id).
+const FIRMWARE: &str = "squire.firmware";
 /// The window's title; a second start finds the open window by it.
 pub const TITLE: &str = "Squire Settings";
 /// The right column's width.
@@ -36,6 +39,7 @@ const DRAWING_SCALE: f32 = 2.0;
 const ICON_KEYBOARD: &str = "\u{E92E}";
 const ICON_MOUSE: &str = "\u{E962}";
 const ICON_REFRESH: &str = "\u{E72C}";
+const ICON_FIRMWARE: &str = "\u{E896}"; // Download
 
 /// Held while Apply writes: closing the window must not end the program between a write and its save.
 static WRITING: Mutex<()> = Mutex::new(());
@@ -83,6 +87,12 @@ pub enum Message {
     PresetName(String),
     /// "Delete" of the key presets.
     AskDeletePreset,
+    /// "Check daily" of the firmware page switched.
+    Daily(bool),
+    /// Check for new firmware now.
+    CheckFirmware,
+    /// That check ended; `Some`: why it failed.
+    FirmwareChecked(Option<String>),
     /// The dialog was answered.
     Answered(ContentDialogResult),
     /// Ask for the native window (again, until it is there).
@@ -128,6 +138,10 @@ pub struct SettingsWindow {
     toast: Option<(bool, String)>,
     toasting: Option<ComponentTimer>,
     dialog: Option<Dialog>,
+    /// firmware.json as last read (its page).
+    firmware: serde_json::Map<String, serde_json::Value>,
+    checking_firmware: bool,
+    firmware_error: Option<String>,
     /// The last drawing: its SVG and the picture, so an unchanged one is not drawn again.
     drawing: RefCell<Option<(String, EncodedImage)>>,
 }
@@ -151,7 +165,7 @@ impl SettingsWindow {
             }
         }
         let listed = self.reading.listed(&self.models);
-        if !listed.iter().any(|m| Some(&m.id) == self.device.as_ref()) {
+        if self.device.as_deref() != Some(FIRMWARE) && !listed.iter().any(|m| Some(&m.id) == self.device.as_ref()) {
             self.device = listed.first().map(|m| m.id.clone());
         }
     }
@@ -266,6 +280,10 @@ impl SettingsWindow {
 
     /// `--screenshot PATH ZONE`: the page and card of `zone`.
     fn show_zone(&mut self, zone: &str) {
+        if zone == "firmware" {
+            self.device = Some(FIRMWARE.into());
+            return;
+        }
         let has_zone = |page: &Page| match page {
             Page::Mouse(p) => p.caps.page_zones().iter().any(|(z, _)| z == zone),
             Page::Keyboard(p) => zone == "keyboard" || p.caps.zones().contains(&zone),
@@ -354,6 +372,9 @@ impl Component for SettingsWindow {
             toast: None,
             toasting: None,
             dialog: None,
+            firmware: squire_io::firmware::load_state(),
+            checking_firmware: false,
+            firmware_error: None,
             drawing: RefCell::new(None),
         };
         this.refresh(cx);
@@ -375,7 +396,33 @@ impl Component for SettingsWindow {
                     self.capturing = Some(cx.set_timeout(Duration::from_millis(1200), Message::Capture));
                 }
             }
-            Message::Device(id) => self.device = Some(id),
+            Message::Device(id) => {
+                if id == FIRMWARE {
+                    self.firmware = squire_io::firmware::load_state(); // the tray may have checked meanwhile
+                }
+                self.device = Some(id);
+            }
+            Message::Daily(on) => {
+                if !self.options.demo {
+                    squire_io::firmware::set_daily(on);
+                }
+                self.firmware.insert("daily".into(), on.into());
+            }
+            Message::CheckFirmware => {
+                if !self.checking_firmware {
+                    self.checking_firmware = true;
+                    self.firmware_error = None;
+                    let demo = self.options.demo;
+                    // no toast for a new version: the page shows it (the check marks it as told, for the tray)
+                    cx.spawn_background(move |_| Message::FirmwareChecked(firmware::check_now(demo).err()));
+                }
+            }
+            Message::FirmwareChecked(error) => {
+                self.checking_firmware = false;
+                self.firmware_error = error;
+                self.firmware = squire_io::firmware::load_state();
+            }
+
             Message::Zone(zone) => self.select_zone(&zone),
             Message::Edit(device, change) => self.edit(&device, change),
             Message::Paint(x, y) => self.paint(x, y),
@@ -440,6 +487,15 @@ impl Component for SettingsWindow {
             .is_settings_visible(false)
             .pane_title("Devices")
             .keyed_menu_items(self.sidebar())
+            .keyed_footer_menu_items([KeyedView::new(
+                FIRMWARE,
+                NavigationViewItem::new()
+                    .tag(FIRMWARE)
+                    .is_selected(self.device.as_deref() == Some(FIRMWARE))
+                    .icon(Icon::font(ICON_FIRMWARE))
+                    .content("Firmware updates")
+                    .automation_name("Firmware updates"),
+            )])
             .pane_footer(
                 Button::new()
                     .style(ButtonStyle::Subtle)
@@ -495,6 +551,9 @@ impl SettingsWindow {
 
     /// The page of the device shown, or what to do about it not being readable.
     fn content(&self, cx: &ViewContext<Self>) -> View {
+        if self.device.as_deref() == Some(FIRMWARE) {
+            return self.firmware_page(cx);
+        }
         let shown = self.device.as_ref().and_then(|d| Some((d, self.pages.get(d)?)));
         let Some((device, page)) = shown else {
             return if self.loading {
@@ -545,6 +604,63 @@ impl SettingsWindow {
                 editor.grid_column(1),
             ));
         self.with_toast(cx, page.banner(), body.into())
+    }
+
+    /// The daily switch (off by default), the last result with the button to check now, and the versions.
+    fn firmware_page(&self, cx: &ViewContext<Self>) -> View {
+        let daily = ToggleSwitch::new()
+            .is_on(firmware::daily(&self.firmware))
+            .on_content("On")
+            .off_content("Off")
+            .on_toggled(cx.callback(Message::Daily))
+            .automation_name("Check daily")
+            .min_width(0.0);
+        let line = if self.checking_firmware {
+            "Checking…".to_owned()
+        } else {
+            firmware::status_line(&self.firmware, win::local_stamp)
+        };
+        let check = Button::new()
+            .content("Check for new firmware")
+            .on_click(cx.message(Message::CheckFirmware))
+            .is_enabled(!self.checking_firmware);
+        let error = self.firmware_error.as_deref().unwrap_or_default();
+        let mut table = vec![table_row(
+            ["Device", "Installed", "Published", "Status"].map(|t| small(t).into()),
+        )];
+        for r in firmware::page_rows(&self.models, &self.firmware, &firmware::installed(&self.reading)) {
+            let text = |t: &str| TextBlock::new().text(t).text_wrapping(TextWrapping::Wrap);
+            let status = match r.status {
+                Status::Update => text(&r.text).font_weight(FontWeight::SEMI_BOLD),
+                Status::Unknown => text(&r.text).opacity(0.7),
+                _ => text(&r.text),
+            };
+            table.push(table_row([
+                text(&r.name).into(),
+                text(&r.installed).into(),
+                text(&r.published).into(),
+                status.into(),
+            ]));
+        }
+        let page = StackPanel::new()
+            .spacing(4.0)
+            .children((
+                heading("Firmware updates"),
+                small(firmware::DESCRIPTION).margin(Thickness::new(0.0, 0.0, 0.0, 6.0)),
+                controls::card_row(
+                    "Check daily",
+                    "Squire in the tray checks and notifies once per new version",
+                    daily,
+                ),
+                controls::card_row(&line, error, check),
+                heading("Versions").margin(Thickness::new(0.0, 18.0, 0.0, 0.0)),
+                small(&format!("{HOW_TO_UPDATE} Squire does not install firmware."))
+                    .margin(Thickness::new(0.0, 0.0, 0.0, 6.0)),
+                controls::card(StackPanel::new().spacing(12.0).children(table)),
+            ))
+            .max_width(760.0)
+            .margin(Thickness::xy(32.0, 24.0));
+        ScrollViewer::new().content(page).into()
     }
 
     /// What Apply will do, Revert and Apply, and the bytes when asked for.
@@ -1062,6 +1178,17 @@ fn below_bar(bar: InfoBar, content: View) -> View {
             Border::new().content(content).grid_row(1),
         ))
         .into()
+}
+
+/// One line of the firmware table: device, installed, published, status.
+fn table_row(cells: [View; 4]) -> View {
+    let columns = [3.0, 1.4, 1.4, 2.4].map(GridLength::Star);
+    let cells: Vec<View> = cells
+        .into_iter()
+        .enumerate()
+        .map(|(i, cell)| Border::new().content(cell).grid_column(i as i32).into())
+        .collect();
+    Grid::new().columns(columns).column_spacing(16.0).children(cells).into()
 }
 
 fn heading(text: &str) -> TextBlock {
