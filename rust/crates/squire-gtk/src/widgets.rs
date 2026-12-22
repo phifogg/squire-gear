@@ -18,15 +18,8 @@ pub fn icon_of(kind: &str) -> &'static str {
     }
 }
 
-/// "Omni receiver", "Wired", "Bluetooth".
-pub fn connection_label(connection: &str) -> &str {
-    match connection {
-        "omni" => "Omni receiver",
-        "wired" => "Wired",
-        "bluetooth" => "Bluetooth",
-        other => other,
-    }
-}
+/// "Omni receiver", "Wired", "Bluetooth" (squire-core's, shared with the Windows tray).
+pub use squire_core::tray::connection_label;
 
 /// The line under a device's name in the sidebar.
 pub fn sidebar_text(battery: Option<&Battery>) -> String {

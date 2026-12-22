@@ -1,0 +1,24 @@
+[package]
+name = "squire-win"
+description = "The Windows tray (squire-tray.exe): battery levels, low-battery notices, launch at login"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "squire-tray"
+path = "src/main.rs"
+
+[dependencies]
+squire-core = { path = "../squire-core" }
+squire-io = { path = "../squire-io" }
+serde_json = "1"
+
+# The tray (docs/windows.md, decision 1): tray-icon + its menus (muda); toasts via WinRT (windows); the rest Win32
+# (windows-sys: registry, mutex, message loop, COM init, local time). Windows only: elsewhere just the portable parts.
+[target.'cfg(windows)'.dependencies]
+tray-icon = { version = "0.28", default-features = false }
+windows = { version = "0.101", features = ["Data_Xml_Dom", "UI_Notifications"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }

@@ -63,6 +63,10 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    state files (their names: state::NOTIFIED, FIRMWARE, KEYBOARD_LIGHTING, KEY_PRESETS), notify
                    (low_battery = rule + notified.json; notify_low_battery also shows them), net = the firmware request via ureq + rustls/ring,
                    firmware = one check recorded in firmware.json; CLI and squire-gtk share these);
+                   squire-win (Windows tray, binary squire-tray.exe: tray-icon + own Win32 message loop, icon drawn
+                   from the Linux SVG's path, WinRT toasts under AUMID io.github.phifogg.Squire, HKCU Run entry; its
+                   portable parts (icon, settings) build and test everywhere), squire-core tray.rs = the trays' text
+                   (device lines, tooltip) shared with squire-gtk;
                    squire-gtk (phase 9: library, the Linux tray (ksni) + window (gtk4-rs + libadwaita 1.4) in one
                    process, app id io.github.phifogg.Squire; `run(args)`: `--app` = tray + window, `--tray` = tray
                    only, `--window` = window only; window/ (generic), pages/ (one per kind, plus firmware.rs and
@@ -99,8 +103,9 @@ cd rust && cargo run -q -p squire-cli --features gui -- --app | --tray | --windo
 [BEFORE=DIR] tools/linux-ui-screenshots.sh [OUT] [VIEW ...]   # every --demo view of the window (default linux/dist/)
 ./linux/install.sh [--no-udev] [--no-start]        # needs cargo + libgtk-4-dev, libadwaita-1-dev (builds `squire`)
 linux/build-packages.sh deb                    # local .deb -> linux/dist/
-# Windows (MSVC toolchain + VS Build Tools C++; docs/windows.md): the CLI only, no tray yet
+# Windows (MSVC toolchain + VS Build Tools C++; docs/windows.md): CLI + tray, no settings window yet
 cd rust && cargo run -q -p squire-cli -- --list | --debug | --settings [--json] | --keyboard-settings [--json]   # read-only
+cd rust && cargo run -q -p squire-win            # the tray (one instance; Quit in its menu)
 ```
 On Linux the Rust parts apply (squire-gtk needs the GTK 4 + libadwaita dev packages); `macos/` needs macOS + Xcode
 (CI runs `swift test`).
@@ -326,8 +331,8 @@ check for the Keris + its Omni); details in git history and PRs.
       process, one binary `squire`), no Python left in the repository; release 0.10.0
 - [ ] Windows app (after the Rust migration): tray with battery levels + low-battery warning on the Rust core
       (hidapi already covers Windows); settings window later. Device data from G-Helper (see below).
-      docs/windows.md: spikes W-A, W-B, W-C and steps 1 (squire-io + CLI) and 2 (Bluetooth battery) done and
-      tested 2026-12-22, branches windows-step1, windows-step2
+      docs/windows.md: spikes W-A, W-B, W-C and steps 1 (squire-io + CLI), 2 (Bluetooth battery) and 3 (tray)
+      done and tested 2026-12-22, branches windows-step1..3; next: 4 (ZIP + release), 5 (settings window)
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget

@@ -1,0 +1,201 @@
+//! What the tray asks of Windows: the Run entry (launch at login), the taskbar's light / dark setting, one instance,
+//! toasts under Squire's own name, a message box and the local time. Registry access is HKCU only (no admin).
+
+use std::ptr::{null, null_mut};
+
+use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, ERROR_SUCCESS};
+use windows_sys::Win32::System::Registry::{
+    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+};
+use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+use windows_sys::Win32::System::Threading::CreateMutexW;
+use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND};
+
+/// The app's identity: the Linux desktop entry's id, also the toasts' AppUserModelID.
+pub const APP_ID: &str = "io.github.phifogg.Squire";
+/// The Run entry's name.
+const RUN_VALUE: &str = "Squire";
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const PERSONALIZE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+fn reg_string(key: &str, value: &str) -> Option<String> {
+    let (key, value) = (wide(key), wide(value));
+    let mut size = 0u32;
+    // SAFETY: NUL-terminated names; a null buffer asks for the size in bytes.
+    let r = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ,
+            null_mut(),
+            null_mut(),
+            &mut size,
+        )
+    };
+    if r != ERROR_SUCCESS || size == 0 {
+        return None;
+    }
+    let mut buf = vec![0u16; size as usize / 2];
+    // SAFETY: `buf` holds `size` bytes.
+    let r = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ,
+            null_mut(),
+            buf.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    (r == ERROR_SUCCESS).then(|| String::from_utf16_lossy(&buf[..(size as usize / 2).saturating_sub(1)]))
+}
+
+fn set_reg_string(key: &str, value: &str, data: &str) -> bool {
+    let (key, value, data) = (wide(key), wide(value), wide(data));
+    // SAFETY: NUL-terminated strings; the size is the data's in bytes, the NUL included.
+    unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            value.as_ptr(),
+            REG_SZ,
+            data.as_ptr().cast(),
+            (data.len() * 2) as u32,
+        ) == ERROR_SUCCESS
+    }
+}
+
+/// The Run entry's command for `exe`: the quoted path.
+pub fn run_command(exe: &std::path::Path) -> String {
+    format!("\"{}\"", exe.display())
+}
+
+/// Whether the Run entry exists.
+pub fn launch_at_login() -> bool {
+    reg_string(RUN_KEY, RUN_VALUE).is_some()
+}
+
+/// Add or remove the Run entry; true when that worked.
+pub fn set_launch_at_login(enabled: bool, exe: &std::path::Path) -> bool {
+    if enabled {
+        return set_reg_string(RUN_KEY, RUN_VALUE, &run_command(exe));
+    }
+    let (key, value) = (wide(RUN_KEY), wide(RUN_VALUE));
+    // SAFETY: NUL-terminated names.
+    unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), value.as_ptr()) == ERROR_SUCCESS }
+}
+
+/// An existing Run entry pointing elsewhere (the exe was moved or unzipped anew) is pointed at `exe`.
+pub fn refresh_launch_at_login(exe: &std::path::Path) {
+    if reg_string(RUN_KEY, RUN_VALUE).is_some_and(|c| c != run_command(exe)) {
+        set_launch_at_login(true, exe);
+    }
+}
+
+/// Whether the taskbar is light ("Choose your default Windows mode": Light). Dark when unknown (Windows' default).
+pub fn light_taskbar() -> bool {
+    let (key, value) = (wide(PERSONALIZE_KEY), wide("SystemUsesLightTheme"));
+    let (mut data, mut size) = (0u32, 4u32);
+    // SAFETY: a DWORD buffer with its size.
+    let r = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_DWORD,
+            null_mut(),
+            (&mut data as *mut u32).cast(),
+            &mut size,
+        )
+    };
+    r == ERROR_SUCCESS && data == 1
+}
+
+/// True for the first tray of this user session, false when one already runs. The mutex lives until the process
+/// ends.
+pub fn first_instance() -> bool {
+    let name = wide(&format!("Local\\{APP_ID}.tray"));
+    // SAFETY: a NUL-terminated name; the handle is deliberately never closed.
+    let handle = unsafe { CreateMutexW(null(), 0, name.as_ptr()) };
+    // SAFETY: reads this thread's last error, set by CreateMutexW.
+    !handle.is_null() && unsafe { GetLastError() } != ERROR_ALREADY_EXISTS
+}
+
+/// A modal message box; returns when it is closed.
+pub fn alert(title: &str, text: &str) {
+    let (title, text) = (wide(title), wide(text));
+    // SAFETY: NUL-terminated strings that outlive the call.
+    unsafe {
+        MessageBoxW(
+            null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND,
+        )
+    };
+}
+
+/// A modal message box on its own thread, so the tray keeps answering.
+pub fn message_box(title: &str, text: &str) {
+    let (title, text) = (title.to_owned(), text.to_owned());
+    std::thread::spawn(move || alert(&title, &text));
+}
+
+/// The local time as `HH:MM:SS`.
+pub fn local_time() -> String {
+    // SAFETY: GetLocalTime fills the struct.
+    let t = unsafe {
+        let mut t = std::mem::zeroed();
+        GetLocalTime(&mut t);
+        t
+    };
+    format!("{:02}:{:02}:{:02}", t.wHour, t.wMinute, t.wSecond)
+}
+
+/// Toasts. An unpackaged program shows them under an AppUserModelID registered in HKCU (display name "Squire");
+/// without it Windows refuses or shows another app's name.
+pub mod toast {
+    use windows::core::HSTRING;
+    use windows::Data::Xml::Dom::XmlDocument;
+    use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+
+    use super::{set_reg_string, APP_ID};
+
+    /// Register Squire's AppUserModelID (HKCU, no admin); once per start is enough.
+    pub fn register() -> bool {
+        let key = format!(r"Software\Classes\AppUserModelId\{APP_ID}");
+        set_reg_string(&key, "DisplayName", "Squire")
+    }
+
+    fn escape(s: &str) -> String {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+            .replace('\'', "&apos;")
+    }
+
+    /// Show a toast; `tag` replaces the one shown before under it (one per device). The thread must be
+    /// initialised for COM (the tray's worker is).
+    pub fn show(title: &str, body: &str, tag: &str) -> Result<(), String> {
+        let xml = format!(
+            "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",
+            escape(title),
+            escape(body)
+        );
+        let run = || -> windows::core::Result<()> {
+            let doc = XmlDocument::new()?;
+            doc.LoadXml(&HSTRING::from(xml))?;
+            let toast = ToastNotification::CreateToastNotification(&doc)?;
+            toast.SetTag(&HSTRING::from(tag))?;
+            ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP_ID))?.Show(&toast)
+        };
+        run().map_err(|e| e.message().to_string())
+    }
+}

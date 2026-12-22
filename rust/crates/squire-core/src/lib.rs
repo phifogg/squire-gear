@@ -27,3 +27,4 @@ pub mod settings;
 pub mod testing;
 pub mod text;
 pub mod transport;
+pub mod tray;

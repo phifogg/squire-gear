@@ -1,7 +1,7 @@
 # Windows app: plan
 
 Status (2026-12-22): plan accepted by the owner, tray library decided, spikes W-A, W-B and W-C done (W-C: one
-recheck open), steps 1 and 2 done; next: step 3. Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
+recheck open), steps 1-3 done; next: step 4, then the settings window (step 5). Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
 
 ## Goal
 A Windows tray app for ROG peripherals on desktops and non-ASUS machines (CLAUDE.md, Direction): battery level and
@@ -170,12 +170,30 @@ PowerShell's name). Decided in step 3.
    Polls like the Linux tray; low-battery notice via the core's rule + `notified.json`, once per discharge. One
    instance (named mutex). Settings in `%APPDATA%\squire-gear\settings.json`. Daily firmware check: a later step,
    if wanted.
+   Done 2026-12-22 (branch windows-step3), tested on the owner's PC: crate `squire-win`, binary `squire-tray.exe`
+   (`windows_subsystem = "windows"`), tray-icon 0.28 on a Win32 message loop of our own (no winit). The icon is
+   drawn at runtime from linux/icons/squire-gear-symbolic.svg's path (no image files), at the system's small-icon
+   size, white on a dark taskbar and black on a light one (`SystemUsesLightTheme`, checked every 5 s). The menu and
+   tooltip text come from the new `squire_core::tray` (device lines moved out of squire-gtk, which now calls it).
+   A worker thread reads every 60 s and on Refresh now, HID first then Windows' Bluetooth level. Toasts via WinRT
+   under the AppUserModelID `io.github.phifogg.Squire`, registered in `HKCU\Software\Classes\AppUserModelId`
+   (display name "Squire"): an unpackaged exe needs no Start menu shortcut with this; one toast per device (tag).
+   Launch at login = `HKCU\...\Run` value "Squire" (re-pointed when the exe moved), one instance via a named mutex,
+   settings.json in `%APPDATA%\squire-gear`. Menu: device lines, Notify when low, Launch at login, Debug
+   (notifications, last update, test notification, reset), Refresh now, About Squire, Quit. Owner: tray in the
+   overflow area, tooltip, menu and test toast work. No "Settings…" yet: the owner wants it with the settings
+   window (step 5).
 4. **ZIP + release**: `Squire-X.Y.Z-windows-x64.zip` (squire.exe, squire-tray.exe, LICENSE, README.txt) + `.sha256`
    from release.yml; version resource and icon in both exes (`winresource` or `embed-resource`), the build id for
    non-release builds (tools/build-id.sh), tools/check-version.sh unchanged (the exes inherit the crate version).
    README: install = unzip, start squire-tray.exe; SmartScreen warns about an unsigned exe ("More info", "Run
    anyway"). CLAUDE.md: layout, commands, rules for Windows.
 
+5. **Settings window** (owner, 2026-12-22, after the tray): the window of Linux and macOS (devices left, drawing
+   with zones, editors, apply bar), opened from the tray's "Settings…". First decision: the UI toolkit (egui, Slint,
+   WinUI via windows-rs, ...), weighed like decision 1. Everything behind it is the core's JSON calls (`api`), as for
+   squire-gtk and the Mac app.
+
 ## Later
-Settings window (UI toolkit to decide then), daily firmware check in the tray, arm64, installer / winget, code
+Daily firmware check in the tray, arm64, installer / winget, code
 signing.
