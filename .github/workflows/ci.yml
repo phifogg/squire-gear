@@ -1,5 +1,5 @@
 # Tests on every push and pull request: one version everywhere (tools/check-version.sh), the Mac window's logic
-# (macOS), the Rust crates (Linux and macOS: fmt, clippy, tests incl. the packaging checks, docs; Linux also the tray
+# (macOS), the Rust crates (Linux, macOS and Windows: fmt, clippy, tests incl. the packaging checks, docs; Linux also the tray
 # and window) and their licences (cargo-deny).
 # No hardware needed; nothing is sent to any device.
 name: CI
@@ -30,7 +30,8 @@ jobs:
   rust:
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Windows: the core, the OS layer and the CLI (docs/windows.md, spike W-A); no tray yet
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
