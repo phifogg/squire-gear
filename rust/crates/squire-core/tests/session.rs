@@ -48,6 +48,8 @@ struct Fake<A> {
     sent: RefCell<Vec<Vec<u8>>>,
     opened: RefCell<Vec<String>>,
     denied: Vec<String>,
+    /// Windows: a path is one collection (`col<n>`) and refuses every report ID but its own.
+    collections: bool,
 }
 
 impl<A: Answer> Fake<A> {
@@ -58,6 +60,7 @@ impl<A: Answer> Fake<A> {
             sent: RefCell::new(Vec::new()),
             opened: RefCell::new(Vec::new()),
             denied: Vec::new(),
+            collections: false,
         }
     }
 
@@ -90,6 +93,9 @@ struct FakeDev<'f, A> {
 
 impl<A: Answer> HidDevice for FakeDev<'_, A> {
     fn write(&mut self, data: &[u8]) -> Result<usize, String> {
+        if self.fake.collections && self.path != format!("col{}", data[0]) {
+            return Err("WriteFile: Incorrect function.".into());
+        }
         self.fake.sent.borrow_mut().push(data.to_vec());
         self.replies = self.fake.device.borrow_mut().answer(&self.path, data).into();
         Ok(data.len())
@@ -909,6 +915,44 @@ fn asleep_on_one_receiver_does_not_end_the_search() {
         ("ok", Some(json!({"angle_snapping": true})))
     );
     assert_eq!(keris.borrow().snap, 1);
+}
+
+/// The Omni on Windows: one path per collection, each taking its own report ID only. The refusals of the others, tried
+/// before (mouse) or after (keyboard) the right one, do not hide that the device is asleep.
+#[test]
+fn asleep_wins_over_collections_that_refuse_the_report() {
+    let mut fake = Fake::new(
+        vec![
+            info("col1", OMNI, 0xff00, 2),
+            info("col2", OMNI, 0xff01, 2),
+            info("col3", OMNI, 0xff02, 2),
+        ],
+        Script(|_: &str, packet: &[u8]| vec![ffaa(packet[0])]),
+    );
+    fake.collections = true;
+    let s = sessions();
+    let batteries = s.read_batteries(&fake).unwrap();
+    let got: Vec<_> = batteries
+        .iter()
+        .map(|b| (b.device.as_str(), b.status.as_str()))
+        .collect();
+    assert_eq!(got, [(KB, "asleep"), (MS, "asleep")]);
+    for device in [KB, MS] {
+        assert_eq!(s.read_settings(&fake, device).unwrap().status(), "asleep", "{device}");
+    }
+    let caps = |device: &str| s.allowlist().capabilities(device).unwrap();
+    let sleep = caps(KB).kb_sleep().unwrap().change(Some(3)).unwrap();
+    let snapping = caps(MS).sensor().unwrap().snapping_change(true).unwrap();
+    for (device, change) in [(KB, sleep), (MS, snapping)] {
+        let result = s.write_verified(&fake, &change, device, true, false).unwrap();
+        assert_eq!(result.status, "asleep", "{device}");
+    }
+    assert!(fake.sent.borrow().iter().all(|p| p[1] == 0x12)); // reads only
+
+    // refused everywhere is still an error
+    fake.infos.truncate(1);
+    assert!(s.read_batteries(&fake).unwrap().iter().all(|b| b.status == "error"));
+    assert_eq!(s.read_settings(&fake, MS).unwrap().status(), "error");
 }
 
 #[test]
