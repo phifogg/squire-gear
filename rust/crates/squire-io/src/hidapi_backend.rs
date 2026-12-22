@@ -1,16 +1,20 @@
-//! macOS: the hidapi crate (decided in spike B), opened shared (`macos-shared-device`) so another Squire process
-//! may hold the same device. hidapi creates its own IOHIDDevice in every `open_path` and releases it when the
-//! device is dropped, so the "fresh device per query" rule holds: each session opens and drops its own.
+//! macOS and Windows: the hidapi crate (decided in spikes B and W-B), opened shared (`macos-shared-device`; the
+//! Windows backend always shares) so another Squire process or Armoury Crate may hold the same device. hidapi
+//! creates its own IOHIDDevice in every `open_path` and releases it when the device is dropped, so the "fresh device
+//! per query" rule holds on macOS: each session opens and drops its own.
 //!
-//! hidapi lists one entry per top-level collection; the collections of one interface share a path. Every entry is
-//! given the lowest usage page of its path, so a path that is not vendor-defined throughout is never opened.
+//! hidapi lists one entry per top-level collection. On macOS the collections of one interface share a path, and
+//! every entry is given the lowest usage page of its path, so a path that is not vendor-defined throughout is never
+//! opened. On Windows each collection has a path of its own (the Omni's interface 2: ff02, ff00, ff01) and accepts
+//! only its own report ID: a write with another one fails at once, and the session goes on to the next path.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::CString;
 use std::num::NonZeroU32;
-use std::sync::mpsc;
-use std::sync::OnceLock;
+#[cfg(target_os = "macos")]
+use std::sync::{mpsc, OnceLock};
+#[cfg(target_os = "macos")]
 use std::thread;
 
 use hidapi::HidApi;
@@ -27,6 +31,7 @@ pub struct HidApiTransport {
 impl HidApiTransport {
     /// Start hidapi.
     pub fn new() -> Result<Self, String> {
+        #[cfg(target_os = "macos")]
         start_once()?;
         // every lookup enumerates one vendor/product pair itself, so the full scan at start is skipped
         HidApi::disable_device_discovery();
@@ -62,6 +67,8 @@ impl HidApiTransport {
 /// schedules every device a later listing adds on that same run loop. Started on a pooled thread (a dispatch queue
 /// in the app), that run loop goes away with the thread and the next listing crashes in CoreFoundation. A thread
 /// that never exits and never runs its run loop keeps it valid, as the main thread of a command-line program does.
+/// Windows has no such run loop: hidapi starts on whichever thread calls it.
+#[cfg(target_os = "macos")]
 fn start_once() -> Result<(), String> {
     static STARTED: OnceLock<Result<(), String>> = OnceLock::new();
     STARTED

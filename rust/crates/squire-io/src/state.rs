@@ -5,11 +5,14 @@ use std::path::PathBuf;
 
 /// Squire's own files. `SQUIRE_STATE_DIR` overrides it (tests set it to a temporary folder). Linux:
 /// `$XDG_STATE_HOME/squire-gear` (default `~/.local/state/squire-gear`); macOS:
-/// `~/Library/Application Support/squire-gear`.
+/// `~/Library/Application Support/squire-gear`; Windows: `%LOCALAPPDATA%\squire-gear` (Windows sets no `HOME`).
 pub fn state_dir() -> PathBuf {
     let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
     if let Some(dir) = var("SQUIRE_STATE_DIR") {
         return dir;
+    }
+    if cfg!(windows) {
+        return var("LOCALAPPDATA").unwrap_or_default().join("squire-gear");
     }
     let home = var("HOME").unwrap_or_default();
     if cfg!(target_os = "linux") {

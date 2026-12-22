@@ -1,5 +1,6 @@
-//! Desktop notifications: `notify-send` on Linux, `osascript` on macOS. Title and text are passed as separate
-//! arguments, never put into a script, so nothing in them can run as code.
+//! Desktop notifications: `notify-send` on Linux, `osascript` on macOS, none yet on Windows (the tray's toasts
+//! come with step 3 of docs/windows.md). Title and text are passed as separate arguments, never put into a script,
+//! so nothing in them can run as code.
 
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -9,6 +10,9 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Show a notification. Best effort: a missing tool or a failure is ignored (the battery output still shows).
 pub fn send_notification(title: &str, message: &str) {
+    if cfg!(windows) {
+        return; // no tool to call; the low-battery state is still kept, so nothing repeats once toasts exist
+    }
     let mut command = if cfg!(target_os = "macos") {
         let mut c = Command::new("osascript");
         c.args([
