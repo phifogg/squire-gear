@@ -350,7 +350,7 @@ check for the Keris + its Omni); details in git history and PRs.
 - [x] Windows app (docs/windows.md, 2026-12-22): tray with battery levels + low-battery warning, Bluetooth battery, CLI,
       settings window (WinUI 3 via windows-reactor, own process, needs Windows 11, runtime not bundled), zip and
       installer (Inno Setup). In the first release after 0.10.0
-- [ ] Windows, still open: the installer's wizard by eye, a PC without the Windows App Runtime, Windows 10, the release
+- [ ] Windows, still open: a PC without the Windows App Runtime, Windows 10, the release
       job in CI with the installer; whether Windows' Bluetooth level follows the device (docs/windows.md, W-C).
       Later: winget, code signing, arm64
 - [ ] Configure the buttons of mouse and keyboard (media keys, ...): a new capability in devices.json, the core and all

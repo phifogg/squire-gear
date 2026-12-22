@@ -2,7 +2,7 @@
 
 Status (2026-12-22): plan accepted by the owner, tray library decided, spikes W-A, W-B and W-C done (W-C: one
 recheck open), steps 1-4 done, step 5 (settings window): done 2026-12-22 (all four parts). Step 6
-(installer): built and tested silently, the wizard and a PC without the runtime still open. Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
+(installer): built and tested, a PC without the runtime still open. Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
 
 ## Goal
 A Windows tray app for ROG peripherals on desktops and non-ASUS machines (CLAUDE.md, Direction): battery level and
@@ -286,7 +286,7 @@ Then the next phase: an installer.
      tray and uninstalls. The draft expects 14 files.
    - Checked 2026-12-22 on the owner's PC, silently: `test-installer.ps1` passes; the runtime check finds the installed
      2.x and says "missing" to a build asking for 99.0.0; setup and uninstaller refuse while the settings window is
-     open. Open: the wizard and its messages by eye, a PC without the runtime, the release job in CI.
+     open. The wizard's pages and messages checked by the owner. Open: a PC without the runtime, the release job in CI.
 
 ## Later
 arm64, winget, code signing.
