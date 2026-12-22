@@ -18,28 +18,6 @@ pub fn icon_of(kind: &str) -> &'static str {
     }
 }
 
-/// "Omni receiver", "Wired", "Bluetooth" (squire-core's, shared with the Windows tray).
-pub use squire_core::tray::connection_label;
-
-/// The line under a device's name in the sidebar.
-pub fn sidebar_text(battery: Option<&Battery>) -> String {
-    let Some(b) = battery else {
-        return "not found".into();
-    };
-    match b.percent {
-        None => match b.status.as_str() {
-            "asleep" => "asleep".into(),
-            "no-access" => "no access".into(),
-            other => other.into(),
-        },
-        Some(p) => format!(
-            "{} · {p} %{}",
-            connection_label(&b.connection),
-            if b.charging { " · charging" } else { "" }
-        ),
-    }
-}
-
 /// Device name and battery line, top left on the stage.
 pub fn stage_title(name: &str, battery: Option<&Battery>) -> gtk::Box {
     let bx = gtk::Box::new(gtk::Orientation::Vertical, 4);

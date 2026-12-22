@@ -14,10 +14,11 @@ use indexmap::IndexMap;
 use squire_core::session::WriteResult;
 use squire_core::settings::Settings;
 
-use crate::core::{self, Model, Reading};
+use crate::core::{self, status_of, Model, Reading};
 use crate::pages::keyboard::Shown as KeyboardShown;
 use crate::pages::{mouse::Shown, Page, Work};
-use crate::widgets::{icon_of, sidebar_text};
+use crate::widgets::icon_of;
+use squire_ui::pages::{bluetooth_text, sidebar_text, BLUETOOTH_BANNER, NO_DEVICES};
 
 mod info;
 
@@ -308,21 +309,10 @@ impl Window {
         }
     }
 
-    /// The devices a read found (incl. asleep, no access, Bluetooth only), in devices.json's order.
+    /// The devices a read found, in devices.json's order.
     fn listed(&self) -> Vec<Model> {
         let st = self.state.borrow();
-        st.models
-            .iter()
-            .filter(|m| {
-                st.reading.batteries.contains_key(&m.id)
-                    || st
-                        .reading
-                        .settings
-                        .get(&m.id)
-                        .is_some_and(|s| status_of(s) != "not-found")
-            })
-            .cloned()
-            .collect()
+        st.reading.listed(&st.models)
     }
 
     pub(crate) fn update_sidebar(&self) {
@@ -456,12 +446,7 @@ impl Window {
                 drop(st);
                 if !loading {
                     self.banner.set_revealed(false);
-                    self.show_status(
-                        "No devices found",
-                        "Squire found no supported device. Plug in the Omni receiver or the USB cable, or connect \
-                         a device over Bluetooth, then read again.",
-                        Some("input-mouse-symbolic"),
-                    );
+                    self.show_status(NO_DEVICES.0, NO_DEVICES.1, Some("input-mouse-symbolic"));
                 }
                 return;
             };
@@ -487,16 +472,9 @@ impl Window {
                 .as_ref()
                 .is_some_and(|b| b.connection == "bluetooth" && b.percent.is_some())
             {
-                self.banner
-                    .set_title("Connected over Bluetooth: battery level only, no settings.");
-                self.show_status(
-                    &format!("The {noun} is connected over Bluetooth"),
-                    &format!(
-                        "Over Bluetooth Squire can only read the battery level. To change settings, connect the \
-                         {noun} through the Omni receiver or the USB cable, then read again."
-                    ),
-                    Some(icon),
-                );
+                self.banner.set_title(BLUETOOTH_BANNER);
+                let (title, text) = bluetooth_text(noun);
+                self.show_status(&title, &text, Some(icon));
                 return;
             }
             let (title, text) = self.state.borrow().pages[&device].status_text(&status);
@@ -835,14 +813,6 @@ impl Window {
         if let Some(app) = self.window.application() {
             app.quit();
         }
-    }
-}
-
-/// A settings read's status.
-fn status_of(s: &Settings) -> &str {
-    match s {
-        Settings::Mouse(m) => &m.status,
-        Settings::Keyboard(k) => &k.status,
     }
 }
 

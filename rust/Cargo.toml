@@ -1,11 +1,11 @@
 # Squire (docs/rust-core.md): squire-core (no I/O), squire-io (the OS), squire-cli (the `squire` binary), squire-ui
 # (the settings window without its toolkit), squire-gtk (the Linux tray and window, built into squire-cli with feature
-# gui), squire-win (the Windows tray), squire-ffi (the Mac app's binding), spikes.
+# gui), squire-win (the Windows tray), squire-winui (the Windows settings window), squire-ffi (the Mac app's binding), spikes.
 [workspace]
-members = ["crates/squire-core", "crates/squire-io", "crates/squire-ffi", "crates/uniffi-bindgen", "crates/hid-spike", "crates/squire-cli", "crates/squire-ui", "crates/squire-gtk", "crates/squire-win"]
+members = ["crates/squire-core", "crates/squire-io", "crates/squire-ffi", "crates/uniffi-bindgen", "crates/hid-spike", "crates/squire-cli", "crates/squire-ui", "crates/squire-gtk", "crates/squire-win", "crates/squire-winui"]
 # squire-gtk needs the GTK 4 and libadwaita dev packages: built only with `-p squire-gtk` or squire-cli's feature gui,
 # so plain cargo build / test / clippy (the Mac, CI's first pass) leave it out
-default-members = ["crates/squire-core", "crates/squire-io", "crates/squire-ffi", "crates/uniffi-bindgen", "crates/hid-spike", "crates/squire-cli", "crates/squire-ui", "crates/squire-win"]
+default-members = ["crates/squire-core", "crates/squire-io", "crates/squire-ffi", "crates/uniffi-bindgen", "crates/hid-spike", "crates/squire-cli", "crates/squire-ui", "crates/squire-win", "crates/squire-winui"]
 resolver = "2"
 
 # Shared by every crate (`version.workspace = true` etc.). The version is the product version, stated here first:

@@ -261,6 +261,7 @@ fn every_build_says_which_build_it_is() {
         "rust/crates/squire-cli/build.rs",
         "rust/crates/squire-gtk/build.rs",
         "rust/crates/squire-win/build.rs",
+        "rust/crates/squire-winui/build.rs",
     ] {
         assert!(read(build).contains("env::var(\"SQUIRE_BUILD\")"), "{build}");
     }

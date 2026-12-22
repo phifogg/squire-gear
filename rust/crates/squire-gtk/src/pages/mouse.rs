@@ -10,59 +10,10 @@ use squire_core::edit::Edit;
 use squire_core::settings::{Led, MouseSettings, Settings};
 
 use super::mouse_logic::{self as logic, MouseCaps, Pending};
-use super::{Page, Work};
+use super::{MousePage, Page};
 use crate::drawings::{self, mouse as drawing};
 use crate::widgets::{self, texture, value_row};
 use crate::window::Window;
-
-/// One mouse page: its model's capabilities, the zone shown and the edits not sent yet.
-pub struct MousePage {
-    /// The model's capabilities (zones, effects).
-    pub caps: MouseCaps,
-    /// The zone shown on the right.
-    pub selected: String,
-    /// Edits not sent yet.
-    pub pending: Pending,
-}
-
-impl MousePage {
-    /// The page of mouse model `id`; the logo zone shown first where there is one.
-    pub fn new(id: &str) -> Self {
-        let caps = MouseCaps::of(id);
-        let selected = if caps.is_led("logo") {
-            "logo".to_owned()
-        } else {
-            caps.page_zones().first().map(|z| z.0.clone()).unwrap_or_default()
-        };
-        Self {
-            caps,
-            selected,
-            pending: Pending::default(),
-        }
-    }
-
-    /// Apply's writes in order, every one saved (one `50 03` with the last).
-    pub fn work(&self, s: &MouseSettings) -> Vec<Work> {
-        self.pending
-            .changes(&self.caps, s)
-            .into_iter()
-            .filter_map(|key| {
-                Some(Work {
-                    edit: self.pending.edit_of(&key)?,
-                    key,
-                    saved: true,
-                })
-            })
-            .collect()
-    }
-
-    /// A written change becomes the value read.
-    pub fn accept(&mut self, s: &mut MouseSettings, work: &Work) {
-        logic::apply(&self.caps, s, &work.edit);
-        self.pending.leds.shift_remove(&work.key);
-        self.pending.other.shift_remove(&work.key);
-    }
-}
 
 /// The mouse page of the window: its settings when read ok, its page and the battery.
 pub struct Shown {
@@ -190,20 +141,12 @@ impl Window {
         }
         page.add(&group);
         let info = adw::PreferencesGroup::builder().title("Device").build();
-        info.add(&value_row(
-            "Connection",
-            if s.connection == "omni" {
-                "Omni receiver"
-            } else {
-                "Wired"
-            },
-        ));
-        let row = value_row("Profile", &s.profile.map_or("–".into(), |p| p.to_string()));
-        row.set_subtitle("Squire reads the active profile only");
-        info.add(&row);
-        info.add(&value_row("Firmware", s.firmware.as_deref().unwrap_or("–")));
-        if let Some(r) = &s.receiver_firmware {
-            info.add(&value_row("Receiver firmware", r));
+        for (title, value, subtitle) in logic::device_rows(s) {
+            let row = value_row(&title, &value);
+            if !subtitle.is_empty() {
+                row.set_subtitle(&subtitle);
+            }
+            info.add(&row);
         }
         page.add(&info);
         page.upcast()

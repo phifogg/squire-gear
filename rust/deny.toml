@@ -11,7 +11,9 @@ yanked = "deny"
 # reused (first one: foldhash, via serde_json's preserve_order).
 # ISC and BSD-3-Clause: permissive, added 2026-12-09 for the firmware check's HTTPS client (rustls, ring, webpki:
 # ISC; subtle: BSD-3-Clause), following the owner's rule to reuse permissive crates.
-allow = ["MIT", "Apache-2.0", "Unicode-3.0", "Zlib", "ISC", "BSD-3-Clause"]
+# BSD-2-Clause: permissive (BSD-3-Clause without its third clause), added 2026-12-22 for arrayref, via resvg, which draws
+# the Windows window's device drawings (squire-winui).
+allow = ["MIT", "Apache-2.0", "Unicode-3.0", "Zlib", "ISC", "BSD-2-Clause", "BSD-3-Clause"]
 confidence-threshold = 0.9
 
 [bans]

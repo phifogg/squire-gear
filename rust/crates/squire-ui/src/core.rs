@@ -77,6 +77,28 @@ pub struct Reading {
     pub board: Option<Board>,
 }
 
+impl Reading {
+    /// The devices this read found (incl. asleep, no access, Bluetooth only), in `models`' order.
+    pub fn listed(&self, models: &[Model]) -> Vec<Model> {
+        models
+            .iter()
+            .filter(|m| {
+                self.batteries.contains_key(&m.id)
+                    || self.settings.get(&m.id).is_some_and(|s| status_of(s) != "not-found")
+            })
+            .cloned()
+            .collect()
+    }
+}
+
+/// A settings read's status.
+pub fn status_of(s: &Settings) -> &str {
+    match s {
+        Settings::Mouse(m) => &m.status,
+        Settings::Keyboard(k) => &k.status,
+    }
+}
+
 /// The batteries alone (the tray's poll): HID first, the OS's Bluetooth level for a device without a HID value.
 pub fn read_batteries(demo: bool) -> Vec<Battery> {
     if demo {

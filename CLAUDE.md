@@ -71,8 +71,11 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    from the Linux SVG's path, WinRT toasts under AUMID io.github.phifogg.Squire, HKCU Run entry; its
                    portable parts (icon, settings) build and test everywhere), squire-core tray.rs = the trays' text
                    (device lines, tooltip) shared with squire-gtk;
+                   squire-winui (Windows settings window, squire-settings.exe, its own process: WinUI 3 via
+                   windows-reactor, version pinned, needs the installed Windows App Runtime 2; read-only so far;
+                   window.rs = the whole window, rows.rs, picture.rs = SVG to PNG with resvg, win.rs, options.rs),
                    squire-ui (the settings window without its toolkit, for squire-gtk and the Windows window: core.rs =
-                   reads, Apply, Show bytes, --demo; pages/ = page logic and wording; drawings/ = SVG + stage layout;
+                   reads, Apply, Show bytes, --demo; pages/ = page state (Page, MousePage, KeyboardPage), logic, wording; drawings/ = SVG + stage layout;
                    built and tested everywhere),
                    squire-gtk (phase 9: library, the Linux tray (ksni) + window (gtk4-rs + libadwaita 1.4) in one
                    process, app id io.github.phifogg.Squire; `run(args)`: `--app` = tray + window, `--tray` = tray
@@ -110,9 +113,10 @@ cd rust && cargo run -q -p squire-cli --features gui -- --app | --tray | --windo
 [BEFORE=DIR] tools/linux-ui-screenshots.sh [OUT] [VIEW ...]   # every --demo view of the window (default linux/dist/)
 ./linux/install.sh [--no-udev] [--no-start]        # needs cargo + libgtk-4-dev, libadwaita-1-dev (builds `squire`)
 linux/build-packages.sh deb                    # local .deb -> linux/dist/
-# Windows (MSVC toolchain + VS Build Tools C++; docs/windows.md): CLI + tray, no settings window yet
+# Windows (MSVC toolchain + VS Build Tools C++; docs/windows.md): CLI + tray, settings window read-only so far
 cd rust && cargo run -q -p squire-cli -- --list | --debug | --settings [--json] | --keyboard-settings [--json]   # read-only
 cd rust && cargo run -q -p squire-win            # the tray (one instance; Quit in its menu)
+cd rust && cargo run -q -p squire-winui -- [--demo] [--plain] [--debug] [--screenshot PATH [keyboard|ZONE]]   # settings window (read-only)
 powershell -File windows/build-zip.ps1         # the release zip -> windows/dist/ (BUILD_SUFFIX or tools/build-id.sh)
 ```
 On Linux the Rust parts apply (squire-gtk needs the GTK 4 + libadwaita dev packages); `macos/` needs macOS + Xcode
@@ -174,7 +178,7 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   is finished. Focus: system tray with peripheral battery levels and the low-battery warning, for ROG peripherals on
   desktops / non-ASUS machines (G-Helper covers ASUS laptops). No laptop controls.
 - Licence: MIT stays (owner, 2026-12-16). GPL-3.0 would only add literal reuse of G-Helper code, which the Rust
-  core does not need. Dependencies today: MIT / Apache-2.0 / Unicode-3.0 / Zlib / ISC / BSD-3-Clause, MPL-2.0 for
+  core does not need. Dependencies today: MIT / Apache-2.0 / Unicode-3.0 / Zlib / ISC / BSD-2-Clause / BSD-3-Clause, MPL-2.0 for
   uniffi only, CDLA-Permissive-2.0 for webpki-root-certs only, Unlicense for ksni only (rust/deny.toml)
 - Icon: shield with a blade (`swift scripts/make-icon.swift` in `macos/`). No ASUS/ROG marks, fonts or artwork.
 

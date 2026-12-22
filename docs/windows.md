@@ -94,7 +94,13 @@ Order of work:
 1. Shared window logic: `pages/*_logic.rs`, `pages/{board,firmware}.rs`, `drawings/` and `core.rs` moved from
    squire-gtk to the new crate `squire-ui`, used by both windows (branch windows-step5). The only additions: Windows'
    Bluetooth levels in `read_batteries`, and "squire:" instead of "squire-gtk:" in front of its error lines.
-2. Window with sidebar, mouse and keyboard page, read-only, with `--demo` and `--screenshot`.
+2. Window with sidebar, mouse and keyboard page, read-only, with `--demo` and `--screenshot`. Done 2026-12-22: crate
+   `squire-winui`, program `squire-settings.exe` (not in the zip before part 4). It never calls `core::write`. The page
+   state and wording (`Page`, `MousePage`, `KeyboardPage`, status texts) moved to squire-ui too. Checked on the owner's
+   PC through UI Automation (buttons, hotspots, sidebar), one instance, and against the real devices. Lessons:
+   `run_window` before the window exists is dropped although it returns true, so the window asks until it has the
+   handle; windows-reactor itself says when the runtime is missing and links Microsoft's download page (not tested
+   yet on a PC without it).
 3. Editors, Show bytes, Apply / Revert; the owner tests the writes on the devices.
 4. "Settings…" in the tray (with the runtime check), firmware page, zip and release job, README.
 Then the next phase: an installer.

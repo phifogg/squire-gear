@@ -318,6 +318,32 @@ pub fn zone_summary(caps: &MouseCaps, s: &MouseSettings, zone: &str) -> String {
     }
 }
 
+/// The device facts: (title, value, subtitle).
+pub fn device_rows(s: &MouseSettings) -> Vec<(String, String, String)> {
+    let connection = if s.connection == "omni" {
+        "Omni receiver"
+    } else {
+        "Wired"
+    };
+    let mut rows = vec![
+        ("Connection".to_owned(), connection.to_owned(), String::new()),
+        (
+            "Profile".into(),
+            s.profile.map_or("–".into(), |p| p.to_string()),
+            "Squire reads the active profile only".into(),
+        ),
+        (
+            "Firmware".into(),
+            s.firmware.clone().unwrap_or("–".into()),
+            String::new(),
+        ),
+    ];
+    if let Some(r) = &s.receiver_firmware {
+        rows.push(("Receiver firmware".into(), r.clone(), String::new()));
+    }
+    rows
+}
+
 /// The stage (1-based) of a `dpi_<n>` key.
 pub fn dpi_stage_of(key: &str) -> Option<u8> {
     key.strip_prefix("dpi_")?.parse().ok().filter(|n| *n > 0)
