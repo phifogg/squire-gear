@@ -57,7 +57,8 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    squire-ffi + uniffi-bindgen (the Mac app's binding: settings, devices and options as JSON, the
                    rest typed; scripts/build-macos-lib.sh, run by Xcode,
                    writes macos/Generated/),
-                   hid-spike (spike B: battery reads via own IOKit or the hidapi crate, `--backend --repeat N`),
+                   hid-spike (spike B: battery reads via own IOKit or the hidapi crate, `--backend --repeat N`; spike
+                   W-B: hidapi on Windows, `--list`),
                    squire-io (phase 4, the OS: hidraw, hidapi on macOS, device lock, busctl, DMI, state_dir +
                    state files (their names: state::NOTIFIED, FIRMWARE, KEYBOARD_LIGHTING, KEY_PRESETS), notify
                    (low_battery = rule + notified.json; notify_low_battery also shows them), net = the firmware request via ureq + rustls/ring,

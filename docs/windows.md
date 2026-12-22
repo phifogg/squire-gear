@@ -70,6 +70,15 @@ PowerShell's name). Decided in step 3.
   `--repeat 60`. Once with Armoury Crate's services running, once stopped. Questions: shared open works, write
   length per collection (Windows wants the report's full output length), unnumbered reports on the cable, foreign
   replies.
+  hid-spike on Windows (2026-12-22): hidapi backend (bundled C hidapi, the default there), the device lock in
+  `%LOCALAPPDATA%\squire-gear`, and since Windows gives every top-level collection its own path, a read opens only
+  vendor collections of the protocol's interface (Omni 2, keyboard cable 1, mouse cable 0). Built on Linux with
+  `cargo build --release --target x86_64-pc-windows-gnu -p hid-spike` (system DLLs only). On Windows, in this
+  order:
+  1. `hid-spike --list`: every entry of vendor 0b05 with interface, usage page and usage; nothing opened or sent.
+  2. `hid-spike --debug`: one battery read of both devices (only the approved `12 01` / `12 07`), with each reply.
+  3. `hid-spike --repeat 60`: stability and memory.
+  Each with Armoury Crate's services running and stopped, via the Omni and on the cable.
 - **W-C, Bluetooth**: both devices paired directly with Windows: does `DEVPKEY_Bluetooth_Battery` carry the level,
   does it follow the device's value, and does a GATT read of 2A19 work while Windows' HID driver holds the device.
   Answers decision 2.

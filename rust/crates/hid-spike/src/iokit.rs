@@ -97,6 +97,7 @@ impl Backend for IoKit {
                 ));
                 (!pages.is_empty() && pages.iter().all(|p| *p >= MIN_VENDOR_PAGE)).then(|| Candidate {
                     pid,
+                    usb_interface: -1, // only used on Windows
                     interface: format!("{location:x}"),
                     label: format!("{location:x} {pages:x?}"),
                     device,
