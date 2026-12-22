@@ -42,4 +42,4 @@ Verify the download (PowerShell): `Get-FileHash Squire-{{VERSION}}-windows-x64-s
 `squire` (battery levels, `--settings`, `--keyboard-settings`, `--set-...`, `--check-firmware`; `squire --help`) is the same tool everywhere: `/usr/bin/squire` on Linux, `Squire.app/Contents/Helpers/squire` on macOS, `squire.exe` in the installed folder or the zip on Windows.
 
 ## Feedback wanted
-Output from `squire --list` / `squire --debug` (Linux; on macOS `Squire.app/Contents/Helpers/squire`) helps add other ROG devices.
+Output from `squire --list` / `squire --debug` (on macOS `Squire.app/Contents/Helpers/squire`, on Windows `squire.exe` in Squire's folder) helps add other ROG devices.

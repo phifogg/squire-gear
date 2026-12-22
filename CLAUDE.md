@@ -1,8 +1,8 @@
 # Squire (squire-gear) – notes for Claude Code
 
 Squire is a lightweight companion for ASUS ROG peripherals: battery level + charging state in the macOS menu bar
-(Swift app) and the Linux top bar (Rust, StatusNotifierItem; primary target Ubuntu 26.04 / GNOME), plus a settings
-window on both that configures the devices (since 0.3). One Rust core underneath; on Linux one binary `squire` is
+(Swift app), the Linux top bar (Rust, StatusNotifierItem; primary target Ubuntu 26.04 / GNOME) and the Windows tray, plus a settings
+window on all three that configures the devices (since 0.3). One Rust core underneath; on Linux one binary `squire` is
 the CLI, the tray and the window. A SwiftBar plugin on the Rust CLI stays the alternative on macOS. Public repo: https://github.com/phifogg/squire-gear (MIT, author Daniel Draes).
 Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-ignored, may be missing).
 
@@ -10,7 +10,7 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
 - Keyboard: ASUS ROG Falchion RX Low Profile (wired `0b05:1b04`, Bluetooth `0b05:1b08`)
 - Mouse: ASUS ROG Keris II Origin (wired `0b05:1c0c`, Bluetooth `0b05:1c0f`)
 - Both via the ROG Omni receiver `0b05:1ace`
-- Confirmed on macOS and Linux: Omni, wired and Bluetooth (battery level only), both devices.
+- Confirmed on macOS, Linux and Windows 11: Omni, wired and Bluetooth (battery level only), both devices.
 
 ## Layout
 ```
@@ -94,7 +94,7 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    rust-toolchain.toml = the pinned release and MSRV (tools/check-version.sh keeps rust-version equal),
                    deny.toml = allowed licences
 docs/              rust-core.md (plan for one Rust core, phases + open decisions), windows.md (plan for the
-                   Windows app: spikes, steps, decisions), screenshots/
+                   Windows app: spikes, steps, decisions), screenshots/ (macOS; linux/, windows/: --demo shots for the README)
 ```
 
 ## Commands
@@ -347,12 +347,15 @@ check for the Keris + its Omni); details in git history and PRs.
       the owner asks then)
 - [x] Rust core phase 9 (docs/rust-core.md, 2026-12-16): the Linux tray + window in Rust (gtk4-rs + ksni, one
       process, one binary `squire`), no Python left in the repository; release 0.10.0
-- [ ] Windows app (after the Rust migration): tray with battery levels + low-battery warning on the Rust core
-      (hidapi already covers Windows); settings window later. Device data from G-Helper (see below).
-      docs/windows.md: spikes W-A, W-B, W-C and steps 1 (squire-io + CLI), 2 (Bluetooth battery), 3 (tray) and
-      4 (zip in release.yml) done 2026-12-22, PRs #76-#79 + step 4's; 5 (settings window): WinUI 3 via
-      windows-reactor, own process, needs Windows 11, runtime not bundled (owner, 2026-12-22); done 2026-12-22; 6 (installer, Inno Setup) in
-      progress
+- [x] Windows app (docs/windows.md, 2026-12-22): tray with battery levels + low-battery warning, Bluetooth battery, CLI,
+      settings window (WinUI 3 via windows-reactor, own process, needs Windows 11, runtime not bundled), zip and
+      installer (Inno Setup). In the first release after 0.10.0
+- [ ] Windows, still open: the installer's wizard by eye, a PC without the Windows App Runtime, Windows 10, the release
+      job in CI with the installer; whether Windows' Bluetooth level follows the device (docs/windows.md, W-C).
+      Later: winget, code signing, arm64
+- [ ] Configure the buttons of mouse and keyboard (media keys, ...): a new capability in devices.json, the core and all
+      three windows. No command known yet: bytes from a source or an Armoury Crate capture first, then the owner's
+      approval (Rules)
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget
@@ -365,7 +368,9 @@ check for the Keris + its Omni); details in git history and PRs.
 - [x] Ubuntu 22.04 and Debian 12 dropped with phase 9 step 5 (owner, 2026-12-16; planned for spring 2027): the
       window needs libadwaita 1.4, so the one binary is built on ubuntu-24.04 / -arm (glibc 2.39); the install job
       runs Debian 13, Ubuntu 24.04 / 26.04, Fedora
-- [ ] Maybe "check for updates" against GitHub releases
+- [ ] Updates of Squire itself: at least a check of the newest GitHub release with a notice, maybe automatic updates (per
+      platform: the Mac app is not notarized, the Windows setup not signed, Linux has packages / a PPA). A second network
+      request: the Network rule needs the owner's decision first (when it asks, on or off by default)
 - [ ] More devices from G-Helper's `app/Peripherals/*/Models`: device facts only (names, PIDs, interface, report
       ID, DPI range, polling, zones, feature flags) into devices.json with a per-device source note, never code.
       Asked Serge / IceStormNG first: https://github.com/seerge/g-helper/discussions/6432 (2026-12-16). Imported
@@ -408,7 +413,7 @@ check for the Keris + its Omni); details in git history and PRs.
   for user captures (no serials), low-battery notice once per discharge, per-route write ordering
 
 ## Release
-Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml` (tests + builds on macOS and Linux) and creates a
+Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml` (tests + builds on macOS, Linux and Windows) and creates a
 **draft** release with fourteen files (Mac zip, .deb and .rpm for amd64 and arm64, the Windows zip and installer, each + .sha256), after every Linux
 package was installed and run on Debian 13, Ubuntu 24.04 / 26.04 and Fedora, the window included (job `install`). The owner writes "What's new" and publishes;
 never publish the draft unless asked.

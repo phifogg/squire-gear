@@ -1,7 +1,7 @@
 # Contributing to Squire
 
-Thanks for your interest! Squire is a small project for ASUS ROG keyboards and mice on Linux and
-macOS. The most helpful contribution right now is **information about devices** that Squire does not
+Thanks for your interest! Squire is a small project for ASUS ROG keyboards and mice on macOS,
+Linux and Windows. The most helpful contribution right now is **information about devices** that Squire does not
 support yet.
 
 ## Reporting a new device
@@ -19,6 +19,11 @@ Open an issue with the [**New device**](https://github.com/phifogg/squire-gear/i
      ~/Applications/Squire.app/Contents/Helpers/squire --list   # or /Applications/...
      ```
      or `cargo run -q -p squire-cli -- --list` in `rust/` of a checkout.
+   - Windows, in PowerShell with Squire installed (from the zip: `.\squire.exe --list` in its folder):
+     ```powershell
+     & "$env:LOCALAPPDATA\Programs\Squire\squire.exe" --list
+     ```
+     or `cargo run -q -p squire-cli -- --list` in `rust\` of a checkout.
 3. **Linux only:** `lsusb -d 0b05:` (one line per ASUS USB device).
 4. **What you would like to see**: battery, DPI, LED zones (and what they are called), polling rate,
    per-key lighting, ...
@@ -59,6 +64,8 @@ Pull requests are welcome; for anything bigger than a small fix, please open an 
 
 - Run the tests (no hardware needed): `cd rust && cargo test` (on Linux also `cargo test -p squire-gtk`, which
   needs the GTK 4 and libadwaita dev packages), and on macOS `cd macos && swift test`.
+  On Windows Rust needs the MSVC toolchain with the Visual Studio Build Tools (C++); run `cargo test` where `sh` is on the
+  `PATH`, for example in Git Bash.
 - Squire is read-only by default and writes only commands on a per-device allowlist. A new command, read
   or write, needs its bytes from a public source or a capture and a confirmation on a real device.
 - G-Helper is GPL-3.0 and OpenRGB GPL-2.0: use protocol facts from them only, never copy code.
