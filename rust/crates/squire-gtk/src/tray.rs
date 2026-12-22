@@ -7,7 +7,8 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
-use squire_core::battery::{Battery, DEFAULT_LOW_WARNING};
+use squire_core::battery::Battery;
+use squire_core::tray::{bolt, TEXT_STYLE};
 
 use crate::core::Model;
 
@@ -138,16 +139,9 @@ pub fn refresh_launch_at_login(path: &Path, exe: &Path) -> bool {
     }
 }
 
-/// Text style for symbols: monochrome, never colour emoji.
-const TEXT_STYLE: &str = "\u{fe0e}";
-
 fn symbol(kind: &str) -> String {
     let base = if kind == "keyboard" { "\u{2328}" } else { "\u{1f5b1}" };
     format!("{base}{TEXT_STYLE}")
-}
-
-fn bolt() -> String {
-    format!("\u{26a1}{TEXT_STYLE}")
 }
 
 /// The top bar item's state.
@@ -213,49 +207,10 @@ impl Tray {
             .join("  ")
     }
 
-    /// Menu lines of one device: name, bar + percentage, connection + warning level.
+    /// Menu lines of one device: name, bar + percentage, connection + warning level (squire-core's, shared with
+    /// the Windows tray).
     pub fn device_lines(&self, model: &Model) -> Vec<String> {
-        if self.first_poll_pending {
-            return vec![model.name.clone(), "Looking for devices…".into()];
-        }
-        let Some(b) = self.battery(&model.id) else {
-            return vec![model.name.clone(), "Not found".into()];
-        };
-        let Some(p) = b.percent else {
-            let status = match b.status.as_str() {
-                "asleep" => "Asleep / not connected",
-                "no-response" => "No response",
-                "no-access" => "No access: install the udev rule (see README)",
-                "error" => "Error",
-                other => other,
-            };
-            return vec![b.name.clone(), status.into()];
-        };
-        let warning = b.low_warning.unwrap_or(DEFAULT_LOW_WARNING);
-        let state = if b.charging {
-            " charging"
-        } else if p <= warning {
-            " low"
-        } else {
-            ""
-        };
-        // Python's round(): halves to even, so 25 % gives two blocks as in the Python tray
-        let filled = ((f64::from(p) / 10.0).round_ties_even() as usize).min(10);
-        let bar = "▰".repeat(filled) + &"▱".repeat(10 - filled);
-        let connection = crate::widgets::connection_label(&b.connection);
-        let caption = if b.connection == "bluetooth" {
-            format!("{connection} · level only, no charging state")
-        } else if b.low_warning == Some(0) {
-            format!("{connection} · no low-battery warning")
-        } else {
-            format!("{connection} · warning at {warning}%")
-        };
-        let bolt = if b.charging {
-            format!(" {}", bolt())
-        } else {
-            String::new()
-        };
-        vec![b.name.clone(), format!("{bar}  {p}%{bolt}{state}"), caption]
+        squire_core::tray::device_lines(&model.name, self.battery(&model.id), self.first_poll_pending)
     }
 }
 
