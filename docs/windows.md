@@ -1,6 +1,6 @@
 # Windows app: plan
 
-Status (2026-12-22): plan accepted by the owner, tray library decided, spike W-A done; next: spike W-B. Each step
+Status (2026-12-22): plan accepted by the owner, tray library decided, spike W-A done; spikes W-A and W-B done; next: spike W-C (Bluetooth) or step 1. Each step
 needs the owner's go, like the phases of [rust-core.md](rust-core.md).
 
 ## Goal
@@ -35,6 +35,8 @@ controls (G-Helper covers ASUS laptops).
 5. **Coexistence with Armoury Crate**: AC's services hold the same HID collections and poll the devices. Every
    opener gets every reply (the ratbagd problem on Linux). Spike W-B measures it; possible answers: the echo
    search already ignores foreign replies, a hint in `--debug` when AC runs, or "close AC" in the README.
+   Answered by W-B (2026-12-22): no foreign replies and no failed read with AC's services running, its app open and
+   in use, or its services stopped. Nothing needed beyond the echo search.
 
 ### Tray: tray-icon vs. own Win32 code
 | | `tray-icon` (+ `muda`) | own code on `windows` |
@@ -79,6 +81,44 @@ PowerShell's name). Decided in step 3.
   2. `hid-spike --debug`: one battery read of both devices (only the approved `12 01` / `12 07`), with each reply.
   3. `hid-spike --repeat 60`: stability and memory.
   Each with Armoury Crate's services running and stopped, via the Omni and on the cable.
+  Results via the Omni (owner, 2026-12-22, firmware keyboard 05.00.13 / mouse 01.00.10 / receiver 07.00.08):
+  - `--list`: the Omni's interface 2 = three paths (Col01 ff02, Col02 ff00, Col03 ff01), only these are used;
+    interfaces 0, 3 (input collections and vendor pages ffc0..ffc2) and 4 are never opened. Also listed: `0b05:1939`
+    "AURA LED Controller" (the motherboard's, page ff72), never opened.
+  - Each collection takes only its own report ID: ff02 = 01, ff00 = 02 (keyboard), ff01 = 03 (mouse). A write with
+    another report ID fails at once (hidapi gives an empty error text), so the spike's in-order search costs one
+    failed write for the keyboard and two for the mouse per read. Step 1: pick the collection by usage page from
+    the report ID (02 -> ff00, 03 -> ff01) instead of trying each one.
+  - 64-byte writes (report ID + command) work; replies carry the report ID at [0] like hidapi on macOS. Keyboard
+    `02 12 01 00 00 00 50 03 01 00 14 50 ec 0f`: 80 %, sleep 5 min, not charging, warning 20 %, 4076 mV ([7] = 01,
+    not documented). Mouse `03 12 07 00 00 57 02 14 c2 0f 00`: 87 %, power-off 3 min, warning 20 %, 4034 mV.
+  - Shared open works and no foreign replies or `ff aa` arrived, also with the Armoury Crate app open and in use
+    (owner clicking through it during the run): results unchanged.
+  - `--repeat 60`: 60/60 with both values, 236..314 ms per read, rss 5364 -> 5732 KB (no growth trend).
+  Keyboard on the cable (owner, 2026-12-22, mouse still via the Omni):
+  - `--list`: `1b04` has five interfaces; only iface 1 (one collection, ff00) is used. Iface 0 and 3 (keyboard
+    input), iface 2 (000c, 0001 and vendor ffc0 in one interface) and iface 4 (0059) are never opened.
+  - The 65-byte unnumbered write (`00 12 01`, padded) works; the reply has no report ID (echo at [0]), like hidapi on
+    macOS: `12 01 00 00 00 50 03 01 01 14 50 3a 10`: 80 %, charging ([8] = 01), sleep 5 min, warning 20 %,
+    [11..12] = 4154 mV while charging. [7] = 01 again, as via the Omni. The cable route is tried first and answers,
+    so no write to the Omni goes out for the keyboard.
+  Mouse on the cable (owner, 2026-12-22, keyboard back on the Omni):
+  - `--list`: `1c0c` has two interfaces. Iface 0 = one collection, ff01: used. Iface 2 mixes 000c, 0001/0080,
+    vendor ffc1 and a keyboard collection (0001/0006): never opened. On Windows iface 0 holds no input collection,
+    a hint for the open Linux question whether the Keris' iface 0 hidraw node is vendor-only (not proof).
+  - The unnumbered 65-byte write works; reply without report ID: `12 07 00 00 57 02 14 6b 10 01`: 87 %, power-off
+    3 min, warning 20 %, [7..8] = 4203 mV, charging ([9] = 01). The cable is tried first, so the Omni gets no
+    mouse write.
+  `--repeat 60` per cable (the other device via the Omni): mouse on the cable 60/60, 257..327 ms, rss 5368 ->
+  5684 KB; keyboard on the cable 60/60, 287..345 ms, rss 5368 -> 5672 KB. No missed read, no growth trend.
+  Armoury Crate's services stopped (keyboard on the cable, mouse via the Omni): `--debug` and `--repeat 60` the
+  same, 60/60, 301..351 ms after a first read of ~500 ms (also in the single `--debug` run; a cold first open, not
+  seen with AC's services running), rss 5368 -> 5660 KB.
+  **W-B conclusion** (done 2026-12-22): hidapi works on Windows for both routes, with or without Armoury Crate,
+  no foreign replies, no leak. For step 1: open only the vendor collection of the protocol's interface, and on the
+  Omni pick it by usage page from the report ID (02 -> ff00, 03 -> ff01) instead of trying each; write 64 bytes
+  numbered / 65 unnumbered as on macOS; replies keep the report ID only when numbered. Decision 5 (coexistence with
+  AC) needs no hint or workaround.
 - **W-C, Bluetooth**: both devices paired directly with Windows: does `DEVPKEY_Bluetooth_Battery` carry the level,
   does it follow the device's value, and does a GATT read of 2A19 work while Windows' HID driver holds the device.
   Answers decision 2.
