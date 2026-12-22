@@ -1,7 +1,7 @@
 # Windows app: plan
 
 Status (2026-12-22): plan accepted by the owner, tray library decided, spikes W-A, W-B and W-C done (W-C: one
-recheck open), step 1 done; next: step 2. Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
+recheck open), steps 1 and 2 done; next: step 3. Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
 
 ## Goal
 A Windows tray app for ROG peripherals on desktops and non-ASUS machines (CLAUDE.md, Direction): battery level and
@@ -155,6 +155,14 @@ PowerShell's name). Decided in step 3.
    `BTHLE\DEV_<address>` node (CfgMgr32, decision 2) whose service nodes carry `VID&020B05_PID&<pid>`, only when a
    device has no HID value, mapped by the Bluetooth PIDs from devices.json; no charging state over Bluetooth; the level rule from squire-core (`gatt_battery`,
    like BlueZ). Owner test: both devices via Bluetooth.
+   Done 2026-12-22 (branch windows-step2): squire-io `windows_bt` lists the present `BTHLEDEVICE` service nodes
+   (CfgMgr32 via windows-sys), takes vendor, pid and address from their ids, and reads the parent `BTHLE\DEV_...`
+   node's status and battery. Windows keeps a paired device's node "present" and its last level after it has left
+   Bluetooth (receiver or off): spike follow-up showed `DN_DEVICE_DISCONNECTED` (0x02000000 in the node status) is
+   the bit that flips when the device connects, so only nodes without it count. `squire --debug` logs both cases.
+   On the owner's PC: Keris on Bluetooth, Falchion on the Omni -> `Keris 87% (bluetooth, ok)`, `Falchion 80% (omni,
+   ok)`, the Falchion's stale Bluetooth level ignored; `--list` shows the Bluetooth line; `--json` raw
+   `BTHLE\DEV_<address> Battery=87`.
 3. **The tray** (`squire-win`, binary `squire-tray.exe`): icon (the shield, light / dark taskbar), tooltip
    "Keyboard 78 %, Mouse 80 % (charging)" (the Windows tray has no label next to the icon), the menu with each
    device's lines (the same text as the Linux tray; shared code moves from squire-gtk into squire-core where it

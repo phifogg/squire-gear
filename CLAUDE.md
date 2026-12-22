@@ -216,7 +216,9 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   or subscribes; no charging flag or warning level. macOS: CBCentralManager (permission prompt) is created only when
   IOKit lists a Bluetooth PID. Linux: BlueZ's `org.bluez.Battery1` via `busctl --json=short call org.bluez /
   org.freedesktop.DBus.ObjectManager GetManagedObjects`, only when a device has no HID value, mapped by Modalias
-  `usb:v0B05p1B08` / `p1C0F`. HID values win over Bluetooth. The vendor service FFF0 (FFF1 write, FFF2 / FFF4
+  `usb:v0B05p1B08` / `p1C0F`. Windows: `DEVPKEY_Bluetooth_Battery` of the `BTHLE\DEV_<address>` node (squire-io
+  windows_bt, CfgMgr32), pid from its `BTHLEDEVICE` service nodes, only without `DN_DEVICE_DISCONNECTED` (Windows
+  keeps a stale level after the device leaves). HID values win over Bluetooth. The vendor service FFF0 (FFF1 write, FFF2 / FFF4
   read+notify) is probably the command channel: never send anything there until captured from AC.
 - Only open vendor-defined HID collections (usage page >= 0xFF00), never keyboard/mouse input collections. Linux: a
   hidraw node is a whole interface, opened only if *every* top-level collection is vendor-defined (Omni iface 3
@@ -324,8 +326,8 @@ check for the Keris + its Omni); details in git history and PRs.
       process, one binary `squire`), no Python left in the repository; release 0.10.0
 - [ ] Windows app (after the Rust migration): tray with battery levels + low-battery warning on the Rust core
       (hidapi already covers Windows); settings window later. Device data from G-Helper (see below).
-      docs/windows.md: spikes W-A, W-B, W-C and step 1 (squire-io + CLI on Windows, tested) done 2026-12-22, branch
-      windows-step1
+      docs/windows.md: spikes W-A, W-B, W-C and steps 1 (squire-io + CLI) and 2 (Bluetooth battery) done and
+      tested 2026-12-22, branches windows-step1, windows-step2
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget

@@ -155,12 +155,16 @@ pub struct Args {
     pub save: bool,
 }
 
-/// The Bluetooth levels BlueZ holds (Linux; none elsewhere: the Mac app reads them through CoreBluetooth).
+/// The Bluetooth levels the OS holds: BlueZ's on Linux, Windows' own on Windows; none on macOS (the Mac app reads
+/// them through CoreBluetooth).
 fn read_bluetooth(registry: &Registry, log: &dyn Fn(&str)) -> Vec<Battery> {
-    if !cfg!(target_os = "linux") {
+    let results = if cfg!(target_os = "linux") {
+        parse_bluez_objects(&squire_io::bluez::bluez_objects(log), registry)
+    } else if cfg!(windows) {
+        squire_io::windows_bt::batteries(&squire_io::windows_bt::connected(registry.vendor_id(), log), registry)
+    } else {
         return Vec::new();
-    }
-    let results = parse_bluez_objects(&squire_io::bluez::bluez_objects(log), registry);
+    };
     for b in &results {
         log(&format!(
             "[{}] bluetooth: {} -> {} ({})",
@@ -190,7 +194,7 @@ fn list_devices(registry: &Registry, transport: &dyn SystemTransport, log: &dyn 
             path_repr(&info.path)
         );
     }
-    // Bluetooth (Linux: what BlueZ already holds; sends nothing to the device)
+    // Bluetooth (what BlueZ / Windows already holds; sends nothing to the device)
     for b in read_bluetooth(registry, log) {
         let pid = registry
             .by_id(&b.device)
