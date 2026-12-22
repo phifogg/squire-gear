@@ -8,13 +8,12 @@ use adw::prelude::*;
 use squire_core::capabilities::kb_lighting::LightingValue;
 use squire_core::settings::KeyboardSettings;
 
-use crate::pages::keyboard_logic::{self as logic, GRADIENT_EFFECTS, OFF, OPTION_EFFECTS, PER_KEY, SECOND_COLOUR};
+use crate::pages::keyboard_logic::{
+    self as logic, GRADIENT_EFFECTS, OFF, OPTION_EFFECTS, PER_KEY, PER_KEY_NOTE, SECOND_COLOUR,
+};
+use crate::pages::KeyboardPage;
 use crate::widgets::{self, combo_row, value_row};
 use crate::window::Window;
-
-/// Shown while per-key colours are chosen.
-const PER_KEY_NOTE: &str = "The keyboard cannot store per-key colors: they are lost when it is switched off, and its \
-own profile switching is blocked until then. Save them as a preset in Squire to reuse them.";
 
 /// A lighting field a choice row sets.
 #[derive(Clone, Copy)]
@@ -77,14 +76,7 @@ impl Window {
         let choices = caps.effect_choices();
         let group = adw::PreferencesGroup::builder()
             .title("Lighting")
-            .description(format!(
-                "The keyboard reports its effect but not its color or brightness. {}",
-                if known {
-                    "Shown: what Squire last saved to this profile."
-                } else {
-                    "Squire has not saved a color to this profile, so Apply sends exactly what you set here."
-                }
-            ))
+            .description(logic::lighting_note(known))
             .build();
         if !caps.writes(k.light_mode.as_deref()) {
             let row = value_row("On the keyboard", &logic::effect_name(k.light_mode.as_deref()));
@@ -265,40 +257,18 @@ impl Window {
 
     /// A lighting edit; `rerender`: rows appear or go with it.
     fn edit_light(self: &Rc<Self>, device: &str, rerender: bool, change: impl FnOnce(&mut LightingValue)) {
-        self.edit_keyboard(device, rerender, |page, k| {
-            let (caps, known) = (page.caps, page.known.clone());
-            if let Err(e) = page.pending.edit_light(&caps, k, known.as_ref(), change) {
-                eprintln!("squire-gear: lighting not changed: {e}");
-            }
-        });
+        self.edit_keyboard(device, rerender, |page, k| page.edit_light(k, change));
     }
 
     /// An effect chosen in the effect row.
     fn choose_effect(self: &Rc<Self>, device: &str, effect: &str) {
         let effect = effect.to_owned();
-        self.edit_keyboard(device, true, move |page, k| {
-            let (caps, known) = (page.caps, page.known.clone());
-            if page.per_key_mode() {
-                // leaving per-key colours: the effect is sent even if it is the one Squire knows
-                page.pending.keys = None;
-                let _ = page.pending.edit_light(&caps, k, known.as_ref(), |l| l.effect = effect);
-                if page.pending.light.is_none() && page.keys_active.is_some() {
-                    page.pending.light = logic::light_start(&caps, k, known.as_ref());
-                }
-                return;
-            }
-            let _ = page.pending.edit_light(&caps, k, known.as_ref(), |l| l.effect = effect);
-        });
+        self.edit_keyboard(device, true, move |page, k| page.choose_effect(k, &effect));
     }
 
     /// "Per-key colors" chosen in the effect row.
     fn select_per_key(self: &Rc<Self>, device: &str) {
-        self.edit_keyboard(device, true, |page, k| {
-            if !page.per_key_mode() {
-                let (caps, active) = (page.caps, page.keys_active.clone());
-                page.pending.select_per_key(&caps, k, active.as_ref(), "#000000");
-            }
-        });
+        self.edit_keyboard(device, true, KeyboardPage::start_per_key);
     }
 
     /// A choice row for one lighting field.

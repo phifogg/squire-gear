@@ -72,10 +72,12 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    portable parts (icon, settings) build and test everywhere), squire-core tray.rs = the trays' text
                    (device lines, tooltip) shared with squire-gtk;
                    squire-winui (Windows settings window, squire-settings.exe, its own process: WinUI 3 via
-                   windows-reactor, version pinned, needs the installed Windows App Runtime 2; read-only so far;
-                   window.rs = the whole window, rows.rs, picture.rs = SVG to PNG with resvg, win.rs, options.rs),
+                   windows-reactor, version pinned, needs the installed Windows App Runtime 2; window.rs =
+                   state, stage, apply bar, dialogs; editors.rs = the editors as data (rows, changes; no WinUI, tested
+                   everywhere), controls.rs draws them; picture.rs = SVG to PNG with resvg, win.rs, options.rs),
                    squire-ui (the settings window without its toolkit, for squire-gtk and the Windows window: core.rs =
-                   reads, Apply, Show bytes, --demo; pages/ = page state (Page, MousePage, KeyboardPage), logic, wording; drawings/ = SVG + stage layout;
+                   reads, Apply, Show bytes, --demo; pages/ = page state (Page, MousePage, KeyboardPage), apply.rs (run
+                   and result of Apply), logic, wording; drawings/ = SVG + stage layout;
                    built and tested everywhere),
                    squire-gtk (phase 9: library, the Linux tray (ksni) + window (gtk4-rs + libadwaita 1.4) in one
                    process, app id io.github.phifogg.Squire; `run(args)`: `--app` = tray + window, `--tray` = tray
@@ -113,10 +115,10 @@ cd rust && cargo run -q -p squire-cli --features gui -- --app | --tray | --windo
 [BEFORE=DIR] tools/linux-ui-screenshots.sh [OUT] [VIEW ...]   # every --demo view of the window (default linux/dist/)
 ./linux/install.sh [--no-udev] [--no-start]        # needs cargo + libgtk-4-dev, libadwaita-1-dev (builds `squire`)
 linux/build-packages.sh deb                    # local .deb -> linux/dist/
-# Windows (MSVC toolchain + VS Build Tools C++; docs/windows.md): CLI + tray, settings window read-only so far
+# Windows (MSVC toolchain + VS Build Tools C++; docs/windows.md): CLI, tray, settings window
 cd rust && cargo run -q -p squire-cli -- --list | --debug | --settings [--json] | --keyboard-settings [--json]   # read-only
 cd rust && cargo run -q -p squire-win            # the tray (one instance; Quit in its menu)
-cd rust && cargo run -q -p squire-winui -- [--demo] [--plain] [--debug] [--screenshot PATH [keyboard|ZONE]]   # settings window (read-only)
+cd rust && cargo run -q -p squire-winui -- [--demo] [--plain] [--debug] [--screenshot PATH [keyboard|ZONE [edit [perkey|rainbow|raindrop]] [nobytes]]]   # settings window
 powershell -File windows/build-zip.ps1         # the release zip -> windows/dist/ (BUILD_SUFFIX or tools/build-id.sh)
 ```
 On Linux the Rust parts apply (squire-gtk needs the GTK 4 + libadwaita dev packages); `macos/` needs macOS + Xcode

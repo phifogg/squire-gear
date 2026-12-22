@@ -1,12 +1,15 @@
 //! The command line.
 
-/// `--screenshot PATH [ZONE]`: save the window as PNG and quit.
+/// `--screenshot PATH [ZONE [edit [perkey|rainbow|raindrop]] [nobytes]]`: save the window as PNG and quit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Screenshot {
     /// Where the PNG goes.
     pub path: String,
     /// `keyboard`, or a zone of either page (`logo`, `dpi`, `kb_power`, ...); `None`: the window as it opens.
     pub zone: Option<String>,
+    /// `edit`: a sample edit, not sent, with its bytes; `perkey`, `rainbow`, `raindrop`: which one on the keyboard;
+    /// `nobytes`.
+    pub flags: Vec<String>,
 }
 
 /// The switches the window takes.
@@ -35,7 +38,8 @@ impl Options {
                 "--screenshot" => {
                     let path = args.next().ok_or("--screenshot needs a path")?;
                     let zone = args.next_if(|a| !a.starts_with("--"));
-                    options.screenshot = Some(Screenshot { path, zone });
+                    let flags = std::iter::from_fn(|| args.next_if(|a| !a.starts_with("--"))).collect();
+                    options.screenshot = Some(Screenshot { path, zone, flags });
                 }
                 other => return Err(format!("unknown option {other}")),
             }
@@ -63,6 +67,10 @@ mod tests {
             parse("--screenshot a.png --demo").unwrap().screenshot.unwrap().zone,
             None
         );
+        let shot = parse("--screenshot a.png keyboard edit perkey --demo")
+            .unwrap()
+            .screenshot;
+        assert_eq!(shot.unwrap().flags, ["edit", "perkey"]);
         assert!(parse("--screenshot").is_err());
         assert!(parse("--apply").is_err());
     }

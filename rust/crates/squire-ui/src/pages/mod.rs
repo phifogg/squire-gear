@@ -3,6 +3,7 @@
 //! read back, one save with the last saved one, and only if all of them matched. Below: pending edits, what Apply
 //! writes, the wording.
 
+pub mod apply;
 pub mod board;
 pub mod firmware;
 pub mod keyboard;
@@ -169,6 +170,16 @@ impl Page {
         match self {
             Self::Keyboard(_) => keyboard::KeyboardPage::success_title(work),
             Self::Mouse(_) => format!("Saved to the {}", self.noun()),
+        }
+    }
+
+    /// `--screenshot … ZONE edit [flags]`: a sample edit, not sent. True when it was made (once: a page with edits
+    /// is left alone).
+    pub fn demo_edit(&mut self, s: &Settings, zone: &str, flags: &[String]) -> bool {
+        match (self, s) {
+            (Self::Mouse(p), Settings::Mouse(s)) => p.demo_edit(s, zone),
+            (Self::Keyboard(p), Settings::Keyboard(k)) => p.demo_edit(k, flags),
+            _ => false,
         }
     }
 

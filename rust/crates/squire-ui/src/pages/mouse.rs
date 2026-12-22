@@ -1,5 +1,6 @@
 //! The state of a mouse page: the zone shown and the edits not sent yet.
 
+use squire_core::edit::Edit;
 use squire_core::settings::MouseSettings;
 
 use super::mouse_logic::{self as logic, MouseCaps, Pending};
@@ -44,6 +45,40 @@ impl MousePage {
                 })
             })
             .collect()
+    }
+
+    /// A sample edit to `zone`, unless something is pending there already.
+    pub fn demo_edit(&mut self, s: &MouseSettings, zone: &str) -> bool {
+        if self.pending.leds.contains_key(zone) || !self.pending.other.is_empty() {
+            return false;
+        }
+        let (caps, pending) = (&self.caps, &mut self.pending);
+        match zone {
+            z if caps.is_led(z) => pending.edit(caps, s, z, |l| {
+                l.mode = "static".into();
+                l.brightness = 100;
+                l.color = "#3d8bff".into();
+            }),
+            "dpi" => {
+                let edit = Edit::Dpi {
+                    stage: 3,
+                    dpi: 700,
+                    color: s.dpi_colors.get(2).cloned(),
+                };
+                pending.edit_other(s, "dpi_3", edit);
+                pending.edit_stages(caps, s, Some(3), None);
+            }
+            "sensor" => pending.edit_other(s, "liftoff", Edit::Liftoff { liftoff: "high".into() }),
+            "power" => {
+                let edit = Edit::Power {
+                    off_minutes: Some(10),
+                    low_warning: 30,
+                };
+                pending.edit_other(s, "power", edit);
+            }
+            _ => return false,
+        }
+        true
     }
 
     /// A written change becomes the value read.

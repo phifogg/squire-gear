@@ -85,6 +85,92 @@ impl KeyboardPage {
         self.pending.paint(&self.caps, k, active.as_ref(), &all);
     }
 
+    /// A lighting edit; a value the core refuses is logged and changes nothing.
+    pub fn edit_light(&mut self, k: &KeyboardSettings, change: impl FnOnce(&mut LightingValue)) {
+        if let Err(e) = self.pending.edit_light(&self.caps, k, self.known.as_ref(), change) {
+            eprintln!("squire-gear: lighting not changed: {e}");
+        }
+    }
+
+    /// An effect chosen in the effect row.
+    pub fn choose_effect(&mut self, k: &KeyboardSettings, effect: &str) {
+        let leaving = self.per_key_mode();
+        if leaving {
+            self.pending.keys = None;
+        }
+        self.edit_light(k, |l| l.effect = effect.to_owned());
+        // leaving per-key colours: the effect is sent even if it is the one Squire knows
+        if leaving && self.pending.light.is_none() && self.keys_active.is_some() {
+            self.pending.light = logic::light_start(&self.caps, k, self.known.as_ref());
+        }
+    }
+
+    /// "Per-key colors" chosen in the effect row.
+    pub fn start_per_key(&mut self, k: &KeyboardSettings) {
+        if !self.per_key_mode() {
+            self.pending
+                .select_per_key(&self.caps, k, self.keys_active.as_ref(), "#000000");
+        }
+    }
+
+    /// Every key in one colour.
+    pub fn fill(&mut self, k: &KeyboardSettings, color: &str) {
+        let all: Keys = self
+            .caps
+            .key_ids(k.iso)
+            .into_iter()
+            .map(|id| (id, color.to_owned()))
+            .collect();
+        self.paint(k, &all);
+    }
+
+    /// A preset chosen in the list: its colours on every key (keys it leaves out go dark).
+    pub fn load_preset(&mut self, k: &KeyboardSettings, name: &str, keys: &Keys) {
+        if self.preset.as_deref() != Some(name) {
+            self.preset = Some(name.into());
+            let full = logic::full_keys(&self.caps, k, keys);
+            self.paint(k, &full);
+        }
+    }
+
+    /// A sample lighting edit (`edit`, with `perkey`, `rainbow` or `raindrop`), unless one is pending already.
+    pub fn demo_edit(&mut self, k: &KeyboardSettings, flags: &[String]) -> bool {
+        let has = |f: &str| flags.iter().any(|a| a == f);
+        if self.pending.light.is_some() || self.pending.keys.is_some() {
+            return false;
+        }
+        self.selected = "kb_light".into();
+        if has("perkey") {
+            self.start_per_key(k);
+            let name = "Fixed rainbow"; // the built-in preset, as the Mac demo loads it
+            let (presets, _) = crate::core::key_presets(self.caps.id(), k.iso);
+            if let Some((_, keys)) = presets.into_iter().find(|(n, _)| n == name) {
+                self.load_preset(k, name, &keys);
+            }
+        } else if has("rainbow") {
+            self.edit_light(k, |l| {
+                l.effect = "rainbow".into();
+                l.gradient = Some("sunset".into());
+                l.direction = Some("left".into());
+            });
+        } else if has("raindrop") {
+            self.edit_light(k, |l| {
+                l.effect = "raindrop".into();
+                l.mode = Some("double".into());
+                l.color = Some("#3d8bff".into());
+                l.color2 = Some("#ff00ff".into());
+                l.background = Some("#1bff00".into());
+            });
+        } else {
+            self.edit_light(k, |l| {
+                l.effect = "static".into();
+                l.brightness = 80;
+                l.color = Some("#3d8bff".into());
+            });
+        }
+        true
+    }
+
     /// Apply's writes: the saved ones first (the last carries `50 55`), per-key colours after them, never saved.
     pub fn work(&self) -> Vec<Work> {
         self.pending

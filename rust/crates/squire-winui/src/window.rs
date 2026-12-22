@@ -1,32 +1,33 @@
 //! The window (WinUI 3 through windows-reactor), laid out like the Linux and Mac ones: devices on the left, the
-//! selected device drawn in the middle with clickable zones, the zone's values on the right. One component holds the
-//! state and describes the whole window after every message; reads run on a worker thread. It only reads: nothing here
-//! calls `core::write`.
+//! selected device drawn in the middle with clickable zones, the zone's editor on the right with the apply bar below
+//! it. One component holds the state and describes the whole window after every message; reads and Apply run on a
+//! worker thread. Only Apply writes, on its button and never in the demo.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::Mutex;
 use std::time::Duration;
 
 use squire_core::battery::Battery;
+use squire_core::session::WriteResult;
 use squire_core::settings::{KeyboardSettings, MouseSettings, Settings};
 use squire_ui::core::{self, status_of, Model, Reading};
 use squire_ui::drawings::{self, keyboard as kb_drawing, mouse as mouse_drawing};
 use squire_ui::pages::keyboard::KeyboardPage;
 use squire_ui::pages::mouse::MousePage;
-use squire_ui::pages::{self, keyboard_logic, mouse_logic, Page};
+use squire_ui::pages::{self, apply, keyboard_logic, mouse_logic, Page, Work};
 use windows_reactor::*;
 
+use crate::controls::Rows;
+use crate::editors::{self, Change, Row};
 use crate::options::Options;
 use crate::picture;
-use crate::rows::{self, Row};
 use crate::win;
 
 /// The window's title; a second start finds the open window by it.
 pub const TITLE: &str = "Squire Settings";
-/// Until the editors come: the banner of a device whose settings were read.
-const READ_ONLY: &str = "Shown only: this version of the window cannot change settings yet.";
 /// The right column's width.
-const INSPECTOR_W: f64 = 360.0;
+const INSPECTOR_W: f64 = 380.0;
 /// A card's height (title and one line).
 const CARD_H: f64 = 54.0;
 /// The drawings' pixels per unit: sharp up to 200 % display scaling.
@@ -36,9 +37,15 @@ const ICON_KEYBOARD: &str = "\u{E92E}";
 const ICON_MOUSE: &str = "\u{E962}";
 const ICON_REFRESH: &str = "\u{E72C}";
 
-/// Open the window; returns when it is closed. An error is Windows' code and its text.
+/// Held while Apply writes: closing the window must not end the program between a write and its save.
+static WRITING: Mutex<()> = Mutex::new(());
+
+/// Open the window; returns when it is closed and nothing is being written any more. An error is Windows' code and its
+/// text.
 pub fn run(options: Options) -> Result<(), (i32, String)> {
-    App::run_component::<SettingsWindow>(options).map_err(|e| (e.code().0, e.to_string()))
+    let result = App::run_component::<SettingsWindow>(options).map_err(|e| (e.code().0, e.to_string()));
+    drop(WRITING.lock());
+    result
 }
 
 /// What happened.
@@ -52,12 +59,49 @@ pub enum Message {
     Device(String),
     /// A zone or card of the page shown.
     Zone(String),
+    /// A change made in an editor of the device: pending, not sent.
+    Edit(String, Change),
+    /// A click or drag on the keyboard drawing while per-key colours are edited (drawing coordinates).
+    Paint(f64, f64),
+    /// A control reported something that changes nothing.
+    Nothing,
+    /// Drop the pending edits of the page shown.
+    Revert,
+    /// Write the pending edits of the page shown.
+    Apply,
+    /// Apply finished: the device, what was to be written, what came of it.
+    Applied(String, Vec<Work>, Vec<WriteResult>),
+    /// The message above the page has been there long enough (or was closed).
+    ToastOver,
+    /// Alt was pressed: offer "Show bytes".
+    Alt,
+    /// "Show bytes" switched.
+    ShowBytes(bool),
+    /// "Save as…" of the key presets.
+    AskPresetName,
+    /// The name typed there.
+    PresetName(String),
+    /// "Delete" of the key presets.
+    AskDeletePreset,
+    /// The dialog was answered.
+    Answered(ContentDialogResult),
     /// Ask for the native window (again, until it is there).
     Opening,
     /// The native window exists.
     Opened(isize),
     /// `--screenshot`: take it now.
     Capture,
+}
+
+/// The dialog open over the window.
+#[derive(Clone)]
+enum Dialog {
+    /// Changes that did not go through, one line each.
+    NotApplied(String),
+    /// The name for a key preset.
+    SavePreset(String),
+    /// Delete this key preset?
+    DeletePreset(String),
 }
 
 /// The state behind the window.
@@ -75,13 +119,22 @@ pub struct SettingsWindow {
     opening: Option<ComponentTimer>,
     /// `--screenshot`'s delay.
     capturing: Option<ComponentTimer>,
+    /// Apply is running: no edit, no read until it is done.
+    applying: bool,
+    /// "Show bytes" is offered (Alt was pressed, until the window closes).
+    bytes_unlocked: bool,
+    show_bytes: bool,
+    /// The short message above the page: good news or not.
+    toast: Option<(bool, String)>,
+    toasting: Option<ComponentTimer>,
+    dialog: Option<Dialog>,
     /// The last drawing: its SVG and the picture, so an unchanged one is not drawn again.
     drawing: RefCell<Option<(String, EncodedImage)>>,
 }
 
 impl SettingsWindow {
     fn refresh(&mut self, cx: &ComponentContext<Self>) {
-        if self.loading {
+        if self.loading || self.applying {
             return;
         }
         self.loading = true;
@@ -111,6 +164,106 @@ impl SettingsWindow {
         }
     }
 
+    /// The page shown with its settings, when they were read.
+    fn shown(&mut self) -> Option<(&str, &mut Page, &mut Settings)> {
+        let id = self.device.as_deref()?;
+        Some((id, self.pages.get_mut(id)?, self.reading.settings.get_mut(id)?))
+    }
+
+    fn edit(&mut self, device: &str, change: Change) {
+        if self.applying {
+            return; // what is being written must stay what the page says
+        }
+        if let (Some(page), Some(s)) = (self.pages.get_mut(device), self.reading.settings.get(device)) {
+            editors::change(page, s, change);
+        }
+    }
+
+    fn paint(&mut self, x: f64, y: f64) {
+        let Some((id, Page::Keyboard(page), Settings::Keyboard(k))) = self.shown() else {
+            return;
+        };
+        if let Some(key) = kb_drawing::key_at(&page.caps, k, x, y) {
+            let id = id.to_owned();
+            self.edit(&id, Change::PaintKey(key));
+        }
+    }
+
+    fn apply(&mut self, cx: &ComponentContext<Self>) {
+        if self.applying || self.loading {
+            return;
+        }
+        let Some((device, page, s)) = self.shown() else { return };
+        let (device, work) = (device.to_owned(), apply::ordered(page.work(s)));
+        if work.is_empty() {
+            return;
+        }
+        self.applying = true;
+        let demo = self.options.demo;
+        cx.spawn_background(move |_| {
+            let _writing = WRITING.lock();
+            let results = apply::write_all(&device, &work, demo);
+            Message::Applied(device, work, results)
+        });
+    }
+
+    fn applied(&mut self, cx: &ComponentContext<Self>, device: &str, work: &[Work], results: &[WriteResult]) {
+        self.applying = false;
+        let (Some(page), Some(s)) = (self.pages.get_mut(device), self.reading.settings.get_mut(device)) else {
+            return;
+        };
+        match apply::finish(page, s, work, results) {
+            Ok(done) if self.options.demo => self.toast(cx, true, format!("{done} (demo, nothing sent)")),
+            Ok(done) => self.toast(cx, true, done),
+            Err(lines) => self.dialog = Some(Dialog::NotApplied(lines.join("\n"))),
+        }
+    }
+
+    fn toast(&mut self, cx: &ComponentContext<Self>, good: bool, text: String) {
+        self.toast = Some((good, text));
+        self.toasting = Some(cx.set_timeout(Duration::from_secs(5), Message::ToastOver));
+    }
+
+    /// The name offered for a new key preset: the chosen one, if it is the user's own.
+    fn ask_preset_name(&mut self) {
+        let Some((id, Page::Keyboard(page), Settings::Keyboard(k))) = self.shown() else {
+            return;
+        };
+        let (_, builtin) = core::key_presets(id, k.iso);
+        let name = page.preset.clone().filter(|p| !builtin.contains(p)).unwrap_or_default();
+        self.dialog = Some(Dialog::SavePreset(name));
+    }
+
+    fn answered(&mut self, cx: &ComponentContext<Self>, answer: ContentDialogResult) {
+        let dialog = self.dialog.take();
+        if answer != ContentDialogResult::Primary {
+            return;
+        }
+        let Some((id, Page::Keyboard(page), Settings::Keyboard(k))) = self.shown() else {
+            return;
+        };
+        match dialog {
+            Some(Dialog::SavePreset(name)) => {
+                let name = name.trim();
+                if name.is_empty() {
+                    return;
+                }
+                match core::save_key_preset(id, name, &page.current_keys(k)) {
+                    Ok(()) => {
+                        page.preset = Some(name.into());
+                        self.toast(cx, true, format!("Preset “{name}” saved in Squire"));
+                    }
+                    Err(e) => self.toast(cx, false, format!("Not saved: {e}")),
+                }
+            }
+            Some(Dialog::DeletePreset(name)) => {
+                core::delete_key_preset(id, &name);
+                page.preset = None;
+            }
+            _ => {}
+        }
+    }
+
     /// `--screenshot PATH ZONE`: the page and card of `zone`.
     fn show_zone(&mut self, zone: &str) {
         let has_zone = |page: &Page| match page {
@@ -131,6 +284,20 @@ impl SettingsWindow {
             }
             None => eprintln!("squire: no zone {zone}, the window as it opens"),
         }
+    }
+
+    /// `--screenshot PATH ZONE edit`: a sample edit, not sent.
+    fn demo_edit(&mut self, zone: &str, flags: &[String]) {
+        let has = |f: &str| flags.iter().any(|a| a == f);
+        if !has("edit") {
+            return;
+        }
+        if let Some((_, page, s)) = self.shown() {
+            page.demo_edit(s, zone, flags);
+        }
+        self.bytes_unlocked = true;
+        // per-key: the editor's rows instead of the bytes
+        self.show_bytes = !has("nobytes") && !has("perkey");
     }
 
     /// Save the window as PNG and quit (off the UI thread, which has to answer meanwhile).
@@ -181,6 +348,12 @@ impl Component for SettingsWindow {
             window: 0,
             opening: None,
             capturing: None,
+            applying: false,
+            bytes_unlocked: false,
+            show_bytes: false,
+            toast: None,
+            toasting: None,
+            dialog: None,
             drawing: RefCell::new(None),
         };
         this.refresh(cx);
@@ -196,6 +369,7 @@ impl Component for SettingsWindow {
                 if let Some(shot) = self.options.screenshot.clone() {
                     if let Some(zone) = &shot.zone {
                         self.show_zone(zone);
+                        self.demo_edit(zone, &shot.flags);
                     }
                     // time to lay out, load the picture and finish WinUI's entrance animations
                     self.capturing = Some(cx.set_timeout(Duration::from_millis(1200), Message::Capture));
@@ -203,6 +377,33 @@ impl Component for SettingsWindow {
             }
             Message::Device(id) => self.device = Some(id),
             Message::Zone(zone) => self.select_zone(&zone),
+            Message::Edit(device, change) => self.edit(&device, change),
+            Message::Paint(x, y) => self.paint(x, y),
+            Message::Nothing => {}
+            Message::Revert => {
+                if !self.applying {
+                    if let Some((_, page, _)) = self.shown() {
+                        page.revert();
+                    }
+                }
+            }
+            Message::Apply => self.apply(cx),
+            Message::Applied(device, work, results) => self.applied(cx, &device, &work, &results),
+            Message::ToastOver => self.toast = None,
+            Message::Alt => self.bytes_unlocked = true,
+            Message::ShowBytes(on) => self.show_bytes = on,
+            Message::AskPresetName => self.ask_preset_name(),
+            Message::PresetName(name) => {
+                if let Some(Dialog::SavePreset(typed)) = &mut self.dialog {
+                    *typed = name;
+                }
+            }
+            Message::AskDeletePreset => {
+                if let Some((_, Page::Keyboard(page), _)) = self.shown() {
+                    self.dialog = page.preset.clone().map(Dialog::DeletePreset);
+                }
+            }
+            Message::Answered(answer) => self.answered(cx, answer),
             // a request made before the window exists is dropped without a word: ask until the answer comes
             Message::Opening if self.window == 0 => {
                 let _ = cx.run_window(|w| Message::Opened(w.as_raw() as isize));
@@ -231,7 +432,7 @@ impl Component for SettingsWindow {
                 .client_size(1290.0, 780.0)
                 .backdrop(SystemBackdrop::Mica),
         );
-        NavigationView::new()
+        let window = NavigationView::new()
             .pane_display_mode(NavigationViewPaneDisplayMode::Left)
             .open_pane_length(260.0)
             .is_back_button_visible(NavigationViewBackButtonVisible::Collapsed)
@@ -245,14 +446,24 @@ impl Component for SettingsWindow {
                     .on_click(cx.message(Message::Refresh))
                     .content(icon_text(ICON_REFRESH, "Read devices again"))
                     .automation_name("Read devices again")
-                    .is_enabled(!self.loading)
+                    .is_enabled(!self.loading && !self.applying)
                     .margin(8.0),
             )
             .on_selected_tag_changed(cx.callback(|tag: Option<std::rc::Rc<str>>| {
                 Message::Device(tag.map(|t| t.to_string()).unwrap_or_default())
             }))
-            .content(self.content(cx))
-            .into()
+            .content(self.content(cx));
+        let alt = cx.message(Message::Alt);
+        let unlocked = self.bytes_unlocked;
+        let root = Border::new()
+            .on_preview_key_down(RoutedCallback::new(move |key: KeyEventInfo| {
+                if key.key == VirtualKey::MENU && !unlocked {
+                    alt.call(());
+                }
+                false // Alt keeps its usual meaning
+            }))
+            .content(window);
+        root.content_dialog(self.dialog(cx))
     }
 }
 
@@ -303,17 +514,27 @@ impl SettingsWindow {
             let (title, text) = page.status_text(state);
             return status(&title, &text, false);
         }
+        let Some(settings) = settings else {
+            return status("Not read", "", false);
+        };
         let (stage, inspector) = match (page, settings) {
-            (Page::Mouse(p), Some(Settings::Mouse(s))) => (
+            (Page::Mouse(p), Settings::Mouse(s)) => (
                 self.mouse_stage(cx, device, p, s, battery),
-                mouse_inspector(p, s, battery),
+                self.mouse_inspector(cx, device, p, s, battery),
             ),
-            (Page::Keyboard(p), Some(Settings::Keyboard(k))) => (
+            (Page::Keyboard(p), Settings::Keyboard(k)) => (
                 self.keyboard_stage(cx, device, p, k, battery),
-                keyboard_inspector(p, k, battery),
+                self.keyboard_inspector(cx, device, p, k, battery),
             ),
             _ => return status("Not read", "", false),
         };
+        let editor = Grid::new().rows([GridLength::STAR, GridLength::Auto]).children((
+            ScrollViewer::new()
+                .content(inspector)
+                .automation_name("Settings")
+                .grid_row(0),
+            self.apply_bar(cx, page, settings).grid_row(1),
+        ));
         let body = Grid::new()
             .columns([GridLength::STAR, GridLength::Pixel(INSPECTOR_W)])
             .children((
@@ -321,12 +542,138 @@ impl SettingsWindow {
                     .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
                     .content(stage)
                     .grid_column(0),
-                ScrollViewer::new()
-                    .content(inspector)
-                    .automation_name("Values")
-                    .grid_column(1),
+                editor.grid_column(1),
             ));
-        with_banner(READ_ONLY, body.into())
+        self.with_toast(cx, page.banner(), body.into())
+    }
+
+    /// What Apply will do, Revert and Apply, and the bytes when asked for.
+    fn apply_bar(&self, cx: &ViewContext<Self>, page: &Page, s: &Settings) -> Border {
+        let ready = !page.work(s).is_empty() && !self.applying;
+        let line = if self.applying {
+            "Applying…".to_owned()
+        } else {
+            page.apply_status(s)
+        };
+        let buttons = StackPanel::new()
+            .orientation(Orientation::Horizontal)
+            .spacing(8.0)
+            .children((
+                Button::new()
+                    .content("Revert")
+                    .on_click(cx.message(Message::Revert))
+                    .is_enabled(ready),
+                Button::new()
+                    .style(ButtonStyle::Accent)
+                    .content("Apply")
+                    .on_click(cx.message(Message::Apply))
+                    .is_enabled(ready && !self.loading),
+            ));
+        let mut row: Vec<View> = vec![buttons.grid_column(1).into()];
+        if self.bytes_unlocked {
+            row.push(
+                ToggleButton::new()
+                    .content("Show bytes")
+                    .is_checked(self.show_bytes)
+                    .on_is_checked_changed(cx.callback(|on: Option<bool>| Message::ShowBytes(on == Some(true))))
+                    .horizontal_alignment(HorizontalAlignment::Left)
+                    .grid_column(0)
+                    .tooltip("The packets Apply will send"),
+            );
+        }
+        let mut lines: Vec<View> = vec![
+            small(&line).into(),
+            Grid::new()
+                .columns([GridLength::STAR, GridLength::Auto])
+                .children(row)
+                .into(),
+        ];
+        if self.bytes_unlocked && self.show_bytes {
+            let packets = page.planned(s);
+            let text = if packets.is_empty() {
+                "Nothing to send.".to_owned()
+            } else {
+                packets.join("\n")
+            };
+            let bytes = TextBlock::new()
+                .text(text)
+                .font_family("Consolas")
+                .font_size(12.0)
+                .text_wrapping(TextWrapping::Wrap)
+                .is_text_selection_enabled(true);
+            lines.push(
+                ScrollViewer::new()
+                    .content(bytes)
+                    .automation_name("Bytes")
+                    .max_height(170.0)
+                    .into(),
+            );
+        }
+        Border::new()
+            .border_brush(ThemeBrush::CardStroke)
+            .border_thickness(Thickness::new(0.0, 1.0, 0.0, 0.0))
+            .padding(Thickness::new(4.0, 12.0, 20.0, 16.0))
+            .content(StackPanel::new().spacing(8.0).children(lines))
+    }
+
+    /// The page's banner, or for a moment what the last action did.
+    fn with_toast(&self, cx: &ViewContext<Self>, banner: &str, content: View) -> View {
+        let Some((good, text)) = &self.toast else {
+            return with_banner(banner, content);
+        };
+        let bar = InfoBar::new()
+            .severity(if *good {
+                InfoBarSeverity::Success
+            } else {
+                InfoBarSeverity::Error
+            })
+            .is_closable(true)
+            .on_closed(cx.message(Message::ToastOver))
+            .message(text);
+        below_bar(bar, content)
+    }
+
+    fn dialog(&self, cx: &ViewContext<Self>) -> ContentDialog {
+        let dialog = ContentDialog::new()
+            .is_open(self.dialog.is_some())
+            .on_closed(cx.callback(Message::Answered));
+        match &self.dialog {
+            None => dialog,
+            Some(Dialog::NotApplied(lines)) => dialog
+                .title("Not applied")
+                .content(TextBlock::new().text(lines).text_wrapping(TextWrapping::Wrap))
+                .primary_button_text("")
+                .close_button_text("OK")
+                .default_button(ContentDialogButton::Close),
+            Some(Dialog::SavePreset(name)) => dialog
+                .title("Save key preset")
+                .content(
+                    StackPanel::new().spacing(12.0).children((
+                        TextBlock::new()
+                            .text(
+                                "Stored by Squire on this computer, not on the keyboard. The same name replaces a \
+                                 preset.",
+                            )
+                            .text_wrapping(TextWrapping::Wrap),
+                        TextBox::new()
+                            .placeholder_text("Name")
+                            .text(name)
+                            .on_text_changed(cx.callback(|t: std::rc::Rc<str>| Message::PresetName(t.to_string())))
+                            .automation_name("Name"),
+                    )),
+                )
+                .primary_button_text("Save")
+                .is_primary_button_enabled(!name.trim().is_empty())
+                .close_button_text("Cancel")
+                .default_button(ContentDialogButton::Primary),
+            Some(Dialog::DeletePreset(name)) => dialog
+                .title(format!("Delete “{name}”?"))
+                .content(TextBlock::new().text("Only the preset in Squire is deleted."))
+                .primary_button_text("Delete")
+                .is_primary_button_enabled(true)
+                .close_button_text("Cancel")
+                .default_button(ContentDialogButton::Close),
+        }
     }
 
     fn mouse_stage(
@@ -337,6 +684,8 @@ impl SettingsWindow {
         s: &MouseSettings,
         battery: Option<&Battery>,
     ) -> View {
+        // as it will be after Apply
+        let s = &page.pending.preview(&page.caps, s);
         let card = |zone: &str, title: &str, width: f64| {
             let value = mouse_logic::zone_summary(&page.caps, s, zone);
             card(cx, zone, title, &value, width, page.selected == zone)
@@ -380,7 +729,11 @@ impl SettingsWindow {
         k: &KeyboardSettings,
         battery: Option<&Battery>,
     ) -> View {
-        let light = page.known.as_ref();
+        // as it will be after Apply
+        let (k, light) = &keyboard_logic::preview(k, &page.pending, page.known.as_ref());
+        let light = light.as_ref();
+        let keys = keyboard_logic::shown_keys(&page.pending, page.keys_active.as_ref(), page.per_key_mode());
+        let painting = page.per_key_mode() && page.selected == "kb_light";
         let card = |zone: &str, width: f64| {
             let value = page.summary(k, zone, light);
             card(
@@ -398,7 +751,7 @@ impl SettingsWindow {
         }
         let mut stage = Stage::new(&k.name, battery);
         let (x, y) = ((mouse_drawing::STAGE_W - kb_drawing::KB_W) / 2, 230);
-        if let Some(image) = self.picture(kb_drawing::keyboard_svg(&page.caps, k, light, None)) {
+        if let Some(image) = self.picture(kb_drawing::keyboard_svg(&page.caps, k, light, keys)) {
             stage.picture(
                 image,
                 "Top view of the keyboard",
@@ -415,13 +768,68 @@ impl SettingsWindow {
             let area = (x + pad - 4.0, y + pad - 4.0, w - 2.0 * pad + 8.0, h - 2.0 * pad + 8.0);
             let selected = page.selected == "kb_light";
             let middle = f64::from(mouse_drawing::STAGE_W) / 2.0;
-            stage.hotspot(cx, "kb_light", "Lighting", selected, area);
+            if painting {
+                stage.canvas(cx, x, y, w, h);
+            } else {
+                stage.hotspot(cx, "kb_light", "Lighting", selected, area);
+            }
             stage.line(selected, middle, y - 22.0, 1.0, 36.0);
             stage.put(card("kb_light", 170.0), middle - 85.0, y - 76.0);
         }
         let chips = zones.iter().filter(|z| **z != "kb_light").map(|z| card(z, 190.0));
         stage.chips("Click the keys, or one of these:", chips.collect());
         stage.into()
+    }
+
+    fn mouse_inspector(
+        &self,
+        cx: &ViewContext<Self>,
+        device: &str,
+        page: &MousePage,
+        s: &MouseSettings,
+        battery: Option<&Battery>,
+    ) -> View {
+        let zone = page.selected.as_str();
+        let rows = self.rows(cx, device, zone);
+        let facts: Vec<Row> = mouse_logic::device_rows(s).into_iter().map(Row::from).collect();
+        inspector(
+            &mouse_logic::zone_title(zone),
+            mouse_logic::zone_kind(zone),
+            rows.group(&editors::mouse_rows(page, s, battery)),
+            rows.group(&facts),
+        )
+    }
+
+    fn keyboard_inspector(
+        &self,
+        cx: &ViewContext<Self>,
+        device: &str,
+        page: &KeyboardPage,
+        k: &KeyboardSettings,
+        battery: Option<&Battery>,
+    ) -> View {
+        let zone = page.selected.as_str();
+        let rows = self.rows(cx, device, zone);
+        let drawn = !self.options.plain && drawings::has_drawing(device);
+        let facts: Vec<Row> = keyboard_logic::device_rows(k)
+            .into_iter()
+            .map(|(title, value)| Row::from((title, value, String::new())))
+            .collect();
+        inspector(
+            keyboard_logic::zone_title(zone),
+            &editors::keyboard_note(page),
+            rows.group(&editors::keyboard_rows(page, k, battery, drawn)),
+            rows.group(&facts),
+        )
+    }
+
+    fn rows<'a>(&self, cx: &'a ViewContext<Self>, device: &'a str, zone: &'a str) -> Rows<'a> {
+        Rows {
+            cx,
+            device,
+            zone,
+            enabled: !self.applying,
+        }
     }
 }
 
@@ -480,6 +888,28 @@ impl Stage {
         self.put(spot, x, y);
     }
 
+    /// The keys as something to paint on: click or drag.
+    fn canvas(&mut self, cx: &ViewContext<SettingsWindow>, x: f64, y: f64, w: f64, h: f64) {
+        let paint = cx.callback(|p: PointerEventInfo| {
+            if p.is_left_button_pressed {
+                Message::Paint(p.x, p.y)
+            } else {
+                Message::Nothing
+            }
+        });
+        let canvas = Border::new()
+            .background(Color::transparent()) // without a background it would not see the pointer
+            .pointer_cursor(InputSystemCursorShape::Cross)
+            .capture_pointer_on_press(true)
+            .on_pointer_pressed(paint.clone())
+            .on_pointer_moved(paint)
+            .content("")
+            .automation_name("Keys to paint")
+            .width(w)
+            .height(h);
+        self.put(canvas, x, y);
+    }
+
     /// The row of cards below the drawing.
     fn chips(&mut self, hint: &str, chips: Vec<View>) {
         let row = StackPanel::new()
@@ -530,106 +960,18 @@ fn plain_stage(name: &str, battery: Option<&Battery>, cards: Vec<View>) -> View 
         .into()
 }
 
-fn mouse_inspector(page: &MousePage, s: &MouseSettings, battery: Option<&Battery>) -> View {
-    let zone = page.selected.as_str();
-    inspector(
-        &mouse_logic::zone_title(zone),
-        mouse_logic::zone_kind(zone),
-        &rows::mouse_zone(&page.caps, s, zone, battery),
-        &mouse_logic::device_rows(s)
-            .into_iter()
-            .map(Row::from)
-            .collect::<Vec<_>>(),
-    )
-}
-
-fn keyboard_inspector(page: &KeyboardPage, k: &KeyboardSettings, battery: Option<&Battery>) -> View {
-    let zone = page.selected.as_str();
-    let device: Vec<Row> = keyboard_logic::device_rows(k)
-        .into_iter()
-        .map(|(title, value)| Row::from((title, value, String::new())))
-        .collect();
-    inspector(
-        keyboard_logic::zone_title(zone),
-        rows::keyboard_note(zone, page.known.is_some()),
-        &rows::keyboard_zone(k, zone, page.known.as_ref(), battery),
-        &device,
-    )
-}
-
-/// The right column: the selected zone's values, then the device's facts.
-fn inspector(title: &str, note: &str, zone: &[Row], device: &[Row]) -> View {
+/// The right column: the selected zone's editor, then the device's facts.
+fn inspector(title: &str, note: &str, zone: View, device: View) -> View {
     StackPanel::new()
         .spacing(4.0)
         .children((
             heading(title),
             small(note).margin(Thickness::new(0.0, 0.0, 0.0, 6.0)),
-            group(zone),
+            zone,
             heading("Device").margin(Thickness::new(0.0, 18.0, 0.0, 4.0)),
-            group(device),
+            device,
         ))
         .margin(Thickness::new(4.0, 20.0, 20.0, 20.0))
-        .into()
-}
-
-fn group(rows: &[Row]) -> View {
-    let lines: Vec<View> = rows.iter().map(row_view).collect();
-    StackPanel::new().spacing(3.0).children(lines).into()
-}
-
-fn row_view(r: &Row) -> View {
-    let mut left: Vec<View> = vec![TextBlock::new().text(&r.title).text_wrapping(TextWrapping::Wrap).into()];
-    if !r.note.is_empty() {
-        left.push(small(&r.note).into());
-    }
-    let mut right: Vec<View> = Vec::new();
-    if !r.value.is_empty() {
-        right.push(
-            TextBlock::new()
-                .text(&r.value)
-                .text_wrapping(TextWrapping::Wrap)
-                .max_width(170.0)
-                .into(),
-        );
-    }
-    if let Some(color) = r.color.as_deref().and_then(parse_color) {
-        right.push(
-            Border::new()
-                .background(color)
-                .border_brush(ThemeBrush::CardStroke)
-                .border_thickness(1.0)
-                .corner_radius(4.0)
-                .content("")
-                .automation_name(r.color.as_deref().unwrap_or_default())
-                .width(36.0)
-                .height(20.0)
-                .into(),
-        );
-    }
-    Border::new()
-        .background(ThemeBrush::CardBackground)
-        .border_brush(ThemeBrush::CardStroke)
-        .border_thickness(1.0)
-        .corner_radius(4.0)
-        .padding(Thickness::xy(14.0, 10.0))
-        .content(
-            Grid::new()
-                .columns([GridLength::STAR, GridLength::Auto])
-                .column_spacing(12.0)
-                .children((
-                    StackPanel::new()
-                        .children(left)
-                        .vertical_alignment(VerticalAlignment::Center)
-                        .grid_column(0),
-                    StackPanel::new()
-                        .orientation(Orientation::Horizontal)
-                        .spacing(10.0)
-                        .children(right)
-                        .vertical_alignment(VerticalAlignment::Center)
-                        .grid_column(1),
-                )),
-        )
-        .min_height(46.0)
         .into()
 }
 
@@ -703,14 +1045,18 @@ fn status(title: &str, text: &str, busy: bool) -> View {
 }
 
 fn with_banner(text: &str, content: View) -> View {
+    let bar = InfoBar::new()
+        .severity(InfoBarSeverity::Informational)
+        .is_closable(false)
+        .message(text);
+    below_bar(bar, content)
+}
+
+fn below_bar(bar: InfoBar, content: View) -> View {
     Grid::new()
         .rows([GridLength::Auto, GridLength::STAR])
         .children((
-            InfoBar::new()
-                .is_open(true)
-                .is_closable(false)
-                .severity(InfoBarSeverity::Informational)
-                .message(text)
+            bar.is_open(true)
                 .margin(Thickness::new(20.0, 16.0, 20.0, 0.0))
                 .grid_row(0),
             Border::new().content(content).grid_row(1),
@@ -727,7 +1073,7 @@ fn heading(text: &str) -> TextBlock {
 }
 
 /// Secondary text.
-fn small(text: &str) -> TextBlock {
+pub fn small(text: &str) -> TextBlock {
     TextBlock::new()
         .text(text)
         .font_size(12.0)
@@ -751,10 +1097,4 @@ fn outline(selected: bool) -> Brush {
     } else {
         Color::argb(150, 140, 146, 156).into()
     }
-}
-
-/// `#rrggbb`.
-fn parse_color(hex: &str) -> Option<Color> {
-    let v = u32::from_str_radix(hex.strip_prefix('#').filter(|h| h.len() == 6)?, 16).ok()?;
-    Some(Color::rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))
 }

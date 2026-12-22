@@ -18,7 +18,7 @@ use crate::core::{self, status_of, Model, Reading};
 use crate::pages::keyboard::Shown as KeyboardShown;
 use crate::pages::{mouse::Shown, Page, Work};
 use crate::widgets::icon_of;
-use squire_ui::pages::{bluetooth_text, sidebar_text, BLUETOOTH_BANNER, NO_DEVICES};
+use squire_ui::pages::{apply, bluetooth_text, sidebar_text, BLUETOOTH_BANNER, NO_DEVICES};
 
 mod info;
 
@@ -643,11 +643,10 @@ impl Window {
             let (Some(page), Some(s)) = (st.pages.get(&device), st.reading.settings.get(&device)) else {
                 return;
             };
-            let mut work = page.work(s);
+            let work = apply::ordered(page.work(s));
             if st.applying || work.is_empty() {
                 return;
             }
-            work.sort_by_key(|w| !w.saved); // stable: saved first, in the page's order
             st.applying = true;
             (device, work)
         };
@@ -657,75 +656,35 @@ impl Window {
         let this = Rc::clone(self);
         glib::spawn_future_local(async move {
             let (dev, jobs) = (device.clone(), work.clone());
-            let results = gio::spawn_blocking(move || {
-                let last_saved = jobs.iter().rposition(|w| w.saved);
-                let mut results: Vec<WriteResult> = Vec::new();
-                for (i, w) in jobs.iter().enumerate() {
-                    let save = Some(i) == last_saved;
-                    let result = if demo {
-                        demo_result(save)
-                    } else {
-                        core::write(&dev, &w.edit, save)
-                    };
-                    let ok = result.status == "ok";
-                    results.push(result);
-                    if !ok {
-                        break;
-                    }
-                }
-                results
-            })
-            .await
-            .unwrap_or_default();
+            let results = gio::spawn_blocking(move || apply::write_all(&dev, &jobs, demo))
+                .await
+                .unwrap_or_default();
             this.apply_done(&device, &work, results);
         });
     }
 
     fn apply_done(self: &Rc<Self>, device: &str, work: &[Work], results: Vec<WriteResult>) {
-        // saved = every saved change written and matched, and the save (sent with the last of them) echoed
-        let saved_count = work.iter().filter(|w| w.saved).count();
-        let saved = results.iter().take(saved_count).filter(|r| r.status == "ok").count() == saved_count
-            && (saved_count == 0 || results.get(saved_count - 1).is_some_and(|r| r.saved));
-        let mut failed: Vec<(String, WriteResult)> = Vec::new();
-        {
+        let outcome = {
             let mut st = self.state.borrow_mut();
             st.applying = false;
             let State { pages, reading, .. } = &mut *st;
             let (Some(page), Some(s)) = (pages.get_mut(device), reading.settings.get_mut(device)) else {
                 return;
             };
-            for (w, r) in work.iter().zip(&results) {
-                if r.status == "ok" && (!w.saved || saved) {
-                    page.accept(s, w);
-                } else {
-                    failed.push((page.change_title(&w.key), r.clone()));
-                }
-            }
-        }
-        self.update_refresh_button();
-        let (failure_lines, success) = {
-            let st = self.state.borrow();
-            let page = &st.pages[device];
-            let lines: Vec<String> = failed
-                .iter()
-                .map(|(title, r)| {
-                    let mut line = format!("{title}: {}", page.failure_text(r));
-                    if r.status == "ok" && !r.message.is_empty() {
-                        line += &format!(" ({})", r.message);
-                    }
-                    line
-                })
-                .collect();
-            (lines, page.success_title(work))
+            apply::finish(page, s, work, &results)
         };
-        if failure_lines.is_empty() {
-            let demo = if self.options.demo { " (demo, nothing sent)" } else { "" };
-            self.toasts.add_toast(adw::Toast::new(&format!("{success}{demo}")));
-        } else {
-            let dialog =
-                adw::MessageDialog::new(Some(&self.window), Some("Not applied"), Some(&failure_lines.join("\n")));
-            dialog.add_response("ok", "OK");
-            dialog.present();
+        self.update_refresh_button();
+        match outcome {
+            Ok(success) => {
+                let demo = if self.options.demo { " (demo, nothing sent)" } else { "" };
+                self.toasts.add_toast(adw::Toast::new(&format!("{success}{demo}")));
+            }
+            Err(failure_lines) => {
+                let dialog =
+                    adw::MessageDialog::new(Some(&self.window), Some("Not applied"), Some(&failure_lines.join("\n")));
+                dialog.add_response("ok", "OK");
+                dialog.present();
+            }
         }
         self.render();
     }
@@ -735,6 +694,16 @@ impl Window {
     fn capture_later(self: &Rc<Self>, millis: u64) {
         let this = Rc::clone(self);
         glib::timeout_add_local_once(Duration::from_millis(millis), move || this.capture());
+    }
+
+    /// A sample edit for `--screenshot`, not sent. True when the page changed.
+    fn demo_edit(&self, device: &str, zone: &str, flags: &[String]) -> bool {
+        let mut st = self.state.borrow_mut();
+        let State { pages, reading, .. } = &mut *st;
+        match (pages.get_mut(device), reading.settings.get(device)) {
+            (Some(page), Some(s)) => page.demo_edit(s, zone, flags),
+            _ => false,
+        }
     }
 
     /// `--screenshot PATH [ZONE] [edit] [nobytes]`: select the zone's page and zone, make a sample edit (not sent),
@@ -785,7 +754,8 @@ impl Window {
                 self.select_keyboard_zone(&device, zone);
                 return self.capture_later(400);
             }
-            if zone == "keyboard" && self.keyboard_demo_edit(&device, &args[2..]) {
+            let edit = args.iter().any(|a| a == "edit");
+            if zone == "keyboard" && edit && self.demo_edit(&device, zone, &args[2..]) {
                 self.render();
                 if let Some(t) = &self.live.borrow().bytes_toggle {
                     // per-key: the editor's rows instead of the bytes
@@ -793,7 +763,7 @@ impl Window {
                 }
                 return self.capture_later(600);
             }
-            if args.iter().any(|a| a == "edit") && self.mouse_demo_edit(&device, zone) {
+            if zone != "keyboard" && edit && self.demo_edit(&device, zone, &args[2..]) {
                 self.render();
                 if let Some(t) = &self.live.borrow().bytes_toggle {
                     t.set_active(!args.iter().any(|a| a == "nobytes"));
@@ -813,17 +783,5 @@ impl Window {
         if let Some(app) = self.window.application() {
             app.quit();
         }
-    }
-}
-
-fn demo_result(save: bool) -> WriteResult {
-    WriteResult {
-        status: "ok".into(),
-        sent: Vec::new(),
-        before: None,
-        after: None,
-        saved: save,
-        message: "demo".into(),
-        after_settings: None,
     }
 }

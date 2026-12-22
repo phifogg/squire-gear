@@ -1,7 +1,7 @@
 # Windows app: plan
 
 Status (2026-12-22): plan accepted by the owner, tray library decided, spikes W-A, W-B and W-C done (W-C: one
-recheck open), steps 1-4 done, step 5 (settings window) started: toolkit decided, shared crate `squire-ui`. Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
+recheck open), steps 1-4 done, step 5 (settings window): parts 1-3 done. Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
 
 ## Goal
 A Windows tray app for ROG peripherals on desktops and non-ASUS machines (CLAUDE.md, Direction): battery level and
@@ -101,7 +101,14 @@ Order of work:
    `run_window` before the window exists is dropped although it returns true, so the window asks until it has the
    handle; windows-reactor itself says when the runtime is missing and links Microsoft's download page (not tested
    yet on a PC without it).
-3. Editors, Show bytes, Apply / Revert; the owner tests the writes on the devices.
+3. Editors, Show bytes, Apply / Revert. Done 2026-12-22, the writes tested by the owner on
+   the devices. The editors are data (`editors.rs`: the rows of a zone and what each change does to
+   the page, tested everywhere), `controls.rs` draws them. Apply's run and its result, the switch between effects and
+   per-key colours, presets and the sample edits of `--screenshot` moved from squire-gtk to squire-ui
+   (`pages/apply.rs`), so both windows write the same way. Differences from Linux: while Apply runs the editors are
+   off, and closing the window waits for a running Apply; an LED effect Squire cannot write shows no brightness or
+   colour until another one is picked. One fix for both: an Apply that ends without a result is no longer reported as
+   saved.
 4. "Settings…" in the tray (with the runtime check), firmware page, zip and release job, README.
 Then the next phase: an installer.
 

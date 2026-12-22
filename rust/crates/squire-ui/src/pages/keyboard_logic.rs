@@ -31,6 +31,23 @@ pub const SECOND_COLOUR: &str = "#ff00ff";
 /// Per-key colours: key id -> `#rrggbb`.
 pub type Keys = BTreeMap<u8, String>;
 
+/// Shown while per-key colours are chosen.
+pub const PER_KEY_NOTE: &str =
+    "The keyboard cannot store per-key colors: they are lost when it is switched off, and its \
+own profile switching is blocked until then. Save them as a preset in Squire to reuse them.";
+
+/// The text above the lighting rows; `known`: Squire saved the lighting of this profile.
+pub fn lighting_note(known: bool) -> String {
+    format!(
+        "The keyboard reports its effect but not its color or brightness. {}",
+        if known {
+            "Shown: what Squire last saved to this profile."
+        } else {
+            "Squire has not saved a color to this profile, so Apply sends exactly what you set here."
+        }
+    )
+}
+
 /// The settings cards: (zone, title).
 pub const ZONE_TITLES: &[(&str, &str)] = &[
     ("kb_light", "Lighting"),
