@@ -1,7 +1,7 @@
 # Windows app: plan
 
-Status (2026-12-22): plan accepted by the owner, tray library decided, spike W-A done; spikes W-A and W-B done, W-C read both sources (one recheck open); next: step 1. Each step
-needs the owner's go, like the phases of [rust-core.md](rust-core.md).
+Status (2026-12-22): plan accepted by the owner, tray library decided, spikes W-A, W-B and W-C done (W-C: one
+recheck open), step 1 done; next: step 2. Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
 
 ## Goal
 A Windows tray app for ROG peripherals on desktops and non-ASUS machines (CLAUDE.md, Direction): battery level and
@@ -142,6 +142,15 @@ PowerShell's name). Decided in step 3.
    works on Windows), `send_notification` without a tool (no-op until step 3), `os_error_text` for Windows errors.
    `squire.exe --list / --debug / --settings / --keyboard-settings` on the devices (owner). CI: a Windows job with
    fmt, clippy, test.
+   Done 2026-12-22 (branch windows-step1), built and tested on the owner's PC (MSVC, VS 2022 Build Tools):
+   squire-io uses the macOS hidapi backend on Windows too (no run-loop thread there), state folder and device lock in
+   `%LOCALAPPDATA%\squire-gear`, notifications a no-op. `os_error_text` needed no change (std's text works). No
+   usage-page shortcut: the session tries the Omni's three vendor collections in order, and a wrong report ID fails
+   at once (`-> -1` in `--debug`), a few ms per read. fmt, clippy -D warnings, test, doc pass on Windows. Via the
+   Omni: battery (plain, `--json`, `--debug`) 80 % / 87 %, `--settings` (firmware 01.00.10 / receiver 07.00.08,
+   DPI stages, polling, LEDs, lift-off, power) and `--keyboard-settings` (05.00.13, CH-DE, starry night, sleep 5
+   min) all read and parse. With both devices on Bluetooth the Omni answers `ff aa` and the CLI shows an error
+   (until step 2).
 2. **Bluetooth battery** (after W-C): squire-io `windows_bt` reads `DEVPKEY_Bluetooth_Battery` of the
    `BTHLE\DEV_<address>` node (CfgMgr32, decision 2) whose service nodes carry `VID&020B05_PID&<pid>`, only when a
    device has no HID value, mapped by the Bluetooth PIDs from devices.json; no charging state over Bluetooth; the level rule from squire-core (`gatt_battery`,

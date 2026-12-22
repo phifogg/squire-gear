@@ -1,5 +1,5 @@
 //! What touches the operating system, kept out of `squire-core`: the HID transports (hidraw on Linux, the hidapi
-//! crate on macOS), the device lock shared with the Python and Swift apps, BlueZ's battery levels via busctl, the
+//! crate on macOS and Windows), the device lock shared with the Python and Swift apps, BlueZ's battery levels via busctl, the
 //! motherboard from DMI, Squire's state folder, desktop notifications and the firmware check's one web request.
 //!
 //! The transports keep the rules of every transport: only vendor-defined collections are opened (a path whose
@@ -11,7 +11,7 @@ pub mod bluez;
 pub mod board;
 pub mod descriptor;
 pub mod firmware;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub mod hidapi_backend;
 #[cfg(target_os = "linux")]
 pub mod hidraw;
@@ -53,16 +53,16 @@ pub fn system() -> Result<Box<dyn SystemTransport>, String> {
     Ok(Box::new(hidraw::Hidraw::system()))
 }
 
-/// The HID transport of this system: hidraw on Linux, hidapi on macOS.
-#[cfg(target_os = "macos")]
+/// The HID transport of this system: hidraw on Linux, hidapi on macOS and Windows.
+#[cfg(any(target_os = "macos", windows))]
 pub fn system() -> Result<Box<dyn SystemTransport>, String> {
     Ok(Box::new(hidapi_backend::HidApiTransport::new()?))
 }
 
-/// The HID transport of this system: none here (Squire runs on Linux and macOS).
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+/// The HID transport of this system: none here (Squire runs on Linux, macOS and Windows).
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub fn system() -> Result<Box<dyn SystemTransport>, String> {
-    Err("no HID transport on this system (Linux and macOS only)".into())
+    Err("no HID transport on this system (Linux, macOS and Windows only)".into())
 }
 
 /// Python's `str(OSError)` for an I/O error on `path`: `[Errno 13] Permission denied: '/dev/hidraw9'`, so

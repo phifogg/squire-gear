@@ -59,7 +59,7 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    writes macos/Generated/),
                    hid-spike (spike B: battery reads via own IOKit or the hidapi crate, `--backend --repeat N`; spike
                    W-B: hidapi on Windows, `--list`),
-                   squire-io (phase 4, the OS: hidraw, hidapi on macOS, device lock, busctl, DMI, state_dir +
+                   squire-io (phase 4, the OS: hidraw, hidapi on macOS and Windows, device lock, busctl, DMI, state_dir +
                    state files (their names: state::NOTIFIED, FIRMWARE, KEYBOARD_LIGHTING, KEY_PRESETS), notify
                    (low_battery = rule + notified.json; notify_low_battery also shows them), net = the firmware request via ureq + rustls/ring,
                    firmware = one check recorded in firmware.json; CLI and squire-gtk share these);
@@ -99,6 +99,8 @@ cd rust && cargo run -q -p squire-cli --features gui -- --app | --tray | --windo
 [BEFORE=DIR] tools/linux-ui-screenshots.sh [OUT] [VIEW ...]   # every --demo view of the window (default linux/dist/)
 ./linux/install.sh [--no-udev] [--no-start]        # needs cargo + libgtk-4-dev, libadwaita-1-dev (builds `squire`)
 linux/build-packages.sh deb                    # local .deb -> linux/dist/
+# Windows (MSVC toolchain + VS Build Tools C++; docs/windows.md): the CLI only, no tray yet
+cd rust && cargo run -q -p squire-cli -- --list | --debug | --settings [--json] | --keyboard-settings [--json]   # read-only
 ```
 On Linux the Rust parts apply (squire-gtk needs the GTK 4 + libadwaita dev packages); `macos/` needs macOS + Xcode
 (CI runs `swift test`).
@@ -321,7 +323,9 @@ check for the Keris + its Omni); details in git history and PRs.
 - [x] Rust core phase 9 (docs/rust-core.md, 2026-12-16): the Linux tray + window in Rust (gtk4-rs + ksni, one
       process, one binary `squire`), no Python left in the repository; release 0.10.0
 - [ ] Windows app (after the Rust migration): tray with battery levels + low-battery warning on the Rust core
-      (hidapi already covers Windows); settings window later. Device data from G-Helper (see below)
+      (hidapi already covers Windows); settings window later. Device data from G-Helper (see below).
+      docs/windows.md: spikes W-A, W-B, W-C and step 1 (squire-io + CLI on Windows, tested) done 2026-12-22, branch
+      windows-step1
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget
