@@ -74,7 +74,8 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    tests/packaging.rs = the repository's packaging checks); [profile.release] strips binaries;
                    rust-toolchain.toml = the pinned release and MSRV (tools/check-version.sh keeps rust-version equal),
                    deny.toml = allowed licences
-docs/              rust-core.md (plan for one Rust core, phases + open decisions), screenshots/
+docs/              rust-core.md (plan for one Rust core, phases + open decisions), windows.md (plan for the
+                   Windows app: spikes, steps, decisions), screenshots/
 ```
 
 ## Commands
