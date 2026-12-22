@@ -2,7 +2,7 @@ import SwiftUI
 import SquireCore
 
 /// Top view of the Keris II Origin (own neutral artwork, no ASUS marks) with its three light zones.
-/// Same shapes and coordinates as mouse_svg() in rust/crates/squire-gtk/src/drawings/mouse.rs (200 x 370).
+/// Same shapes and coordinates as mouse_svg() in rust/crates/squire-ui/src/drawings/mouse.rs (200 x 370).
 struct MouseDrawing: View {
     let settings: MouseSettings
 

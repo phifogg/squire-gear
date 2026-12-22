@@ -1,12 +1,12 @@
 # Windows app: plan
 
 Status (2026-12-22): plan accepted by the owner, tray library decided, spikes W-A, W-B and W-C done (W-C: one
-recheck open), steps 1-4 done; next: the settings window (step 5). Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
+recheck open), steps 1-4 done, step 5 (settings window) started: toolkit decided, shared crate `squire-ui`. Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
 
 ## Goal
 A Windows tray app for ROG peripherals on desktops and non-ASUS machines (CLAUDE.md, Direction): battery level and
 charging state of each device, the low-battery warning, Bluetooth battery included. Shipped as a ZIP with the
-executables. Not in scope for now: the settings window, writes from the tray, an installer (MSI / MSIX), laptop
+executables; then the settings window (step 5) and an installer. Not in scope: writes from the tray, laptop
 controls (G-Helper covers ASUS laptops).
 
 ## Ground rules
@@ -56,6 +56,48 @@ open question: a balloon through the tray icon needs the raw `NOTIFYICONDATAW`, 
 Hence notifications via WinRT toasts (`windows` crate or `tauri-winrt-notification`, MIT / Apache-2.0), which for an
 unpacked exe need an AppUserModelID (a Start menu shortcut carrying it; without one Windows shows the toast under
 PowerShell's name). Decided in step 3.
+
+### Settings window: which toolkit (step 5, decided 2026-12-22)
+| | WinUI 3 (`windows-reactor`) | egui (`eframe`) | Slint |
+|---|---|---|---|
+| Version, licence | 0.101, MIT / Apache-2.0 | 0.38, MIT / Apache-2.0 | 1.19, GPL-3.0 or Slint's own licences (royalty-free with attribution): needs an exception in deny.toml |
+| Look | real Windows 11 controls, theme, accent colour, Mica | its own | its own widgets with styles |
+| Maintained by | Microsoft (windows-rs, same release as our `windows`) | community, large user base | a company |
+| Stability | preview: "public APIs may change" | breaking releases, long record | 1.x |
+| Controls we need (sidebar, combo, slider, switch, colour picker, dialogs) | all there | most; sidebar and rows by hand | most; no check done for a colour picker |
+| Extra files | Windows App Runtime 2 (below) | none | none |
+
+Only WinUI was built and measured; egui and Slint: crate data and licences looked up, the rest is general knowledge, untested.
+
+Decided (owner, 2026-12-22): `windows-reactor`, as the native UI of this platform, like SwiftUI on the Mac and libadwaita on Linux.
+Spike on the owner's PC (demo data from protocol.json, nothing sent; release build):
+- The mouse page (sidebar, drawing with clickable zones, effect, brightness, colour, switch, Apply) in about 90
+  lines. Window created about 0.2 s after start. Memory while open: 50-65 MB of RAM of its own (private working set),
+  90-125 MB committed; an empty WinUI window needs the same, so it is the toolkit, not our page. squire-tray: 3 MB.
+- `drawings/mouse.rs` works unchanged. WinUI's SVG renderer ignores the blur filters (no LED glow); `resvg` to a PNG
+  draws it correctly in about 15 ms at 2x. resvg needs BSD-2-Clause (`arrayref`) in deny.toml.
+- Texts built into controls follow the Windows language ("Ein" on the switch): set ours, the app is English.
+- The application root has no public way to get a message from another thread (only windows do), and the crate treats
+  panics as fatal.
+
+Follow-ups of the choice:
+- **Own process**: the tray stays as it is (1.9 MB, tray-icon) and "Settings…" starts a separate exe, so the window
+  costs memory only while open and a crash in the preview toolkit cannot take the tray down. A second start must
+  bring the open window to the front.
+- **Runtime**: not bundled (owner, 2026-12-22). The window uses the installed Windows App Runtime 2 (windows-reactor
+  0.101 targets 2.6.4), its exe is about 6 MB. The installer of the next phase checks for the runtime before it
+  installs Squire. Until then the tray's "Settings…" checks and says what to install; tray and CLI never need it.
+  Not tested yet on a PC without the runtime. (Bundled it would be 65 MB in about 120 files, 25 MB zipped.)
+- **Pinned version** (`=0.101.x`), updated on purpose, because the API may change.
+
+Order of work:
+1. Shared window logic: `pages/*_logic.rs`, `pages/{board,firmware}.rs`, `drawings/` and `core.rs` moved from
+   squire-gtk to the new crate `squire-ui`, used by both windows (branch windows-step5). The only additions: Windows'
+   Bluetooth levels in `read_batteries`, and "squire:" instead of "squire-gtk:" in front of its error lines.
+2. Window with sidebar, mouse and keyboard page, read-only, with `--demo` and `--screenshot`.
+3. Editors, Show bytes, Apply / Revert; the owner tests the writes on the devices.
+4. "Settings…" in the tray (with the runtime check), firmware page, zip and release job, README.
+Then the next phase: an installer.
 
 ## Spikes (on the owner's Windows machine, read-only)
 - **W-A, build** (done 2026-12-22, branch windows-wa): CI's Rust job runs on `windows-latest` too (fmt, clippy,
@@ -200,8 +242,9 @@ PowerShell's name). Decided in step 3.
    Explorer shows the icon and Details, `sha256sum -c` passes, the unzipped CLI runs.
 
 5. **Settings window** (owner, 2026-12-22, after the tray): the window of Linux and macOS (devices left, drawing
-   with zones, editors, apply bar), opened from the tray's "Settings…". First decision: the UI toolkit (egui, Slint,
-   WinUI via windows-rs, ...), weighed like decision 1. Everything behind it is the core's JSON calls (`api`), as for
+   with zones, editors, apply bar), opened from the tray's "Settings…". First decision: the UI toolkit, weighed
+   like decision 1: WinUI 3 via `windows-reactor`, comparison and spike above. Everything behind it is
+   the core's JSON calls (`api`), as for
    squire-gtk and the Mac app.
 
 ## Later

@@ -41,7 +41,7 @@ fn led_paint(led: Option<&Led>, gradient: &str) -> (String, f64) {
 }
 
 /// The Squire shield with a blade (linux/icons/squire-gear-symbolic.svg, 16x16): the logo zone.
-pub(crate) const SHIELD: &str = "M8 0.8 L14.2 3 V7.8 C14.2 11.4 11.6 13.9 8 15.2 C4.4 13.9 1.8 11.4 1.8 7.8 V3 Z \
+pub const SHIELD: &str = "M8 0.8 L14.2 3 V7.8 C14.2 11.4 11.6 13.9 8 15.2 C4.4 13.9 1.8 11.4 1.8 7.8 V3 Z \
 M8 3 L7.1 4.4 V9.2 H5.4 V10.4 H7.1 V12.4 H8.9 V10.4 H10.6 V9.2 H8.9 V4.4 Z";
 
 /// Top view of the mouse with its three light zones lit as `s` says.

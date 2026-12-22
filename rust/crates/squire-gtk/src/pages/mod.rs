@@ -2,16 +2,14 @@
 //! the window owns the frame and runs Apply the same way for every page: each `Work` written and read back, one
 //! save with the last saved one, and only if all of them matched.
 
-pub mod board;
-pub mod firmware;
 pub mod keyboard;
-pub mod keyboard_logic;
 pub mod mouse;
-pub mod mouse_logic;
 
 use squire_core::edit::Edit;
 use squire_core::session::WriteResult;
 use squire_core::settings::Settings;
+// the logic behind the pages, shared with the Windows window
+pub use squire_ui::pages::{board, firmware, keyboard_logic, mouse_logic};
 
 use crate::core::Model;
 

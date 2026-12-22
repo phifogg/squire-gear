@@ -10,8 +10,6 @@
 //! One GApplication (app id `io.github.phifogg.Squire`) keeps it one instance: a second start hands its command
 //! line to the first. ksni speaks D-Bus itself, so the tray needs no GTK 3 and shares the process with the window.
 
-mod core;
-mod drawings;
 mod editors;
 mod notifier;
 mod pages;
@@ -26,6 +24,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use ksni::blocking::TrayMethods;
 use squire_core::firmware;
+use squire_ui::{core, drawings};
 
 /// The app id: desktop entry, metainfo and single instance.
 const APP_ID: &str = "io.github.phifogg.Squire";

@@ -113,7 +113,7 @@ pub fn minutes_text(m: Option<u8>) -> String {
     m.map_or("Never".into(), |m| format!("{m} min"))
 }
 
-pub(crate) fn capitalize(s: &str) -> String {
+pub fn capitalize(s: &str) -> String {
     let mut c = s.chars();
     c.next()
         .map(|f| f.to_uppercase().collect::<String>() + c.as_str())

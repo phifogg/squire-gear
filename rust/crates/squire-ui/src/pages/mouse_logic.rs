@@ -99,7 +99,7 @@ pub struct DpiOptions {
 pub struct PollingOptions {
     /// The rates Squire writes, in Hz.
     pub write_hz: Vec<u32>,
-    /// Their codes (12 04 00 [12] low 3 bits), same order.
+    /// Their codes (`12 04 00` `[12]` low 3 bits), same order.
     pub write_codes: Vec<u8>,
 }
 

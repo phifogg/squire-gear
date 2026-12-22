@@ -95,7 +95,7 @@ public enum KeyboardZone: String, CaseIterable, Sendable, Identifiable {
 }
 
 /// Key rows of the drawing (own neutral artwork): a 65 % board, 16 units per row. ISO rows follow the CH-DE layout
-/// the owner's keyboard reports; ANSI rows are the US shape. Same as rows() in squire-gtk's drawings/keyboard.rs.
+/// the owner's keyboard reports; ANSI rows are the US shape. Same as rows() in squire-ui's drawings/keyboard.rs.
 public enum KeyboardLayout {
     public struct Key: Equatable, Sendable {
         public let legend: String

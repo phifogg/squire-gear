@@ -71,10 +71,13 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    from the Linux SVG's path, WinRT toasts under AUMID io.github.phifogg.Squire, HKCU Run entry; its
                    portable parts (icon, settings) build and test everywhere), squire-core tray.rs = the trays' text
                    (device lines, tooltip) shared with squire-gtk;
+                   squire-ui (the settings window without its toolkit, for squire-gtk and the Windows window: core.rs =
+                   reads, Apply, Show bytes, --demo; pages/ = page logic and wording; drawings/ = SVG + stage layout;
+                   built and tested everywhere),
                    squire-gtk (phase 9: library, the Linux tray (ksni) + window (gtk4-rs + libadwaita 1.4) in one
                    process, app id io.github.phifogg.Squire; `run(args)`: `--app` = tray + window, `--tray` = tray
-                   only, `--window` = window only; window/ (generic), pages/ (one per kind, plus firmware.rs and
-                   board.rs), editors/ (one per capability), drawings/, widgets.rs, tray.rs, notifier.rs; not in
+                   only, `--window` = window only; window/ (generic), pages/ (one per kind), editors/ (one per
+                   capability), widgets.rs, tray.rs, notifier.rs; not in
                    default-members, needs libgtk-4-dev + libadwaita-1-dev), squire-cli (binary `squire`, the only CLI
                    since phase 8: reads, writes, presets, --list, --debug, --swiftbar, --check-firmware, --repeat N;
                    its output against tests/golden/cli.json; feature `gui` (Linux) builds squire-gtk in and hands
@@ -140,7 +143,8 @@ save)` (Swift: `RustCore.writeMouse` / `writeKeyboard`). No `set_*` in the windo
 editor per capability plus a drawing per model id; without a drawing the plain stage (one card per zone). The
 sidebar lists only devices found (incl. asleep, no access, Bluetooth only), "No devices found" + hint otherwise.
 Still bound to the bundled keyboard: the remembered lighting (per profile, not per model) and the keyboard drawing.
-Window logic is tested without GTK: pages/mouse_logic.rs and keyboard_logic.rs (pending edits, changes, bytes).
+Window logic is tested without a toolkit, in squire-ui: pages/mouse_logic.rs and keyboard_logic.rs (pending edits,
+changes, bytes).
 Testing on the .deb: it carries every new file, squire --version / --list / --debug / --settings /
 --keyboard-settings, Squire from the app grid (tray + window) and Settings… with both devices; on the Mac swift test, Helpers/squire, the app. A refactoring
 keeps behaviour snapshots (tests/golden/, checked by the Rust tests) and --demo screenshots identical.
@@ -337,7 +341,8 @@ check for the Keris + its Omni); details in git history and PRs.
 - [ ] Windows app (after the Rust migration): tray with battery levels + low-battery warning on the Rust core
       (hidapi already covers Windows); settings window later. Device data from G-Helper (see below).
       docs/windows.md: spikes W-A, W-B, W-C and steps 1 (squire-io + CLI), 2 (Bluetooth battery), 3 (tray) and
-      4 (zip in release.yml) done 2026-12-22, PRs #76-#79 + step 4's; next: 5 (settings window, toolkit first)
+      4 (zip in release.yml) done 2026-12-22, PRs #76-#79 + step 4's; 5 (settings window) started: WinUI 3
+      via windows-reactor, own process, runtime not bundled (owner, 2026-12-22); then an installer that checks for it
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget
@@ -345,7 +350,7 @@ check for the Keris + its Omni); details in git history and PRs.
       (keyboard stayed at 78 % a day while mV went ~4088 -> ~4080); later "time remaining"
 - [ ] Firmware check for the keyboard: AC's channel needs a per-request token (see Protocol, Firmware updates), so
       no source for now. Applying firmware stays out (Windows tools only; a flasher of our own could brick a device)
-- [ ] Motherboard: shown read-only on Linux (squire-io board.rs, squire-gtk pages/board.rs; 2026-12-07); its lighting / sensors need SMBus and a
+- [ ] Motherboard: shown read-only on Linux (squire-io board.rs, squire-ui pages/board.rs; 2026-12-07); its lighting / sensors need SMBus and a
       kernel driver (OpenRGB's domain), not planned. No tray entry, not on macOS
 - [x] Ubuntu 22.04 and Debian 12 dropped with phase 9 step 5 (owner, 2026-12-16; planned for spring 2027): the
       window needs libadwaita 1.4, so the one binary is built on ubuntu-24.04 / -arm (glibc 2.39); the install job
