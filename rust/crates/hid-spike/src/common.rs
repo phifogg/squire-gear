@@ -2,7 +2,7 @@
 //! loop with its statistics.
 
 use std::fs::OpenOptions;
-use std::os::fd::AsRawFd;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -17,6 +17,9 @@ pub struct Target {
     pub device: &'static str,
     pub route: &'static str,
     pub pid: u16,
+    /// The USB interface of the vendor collections (Omni 2, keyboard cable 1, mouse cable 0). Used on Windows,
+    /// where every top-level collection has a path of its own: only collections of this interface are opened.
+    pub interface: i32,
     /// None: unnumbered reports (cable).
     pub report_id: Option<u8>,
     pub command: [u8; 2],
@@ -31,6 +34,7 @@ pub const TARGETS: [Target; 4] = [
         device: "keyboard",
         route: "cable",
         pid: 0x1b04,
+        interface: 1,
         report_id: None,
         command: [0x12, 0x01],
         percent_at: 5,
@@ -40,6 +44,7 @@ pub const TARGETS: [Target; 4] = [
         device: "keyboard",
         route: "omni",
         pid: 0x1ace,
+        interface: 2,
         report_id: Some(0x02),
         command: [0x12, 0x01],
         percent_at: 5,
@@ -49,6 +54,7 @@ pub const TARGETS: [Target; 4] = [
         device: "mouse",
         route: "cable",
         pid: 0x1c0c,
+        interface: 0,
         report_id: None,
         command: [0x12, 0x07],
         percent_at: 4,
@@ -58,6 +64,7 @@ pub const TARGETS: [Target; 4] = [
         device: "mouse",
         route: "omni",
         pid: 0x1ace,
+        interface: 2,
         report_id: Some(0x03),
         command: [0x12, 0x07],
         percent_at: 4,
@@ -125,13 +132,15 @@ pub enum Reading {
 /// One vendor-defined HID entry a backend found.
 pub struct Candidate<D> {
     pub pid: u16,
+    /// The USB interface number hidapi reports (-1 if unknown).
+    pub usb_interface: i32,
     /// Entries of one physical interface share this key; "asleep" ends that interface, not the search.
     pub interface: String,
     pub label: String,
     pub device: D,
 }
 
-/// A macOS HID backend under test.
+/// A HID backend under test (macOS: iokit or hidapi; Windows: hidapi).
 pub trait Backend {
     type Device;
     fn name(&self) -> &'static str;
@@ -146,21 +155,30 @@ pub trait Backend {
     ) -> Result<Vec<Vec<u8>>, String>;
 }
 
+/// The folder of the device lock file: the Mac app's on macOS, `%LOCALAPPDATA%\squire-gear` on Windows (the
+/// folder docs/windows.md plans for squire-io).
+fn lock_dir() -> PathBuf {
+    let var = |name: &str| std::env::var_os(name).map(PathBuf::from).unwrap_or_default();
+    if cfg!(windows) {
+        var("LOCALAPPDATA").join("squire-gear")
+    } else {
+        var("HOME").join("Library/Application Support/squire-gear")
+    }
+}
+
 /// The lock file every Squire process holds around a device session, so the spike never interleaves with them.
+/// Best effort: without the file the read runs unlocked.
 fn with_device_lock<T>(body: impl FnOnce() -> T) -> T {
-    let dir = std::env::var_os("HOME")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_default()
-        .join("Library/Application Support/squire-gear");
+    let dir = lock_dir();
     let _ = std::fs::create_dir_all(&dir);
     let file = OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(dir.join("squire-gear-device.lock"));
+    // released when `file` is dropped at the end of this function
     if let Ok(f) = &file {
-        // SAFETY: the descriptor belongs to `file`, which outlives the lock; closing it releases the lock.
-        unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) };
+        let _ = f.lock();
     }
     body()
 }
@@ -175,7 +193,10 @@ pub fn read_all<B: Backend>(backend: &mut B, debug: bool) -> Vec<(&'static str, 
             let mut best = (Reading::NoReply, String::from("not found"));
             'routes: for target in TARGETS.iter().filter(|t| t.device == device) {
                 let mut asleep_interfaces: Vec<&str> = Vec::new();
-                for c in candidates.iter().filter(|c| c.pid == target.pid) {
+                // Windows lists each collection with a path of its own, the receiver's other interfaces included:
+                // only the interface the protocol uses is written to (CLAUDE.md, Protocol)
+                let interface_ok = |c: &Candidate<B::Device>| !cfg!(windows) || c.usb_interface == target.interface;
+                for c in candidates.iter().filter(|c| c.pid == target.pid && interface_ok(c)) {
                     if asleep_interfaces.contains(&c.interface.as_str()) {
                         continue;
                     }
@@ -223,15 +244,31 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ")
 }
 
-/// Resident memory of this process in KB, from `ps`: enough to see a leak over many reads.
+/// Resident memory of this process in KB, from `ps` (macOS) or `tasklist` (Windows): enough to see a leak over
+/// many reads. 0 if unknown.
 fn rss_kb() -> u64 {
-    std::process::Command::new("ps")
-        .args(["-o", "rss=", "-p", &std::process::id().to_string()])
-        .output()
+    let pid = std::process::id().to_string();
+    let output = if cfg!(windows) {
+        // CSV without header: "hid-spike.exe","1234","Console","1","12,345 K"
+        std::process::Command::new("tasklist")
+            .args(["/fi", &format!("PID eq {pid}"), "/fo", "csv", "/nh"])
+            .output()
+    } else {
+        std::process::Command::new("ps")
+            .args(["-o", "rss=", "-p", &pid])
+            .output()
+    };
+    let text = output
         .ok()
         .and_then(|o| String::from_utf8(o.stdout).ok())
-        .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(0)
+        .unwrap_or_default();
+    let field = text.trim().rsplit("\",\"").next().unwrap_or("");
+    let digits: String = field
+        .chars()
+        .take_while(|c| *c != 'K')
+        .filter(char::is_ascii_digit)
+        .collect();
+    digits.parse().unwrap_or(0)
 }
 
 /// Reads `repeat` times, each on a new worker thread (polling happens off the main thread), and prints a summary.
@@ -283,9 +320,15 @@ pub fn run(args: Vec<String>) {
     let count = value("--repeat").and_then(|v| v.parse().ok()).unwrap_or(1);
     let pause = Duration::from_millis(value("--pause").and_then(|v| v.parse().ok()).unwrap_or(200));
     let debug = args.iter().any(|a| a == "--debug");
-    match value("--backend").as_deref().unwrap_or("iokit") {
+    if args.iter().any(|a| a == "--list") {
+        crate::hidapi_backend::list_all();
+        return;
+    }
+    let default = if cfg!(windows) { "hidapi" } else { "iokit" };
+    match value("--backend").as_deref().unwrap_or(default) {
+        #[cfg(target_os = "macos")]
         "iokit" => repeat(crate::iokit::IoKit, count, pause, debug),
         "hidapi" => repeat(crate::hidapi_backend::HidApiBackend::new(), count, pause, debug),
-        other => eprintln!("unknown backend {other} (iokit or hidapi)"),
+        other => eprintln!("unknown backend {other} (macOS: iokit or hidapi; Windows: hidapi)"),
     }
 }

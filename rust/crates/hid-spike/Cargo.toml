@@ -1,6 +1,6 @@
 [package]
 name = "hid-spike"
-description = "Spike B: IOKit from Rust (own bindings via objc2-io-kit) vs the hidapi crate, battery reads only"
+description = "Spike B: IOKit from Rust (own bindings via objc2-io-kit) vs the hidapi crate, battery reads only; spike W-B: hidapi on Windows"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,4 +11,7 @@ rust-version.workspace = true
 hidapi = { version = "2.6", default-features = false, features = ["macos-shared-device"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFRunLoop", "CFString", "CFNumber", "CFArray", "CFDictionary", "CFSet", "CFDate"] }
 objc2-io-kit = { version = "0.3", default-features = false, features = ["std", "hid", "libc"] }
-libc = "0.2"
+
+# Spike W-B (docs/windows.md): the bundled C hidapi on Windows (opens shared, FILE_SHARE_READ | FILE_SHARE_WRITE)
+[target.'cfg(windows)'.dependencies]
+hidapi = { version = "2.6", default-features = false }

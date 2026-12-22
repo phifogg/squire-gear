@@ -986,7 +986,6 @@ name = "hid-spike"
 version = "0.10.0"
 dependencies = [
  "hidapi",
- "libc",
  "objc2-core-foundation",
  "objc2-io-kit",
 ]
