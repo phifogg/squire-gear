@@ -1,7 +1,7 @@
 # Windows app: plan
 
-Status (2026-12-22): plan accepted by the owner, tray library decided; next: spike W-A. Each step needs the
-owner's go, like the phases of [rust-core.md](rust-core.md).
+Status (2026-12-22): plan accepted by the owner, tray library decided, spike W-A done; next: spike W-B. Each step
+needs the owner's go, like the phases of [rust-core.md](rust-core.md).
 
 ## Goal
 A Windows tray app for ROG peripherals on desktops and non-ASUS machines (CLAUDE.md, Direction): battery level and
@@ -56,8 +56,15 @@ unpacked exe need an AppUserModelID (a Start menu shortcut carrying it; without 
 PowerShell's name). Decided in step 3.
 
 ## Spikes (on the owner's Windows machine, read-only)
-- **W-A, build**: CI job on `windows-latest` builds and tests the workspace (without squire-gtk / squire-ffi). Shows
-  what squire-core / squire-io need for Windows (paths, `cfg`s, golden tests with `\` paths). No hardware.
+- **W-A, build** (done 2026-12-22, branch windows-wa): CI's Rust job runs on `windows-latest` too (fmt, clippy,
+  test, doc; ~3 min); locally `cargo clippy --target x86_64-pc-windows-gnu --all-targets` with mingw-w64 is clean.
+  The whole default workspace builds for Windows unchanged (squire-ffi and uniffi-bindgen included), and every
+  golden vector and session test passes there. Two fixes: `.gitattributes` keeps LF in every checkout (the
+  packaging checks compare file contents; Git for Windows checks out CRLF), and the lock test's "unusable path"
+  is a path under a plain file (`/proc/...` is creatable on Windows). Found for step 1: `squire_io::system()`
+  returns "no HID transport" on Windows; `state_dir()` uses `HOME`, which Windows does not set (it would be a
+  relative `Library\Application Support\squire-gear`); hid-spike has no backend on Windows yet (W-B needs its hidapi
+  backend enabled there first).
 - **W-B, HID**: `hid-spike --backend hidapi` on Windows: list the collections of the Omni (one path per top-level
   collection on Windows, with its usage page) and both cables, read both batteries via the Omni and the cable,
   `--repeat 60`. Once with Armoury Crate's services running, once stopped. Questions: shared open works, write
