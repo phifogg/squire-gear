@@ -35,12 +35,12 @@ fn ico_from_pngs(images: &[(u32, Vec<u8>)]) -> Vec<u8> {
 /// id (SQUIRE_VERSION), shown as the product version.
 #[allow(unused_variables)]
 fn windows_resource(description: &str, original_filename: &str, full_version: &str) {
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
-        return;
-    }
     // winresource is a build dependency on Windows hosts only (cfg(windows) means the host there)
     #[cfg(windows)]
     {
+        if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+            return;
+        }
         let manifest = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets it"));
         let icons = manifest.join("../../../macos/App/Assets.xcassets/AppIcon.appiconset");
         let images: Vec<(u32, Vec<u8>)> = ICON_PNGS
