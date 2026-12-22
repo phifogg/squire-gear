@@ -1,6 +1,6 @@
 # Windows app: plan
 
-Status (2026-12-22): plan accepted by the owner, tray library decided, spike W-A done; spikes W-A and W-B done; next: spike W-C (Bluetooth) or step 1. Each step
+Status (2026-12-22): plan accepted by the owner, tray library decided, spike W-A done; spikes W-A and W-B done, W-C read both sources (one recheck open); next: step 1. Each step
 needs the owner's go, like the phases of [rust-core.md](rust-core.md).
 
 ## Goal
@@ -23,8 +23,8 @@ controls (G-Helper covers ASUS laptops).
    not our own Win32 code on `windows`. The comparison below.
 2. **Bluetooth battery source**: (a) the device property `DEVPKEY_Bluetooth_Battery` that Windows keeps for a
    connected device (SetupAPI / CfgMgr, no GATT connection of our own), or (b) WinRT GATT: `BluetoothLEDevice`,
-   service 180F, characteristic 2A19, one `ReadValueAsync`. Decided by spike W-C on the hardware; proposal: (a)
-   if Windows fills it for both devices, (b) as the fallback.
+   service 180F, characteristic 2A19, one `ReadValueAsync`. Decided (owner, 2026-12-22, after spike W-C): (a).
+   Windows fills it for both devices; (b) stays a fallback only if (a) turns out not to follow the device.
 3. **Executables**: one binary cannot be both a console program (the CLI prints to the terminal) and a GUI program
    (no console window flashing up at login). Proposal: two in the ZIP, `squire.exe` (CLI, console subsystem) and
    `squire-tray.exe` (`windows_subsystem = "windows"`). Not `Squire.exe` next to `squire.exe`: Windows file names
@@ -122,6 +122,19 @@ PowerShell's name). Decided in step 3.
 - **W-C, Bluetooth**: both devices paired directly with Windows: does `DEVPKEY_Bluetooth_Battery` carry the level,
   does it follow the device's value, and does a GATT read of 2A19 work while Windows' HID driver holds the device.
   Answers decision 2.
+  Results (owner's PC, 2026-12-22, both paired as BLE with Windows, Armoury Crate installed):
+  - Both connect as BLE (HID over GATT): `BTHLE\DEV_<address>` per device plus one `BTHLEDEVICE` node per GATT
+    service, named `..._DEV_VID&020B05_PID&1B08` (Falchion) / `PID&1C0F` (Keris): 1800, 1801, 180A, 180F (battery),
+    1812 (HID) and a vendor service FFF0. The PIDs match devices.json; no HID collection of ours appears (BLE HID
+    goes through Windows' HOGP driver), so the vendor HID commands do not apply over Bluetooth.
+  - (a) `DEVPKEY_Bluetooth_Battery` (`{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2`) on the `BTHLE\DEV_...` node: Keris
+    87, Falchion 80, the same as the HID reads earlier that day. Read with `Get-PnpDeviceProperty`, nothing sent.
+  - (b) WinRT GATT: `BluetoothLEDevice.FromBluetoothAddressAsync`, service 180F, characteristic 2A19 (properties
+    Read, Notify), `ReadValueAsync(Uncached)`: Success, 1 byte each, `57` = 87 %, `50` = 80 %. Works while Windows'
+    HID driver holds the device.
+  - Neither source has a charging state (2A19 is the level only).
+  Decision 2: (a) (owner, 2026-12-22): no device traffic, no WinRT async. Still open: does (a) follow the device when the level changes (presumably Windows updates it from
+  2A19's notifications, not verified; recheck after the level has dropped a step).
 
 ## Steps
 1. **squire-io on Windows + the CLI** (after W-A, W-B): hidapi as the Windows transport (vendor collections only:
@@ -129,8 +142,9 @@ PowerShell's name). Decided in step 3.
    works on Windows), `send_notification` without a tool (no-op until step 3), `os_error_text` for Windows errors.
    `squire.exe --list / --debug / --settings / --keyboard-settings` on the devices (owner). CI: a Windows job with
    fmt, clippy, test.
-2. **Bluetooth battery** (after W-C): squire-io `windows_bt` with the source from decision 2, only when a device
-   has no HID value, mapped by the Bluetooth PIDs from devices.json; the level rule from squire-core (`gatt_battery`,
+2. **Bluetooth battery** (after W-C): squire-io `windows_bt` reads `DEVPKEY_Bluetooth_Battery` of the
+   `BTHLE\DEV_<address>` node (CfgMgr32, decision 2) whose service nodes carry `VID&020B05_PID&<pid>`, only when a
+   device has no HID value, mapped by the Bluetooth PIDs from devices.json; no charging state over Bluetooth; the level rule from squire-core (`gatt_battery`,
    like BlueZ). Owner test: both devices via Bluetooth.
 3. **The tray** (`squire-win`, binary `squire-tray.exe`): icon (the shield, light / dark taskbar), tooltip
    "Keyboard 78 %, Mouse 80 % (charging)" (the Windows tray has no label next to the icon), the menu with each
