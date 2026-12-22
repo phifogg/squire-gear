@@ -19,6 +19,7 @@ pub mod lock;
 pub mod net;
 pub mod notify;
 pub mod state;
+pub mod windows_bt;
 
 use squire_core::transport::Transport;
 

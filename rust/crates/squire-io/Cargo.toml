@@ -23,3 +23,5 @@ hidapi = { version = "2.6", default-features = false, features = ["macos-shared-
 # (FILE_SHARE_READ | FILE_SHARE_WRITE), so Armoury Crate and another Squire process may hold the same collection
 [target.'cfg(windows)'.dependencies]
 hidapi = { version = "2.6", default-features = false }
+# Bluetooth battery (windows_bt): the device tree via CfgMgr32, read-only
+windows-sys = { version = "0.61", features = ["Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Properties", "Win32_Foundation"] }
