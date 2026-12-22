@@ -23,6 +23,9 @@ serde_json = { version = "1", features = ["preserve_order"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 squire-gtk = { path = "../squire-gtk", optional = true }
 
+[target."cfg(windows)".build-dependencies]
+winresource = "0.1.34"
+
 [features]
 gui = ["dep:squire-gtk"]
 

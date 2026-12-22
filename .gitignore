@@ -2,6 +2,7 @@
 .DS_Store
 CLAUDE.local.md
 linux/dist/
+windows/dist/
 
 # SwiftPM build cache when Swift tooling runs from the repo root (the package is in macos/)
 .build/

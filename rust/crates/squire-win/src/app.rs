@@ -280,7 +280,7 @@ fn on_menu(id: &str, state: &mut State, jobs: &Sender<Job>, exe: &std::path::Pat
             &format!(
                 "Squire {}\n\nBattery levels of ROG keyboards and mice.\n\nhttps://github.com/phifogg/squire-gear\n\
                  MIT licence. Protocol facts from G-Helper. Not affiliated with ASUS.",
-                env!("CARGO_PKG_VERSION")
+                env!("SQUIRE_VERSION")
             ),
         ),
         // SAFETY: ends this thread's message loop.

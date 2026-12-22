@@ -1,7 +1,7 @@
 # Builds all release files and creates a DRAFT release when a tag vX.Y.Z is pushed:
 #   Squire-X.Y.Z.zip (macOS, universal, ad hoc signed, not notarized; the `squire` CLI in Contents/Helpers),
-#   .deb and .rpm for amd64 and arm64 (Linux; /usr/bin/squire is the CLI with the tray and window built in), each
-#   with .sha256.
+#   .deb and .rpm for amd64 and arm64 (Linux; /usr/bin/squire is the CLI with the tray and window built in),
+#   Squire-X.Y.Z-windows-x64.zip (squire.exe + squire-tray.exe, not signed; windows/build-zip.ps1), each with .sha256.
 # Every Linux package is installed and run on Debian 13, Ubuntu 24.04 / 26.04 and Fedora before the draft, the
 # window included (a --demo screenshot under Xvfb).
 # Review the draft on GitHub, fill in "What's new", then publish it.
@@ -26,6 +26,7 @@ on:
       - linux/build-packages.sh
       - devices.json
       - linux/icons/**
+      - windows/**
       - rust/Cargo.toml
       - rust/Cargo.lock
       - rust/rust-toolchain.toml
@@ -179,9 +180,35 @@ jobs:
           retention-days: ${{ github.event_name == 'pull_request' && 7 || 90 }}
           if-no-files-found: error
 
+  # squire.exe + squire-tray.exe with their version resource and icon, zipped (windows/build-zip.ps1, MSVC).
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+        working-directory: rust
+      - run: ./windows/build-zip.ps1
+        shell: pwsh
+        env:
+          BUILD_SUFFIX: ${{ needs.version.outputs.suffix }}   # squire --version, About and the file name
+      - name: The CLI runs from the zip (sends nothing)
+        shell: pwsh
+        run: |
+          Expand-Archive (Get-ChildItem windows/dist/*.zip).FullName $env:RUNNER_TEMP/unzipped
+          & "$env:RUNNER_TEMP/unzipped/Squire/squire.exe" --version
+          & "$env:RUNNER_TEMP/unzipped/Squire/squire.exe" --list-surfaces | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "squire.exe --list-surfaces failed" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: windows/dist/*
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 90 }}
+          if-no-files-found: error
+
   release:
     if: github.ref_type == 'tag'
-    needs: [version, linux, install, macos]
+    needs: [version, linux, install, macos, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -197,19 +224,23 @@ jobs:
         with:
           name: macos
           path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+          path: dist
       - name: Check the files
         working-directory: dist
         run: |
           v="${{ needs.version.outputs.version }}"
           d="${v/-/\~}"   # nfpm writes a pre-release as 0.7.0~alpha (sorts before 0.7.0 in dpkg and rpm)
           for f in "Squire-$v.zip" "squire-gear_$d-1_amd64.deb" "squire-gear_$d-1_arm64.deb" \
-                   "squire-gear-$d-1.x86_64.rpm" "squire-gear-$d-1.aarch64.rpm"; do
+                   "squire-gear-$d-1.x86_64.rpm" "squire-gear-$d-1.aarch64.rpm" "Squire-$v-windows-x64.zip"; do
             [ -f "$f" ] || { echo "::error::Missing $f"; exit 1; }
             [ -f "$f.sha256" ] || { echo "::error::Missing $f.sha256"; exit 1; }
           done
-          # exactly those five files + their checksums: anything else in dist/ would be uploaded too
-          [ "$(ls | wc -l)" -eq 10 ] || { echo "::error::Expected 10 files in dist/"; ls -l; exit 1; }
-          # the Mac file was written by shasum on macOS; same format as sha256sum
+          # exactly those six files + their checksums: anything else in dist/ would be uploaded too
+          [ "$(ls | wc -l)" -eq 12 ] || { echo "::error::Expected 12 files in dist/"; ls -l; exit 1; }
+          # the Mac file was written by shasum on macOS, the Windows one by build-zip.ps1; same format as sha256sum
           sha256sum -c *.sha256
           ls -l
       - name: Create draft release

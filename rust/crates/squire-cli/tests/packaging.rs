@@ -257,10 +257,48 @@ fn every_build_says_which_build_it_is() {
     assert!(read("install.sh")
         .contains("SQUIRE_BUILD=\"$(\"$HERE/tools/build-id.sh\")\" \"$HERE/rust/scripts/build-macos-cli.sh\""));
     assert!(read(".github/workflows/release.yml").contains("SQUIRE_BUILD: ${{ needs.version.outputs.suffix }}"));
-    for build in ["rust/crates/squire-cli/build.rs", "rust/crates/squire-gtk/build.rs"] {
+    for build in [
+        "rust/crates/squire-cli/build.rs",
+        "rust/crates/squire-gtk/build.rs",
+        "rust/crates/squire-win/build.rs",
+    ] {
         assert!(read(build).contains("env::var(\"SQUIRE_BUILD\")"), "{build}");
     }
     assert!(read("rust/crates/squire-cli/src/main.rs").contains("version = env!(\"SQUIRE_VERSION\")"));
+    assert!(read("rust/crates/squire-win/src/app.rs").contains("env!(\"SQUIRE_VERSION\")"));
+    let zip = read("windows/build-zip.ps1");
+    for needle in [
+        "Test-Path Env:BUILD_SUFFIX",
+        "tools/build-id.sh",
+        "$env:SQUIRE_BUILD = $BuildId",
+    ] {
+        assert!(zip.contains(needle), "{needle}");
+    }
+}
+
+#[test]
+fn windows_zip_carries_both_exes_and_is_released() {
+    let zip = read("windows/build-zip.ps1");
+    for needle in [
+        "-p squire-cli -p squire-win",
+        "'squire.exe'",
+        "'squire-tray.exe'",
+        "'LICENSE'",
+        "'README.txt'",
+        "-windows-x64.zip",
+    ] {
+        assert!(zip.contains(needle), "{needle}");
+    }
+    assert!(root().join("windows/README.txt").is_file());
+    let release = read(".github/workflows/release.yml");
+    for needle in [
+        "./windows/build-zip.ps1",
+        "\"Squire-$v-windows-x64.zip\"",
+        "-eq 12",
+        "- windows/**",
+    ] {
+        assert!(release.contains(needle), "{needle}");
+    }
 }
 
 #[test]

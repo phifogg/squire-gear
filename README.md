@@ -1,6 +1,6 @@
 # Squire
 
-**A lightweight companion for ASUS ROG peripherals on macOS and Linux.**
+**A lightweight companion for ASUS ROG peripherals on macOS and Linux, with a battery tray for Windows.**
 
 Squire shows the battery level of the **ASUS ROG Falchion RX Low Profile** keyboard and the
 **ASUS ROG Keris II Origin** mouse in the macOS menu bar or the Linux top bar, and lets you change
@@ -76,6 +76,11 @@ arm64 and Fedora are not tested with the devices. Ubuntu 22.04 and Debian 12 are
 The warning level for the low-battery notification is read from the device, so it follows changes
 made in Squire or Armoury Crate. If a reply carries no plausible level, 20 % is used; a level of
 "never" turns the notification off.
+
+Windows (new, not in a release yet): a tray app with the battery levels, the low-battery notification
+and Bluetooth battery, plus the `squire` command line tool; no settings window yet. Tested on Windows 11
+with both devices through the Omni receiver, over the USB cable and over Bluetooth, with Armoury Crate
+running next to it.
 
 Not tested yet:
 
@@ -204,6 +209,24 @@ rm -r ~/.local/share/squire-gear ~/.local/bin/squire \
 rm ~/.local/share/icons/hicolor/*/apps/squire-gear.png
 sudo rm /etc/udev/rules.d/70-squire-gear.rules
 ```
+
+### Windows
+
+Windows 10 or 11, x64. Battery levels in the tray; the settings window is not on Windows yet.
+
+1. Download `Squire-<version>-windows-x64.zip` from the
+   [latest release](https://github.com/phifogg/squire-gear/releases/latest) and unzip it somewhere it
+   can stay, for example `%LOCALAPPDATA%\Programs\Squire`.
+2. Start `squire-tray.exe`. Windows 11 first puts new tray icons in the hidden area (the **^** next to
+   the clock); drag the shield onto the taskbar to keep it visible.
+3. **Launch at login** in its menu starts it with Windows.
+
+**The files are not signed**, so SmartScreen may say "Windows protected your PC" on the first start:
+click **More info**, then **Run anyway**. No driver or admin rights are needed, and Armoury Crate can
+keep running. `squire.exe` in the same folder is the command line tool (`squire --help`).
+
+Build from source: the Rust toolchain (MSVC) and the Visual Studio Build Tools (C++), then
+`powershell -File windows/build-zip.ps1` (writes `windows/dist/`).
 
 ## Alternative: command line and SwiftBar
 
