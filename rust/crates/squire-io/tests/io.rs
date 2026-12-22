@@ -1,7 +1,7 @@
 //! The OS layer without hardware: descriptors, a fake sysfs for hidraw, a pipe for reads, DMI and the lock
 //! (DescriptorTests, HidrawBackendTests, HidrawDeviceTests and BoardReadTests of test_squire.py).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use squire_io::board::read_board;
 use squire_io::descriptor::descriptor_collections;
@@ -101,8 +101,11 @@ fn lock_is_taken_and_given_back() {
     drop(first);
     assert!(file.try_lock().is_ok());
     drop(file);
-    // an unusable path does not block the session
-    assert!(!DeviceLock::acquire(Path::new("/proc/squire-gear-device.lock")).is_held());
+    // an unusable path does not block the session: its folder would have to be made under a plain file (unusable on
+    // every system; /proc is an ordinary, creatable folder on Windows)
+    let file_as_dir = dir.join("plain-file");
+    std::fs::write(&file_as_dir, "").unwrap();
+    assert!(!DeviceLock::acquire(&file_as_dir.join("squire-gear-device.lock")).is_held());
     std::fs::remove_dir_all(dir).unwrap();
 }
 
