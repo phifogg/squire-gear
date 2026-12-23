@@ -48,6 +48,15 @@ impl Page {
         }
     }
 
+    /// Whether the model has settings Squire can show (a keyboard known from another source may have none: its
+    /// battery level only).
+    pub fn has_settings(&self) -> bool {
+        match self {
+            Self::Mouse(_) => true,
+            Self::Keyboard(p) => !p.caps.zones().is_empty(),
+        }
+    }
+
     /// "mouse" / "keyboard" in sentences.
     pub fn noun(&self) -> &'static str {
         match self {
@@ -239,6 +248,18 @@ fn source_name(source: Option<&str>) -> String {
     }
 }
 
+/// Title and text of the status page for a model whose settings Squire does not know (battery level only).
+pub fn battery_only_text(model: &Model) -> (String, String) {
+    (
+        format!("Battery level only for the {}", model.name),
+        format!(
+            "Squire reads this {}'s battery but knows none of its settings yet. If you know them, or a capture of \
+             Armoury Crate has them, please open an issue.",
+            model.kind
+        ),
+    )
+}
+
 /// Title and text of the status page for a `noun` connected over Bluetooth.
 pub fn bluetooth_text(noun: &str) -> (String, String) {
     (
@@ -299,6 +320,19 @@ mod tests {
         assert!(banner.contains("G-Helper's device data") && banner.contains("at your own risk"));
         // untested reads alone (battery only) still say so
         assert!(untested_banner(&model(&[], Some("g-helper"))).is_some());
+    }
+
+    /// A keyboard known by its battery only gets a status page instead of an empty stage; the others have settings.
+    #[test]
+    fn a_battery_only_keyboard_has_no_settings() {
+        let models = crate::core::models();
+        let page = |id: &str| Page::new(models.iter().find(|m| m.id == id).unwrap()).unwrap();
+        assert!(!page("azoth").has_settings());
+        assert!(page("falchion-rx-lp").has_settings() && page("harpe-ace-mini").has_settings());
+        let azoth = models.iter().find(|m| m.id == "azoth").unwrap();
+        let (title, text) = battery_only_text(azoth);
+        assert_eq!(title, "Battery level only for the ROG Azoth");
+        assert!(text.starts_with("Squire reads this keyboard's battery"));
     }
 
     #[test]

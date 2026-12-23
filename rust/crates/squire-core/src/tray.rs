@@ -71,14 +71,29 @@ pub fn device_lines(name: &str, battery: Option<&Battery>, pending: bool) -> Vec
     vec![b.name.clone(), format!("{bar}  {p}%{bolt}{state}"), caption]
 }
 
-/// The Windows tray's tooltip (its tray has no label next to the icon): "Squire", then one line per model
-/// (`(id, kind)` in devices.json's order) such as "Keyboard 78%" or "Mouse 80% charging". Windows cuts a tooltip
-/// at 127 characters.
+/// The models a tray shows, as indexes into `models` (`(id, kind)` in devices.json's order): each model the last
+/// read found (asleep too), and for a kind with none found its first model, whose line then says "not found".
+/// devices.json holds many models of a kind; a tray lists the ones that are there.
+pub fn shown(models: &[(&str, &str)], batteries: &[Battery]) -> Vec<usize> {
+    let found = |id: &str| batteries.iter().any(|b| b.device == id);
+    let kind_found = |kind: &str| models.iter().any(|(id, k)| *k == kind && found(id));
+    let first_of_kind = |i: usize, kind: &str| models.iter().position(|(_, k)| *k == kind) == Some(i);
+    (0..models.len())
+        .filter(|&i| {
+            let (id, kind) = models[i];
+            found(id) || (!kind_found(kind) && first_of_kind(i, kind))
+        })
+        .collect()
+}
+
+/// The Windows tray's tooltip (its tray has no label next to the icon): "Squire", then one line per model shown
+/// (`models` = `(id, kind)` in devices.json's order, see [`shown`]) such as "Keyboard 78%" or "Mouse 80% charging".
+/// Windows cuts a tooltip at 127 characters.
 pub fn tooltip(models: &[(&str, &str)], batteries: &[Battery], pending: bool) -> String {
     let mut lines = vec!["Squire".to_owned()];
-    for (id, kind) in models {
-        let word = if *kind == "keyboard" { "Keyboard" } else { "Mouse" };
-        let value = match batteries.iter().find(|b| b.device == *id) {
+    for (id, kind) in shown(models, batteries).into_iter().map(|i| models[i]) {
+        let word = if kind == "keyboard" { "Keyboard" } else { "Mouse" };
+        let value = match batteries.iter().find(|b| b.device == id) {
             _ if pending => "…".to_owned(),
             Some(Battery {
                 percent: Some(p),
@@ -100,6 +115,29 @@ pub fn tooltip(models: &[(&str, &str)], batteries: &[Battery], pending: bool) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Found models are shown; a kind with none found shows its first model, as "not found".
+    #[test]
+    fn shown_models() {
+        let models = [
+            ("falchion-rx-lp", "keyboard"),
+            ("keris-ii-origin", "mouse"),
+            ("harpe-ace-mini", "mouse"),
+            ("azoth", "keyboard"),
+        ];
+        let found =
+            |ids: &[&str]| -> Vec<Battery> { ids.iter().map(|id| battery(id, Some(50), false, "omni")).collect() };
+        assert_eq!(shown(&models, &[]), [0, 1]);
+        assert_eq!(shown(&models, &found(&["harpe-ace-mini"])), [0, 2]);
+        assert_eq!(
+            shown(&models, &found(&["azoth", "keris-ii-origin", "harpe-ace-mini"])),
+            [1, 2, 3]
+        );
+        assert_eq!(
+            tooltip(&models, &found(&["harpe-ace-mini"]), false),
+            "Squire\nKeyboard not found\nMouse 50%"
+        );
+    }
 
     fn battery(device: &str, percent: Option<u8>, charging: bool, connection: &str) -> Battery {
         Battery {
@@ -159,6 +197,7 @@ mod tests {
             "Squire\nKeyboard not found\nMouse asleep / not connected"
         );
         let many: Vec<(&str, &str)> = (0..20).map(|_| ("x", "mouse")).collect();
-        assert_eq!(tooltip(&many, &[], false).chars().count(), 127);
+        let found = [battery("x", Some(50), false, "omni")];
+        assert_eq!(tooltip(&many, &found, false).chars().count(), 127);
     }
 }

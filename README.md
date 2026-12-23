@@ -59,6 +59,36 @@ Per-key colours, mouse lights / DPI / sensor / power, and keyboard lighting effe
 - No Python, Homebrew or SwiftBar needed: one app on macOS, one binary (`squire`) on Linux, which needs only
   GTK 4 and libadwaita (Ubuntu ships both by default), an installer without admin rights on Windows
 
+## Devices
+
+Tested with Squire (every feature confirmed on the device):
+
+| Device | Kind | Connections |
+|---|---|---|
+| ROG Falchion RX Low Profile | keyboard | Omni receiver, USB cable, Bluetooth (battery only) |
+| ROG Keris II Origin | mouse | Omni receiver, USB cable, Bluetooth (battery only) |
+
+**Untested** (new in 0.12): taken from [G-Helper](https://github.com/seerge/g-helper)'s device data, through the
+Omni receiver and the USB cable. Nobody has checked them with Squire yet. Squire reads them like the tested ones;
+before it changes a setting it says so and asks once per model (the command line tool needs `--untested`). The
+keyboards show their battery level only.
+
+| Device | Kind | Settings |
+|---|---|---|
+| ROG Keris II Origin KJP | mouse | lights (logo, wheel, side), DPI, polling, angle snapping / tuning, power |
+| ROG Keris II Ace | mouse | logo light, DPI, polling, angle snapping / tuning, power |
+| ROG Harpe Ace Mini | mouse | wheel light, DPI, polling, angle snapping / tuning, power |
+| ROG Harpe Ace Aim Lab Edition | mouse | wheel light, DPI, polling, angle snapping / tuning, power |
+| ROG Harpe Ace Extreme | mouse | wheel light, DPI, polling, angle snapping / tuning, power |
+| ROG Gladius III Aimpoint | mouse | lights (logo, wheel, side), DPI, polling, angle snapping / tuning, power |
+| ROG Keris Wireless Aimpoint | mouse | logo light, DPI, polling, angle snapping / tuning, power |
+| ROG Strix Impact III Wireless | mouse | wheel light, DPI, polling, angle snapping / tuning, power (Omni only) |
+| ROG Azoth, Azoth Extreme, Azoth Extreme SE | keyboard | battery level |
+| ROG Strix Scope II 96 Wireless, 96 RX Wireless | keyboard | battery level |
+
+`squire --models` lists them. If you own one, please tell us what works (an issue with the output of
+`squire --list` and `squire --debug`): a report moves a model to the tested list.
+
 ## Status
 
 Version 0.11.0, tested on macOS, on Ubuntu 26.04 with GNOME and on Windows 11 with a Falchion RX Low Profile and a
@@ -84,8 +114,8 @@ over Bluetooth, with Armoury Crate running next to it.
 
 Not tested yet:
 
-- Other ROG keyboards and mice. They may work if they use the same protocol, but the
-  device IDs are not included.
+- Other ROG keyboards and mice than those under [Devices](#devices), and the untested ones' own 2.4 GHz
+  receivers (only the Omni receiver and the cable for now).
 - Windows 10 (tray and command line tool only), and Windows on Arm.
 - Linux: desktops other than GNOME (KDE Plasma should work, it supports the same tray
   protocol).
@@ -292,6 +322,7 @@ send only get requests; every `--set-…` command accepts `--dry-run`, which pri
 sends nothing, and `--save` keeps a change on the device:
 
 ```sh
+squire --models                         # the models Squire knows, tested or untested
 squire --settings                       # mouse: DPI, lights, sensor, power (reads only)
 squire --keyboard-settings              # keyboard: profile, layout, effect, sleep, warning (reads only)
 squire --set-led logo --mode static --color '#00ff00' --dry-run   # also --set-dpi, --set-power, ...
@@ -300,6 +331,8 @@ squire --kb-presets                     # per-key presets, sends nothing
 squire --set-kb-keys @Gaming            # per-key colours from a preset (cannot be saved)
 squire --set-kb-keys all=000000         # all keys off
 ```
+
+With two mice (or keyboards) connected, `--device ID` (from `squire --models`) picks one.
 
 ## Troubleshooting
 

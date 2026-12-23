@@ -59,6 +59,14 @@ pub(crate) fn de_opt_pid<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u16>,
         .transpose()
 }
 
+/// serde: a list of "hhhh" pids.
+pub(crate) fn de_pids<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u16>, D::Error> {
+    Vec::<String>::deserialize(d)?
+        .iter()
+        .map(|text| pid(text).ok_or_else(|| invalid(text, "a pid")))
+        .collect()
+}
+
 /// serde: a "hh hh ..." string as bytes.
 pub(crate) fn de_bytes<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
     let text = String::deserialize(d)?;

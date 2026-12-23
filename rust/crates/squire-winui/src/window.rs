@@ -591,6 +591,12 @@ impl SettingsWindow {
         let Some(settings) = settings else {
             return status("Not read", "", false);
         };
+        let model = self.models.iter().find(|m| m.id == *device);
+        if let Some(model) = model.filter(|_| !page.has_settings()) {
+            let (title, text) = pages::battery_only_text(model);
+            let banner = pages::untested_banner(model).unwrap_or_else(|| page.banner().to_owned());
+            return with_banner(&banner, status(&title, &text, false));
+        }
         let (stage, inspector) = match (page, settings) {
             (Page::Mouse(p), Settings::Mouse(s)) => (
                 self.mouse_stage(cx, device, p, s, battery),

@@ -1844,9 +1844,23 @@ fn both_paired_are_both_read() {
     assert_eq!(*fake.pair_reads.borrow(), ["omni-if2"]);
 }
 
-/// A receiver that does not answer its pair list: every model is tried, as before pair lists.
+/// Models from G-Helper behind the Omni: the pair list names them (Keris II Ace by its second slot pid, Azoth), so
+/// they are read there and the tested models, not paired, are not.
 #[test]
-fn an_unreadable_pair_list_tries_every_model() {
+fn models_from_g_helper_are_read_where_the_pair_list_holds_them() {
+    let fake = Fake::new(omni_collections(), both()).paired(&[(0x1a85, 0x02), (0x1b18, 0x03)]);
+    let results = sessions().read_batteries(&fake).unwrap();
+    let got: Vec<_> = results
+        .iter()
+        .map(|b| (b.device.as_str(), b.percent, b.low_warning))
+        .collect();
+    assert_eq!(got, [("keris-ii-ace", Some(12), None), ("azoth", Some(90), None)]);
+}
+
+/// A receiver that does not answer its pair list: the models behind one report ID would all read the same reply,
+/// so only the first of each (the tested one) is tried, as before pair lists.
+#[test]
+fn an_unreadable_pair_list_tries_the_first_model_per_report_id() {
     let mut fake = Fake::new(omni_collections(), both());
     fake.pair_list = None;
     let results = sessions().read_all(&fake, None).unwrap();
@@ -1855,7 +1869,7 @@ fn an_unreadable_pair_list_tries_every_model() {
 }
 
 /// Windows: the list goes to the receiver's own collection (COL01), a sibling of the device's path; a second
-/// receiver gets its own read.
+/// receiver gets its own read (the models the first one does not hold look there).
 #[test]
 fn windows_reads_the_pair_list_on_the_receivers_collection() {
     let path = |instance: &str, col: u8| {
@@ -1875,7 +1889,7 @@ fn windows_reads_the_pair_list_on_the_receivers_collection() {
     let results = sessions().read_batteries(&fake).unwrap();
     let got: Vec<_> = results.iter().map(|b| (b.device.as_str(), b.percent)).collect();
     assert_eq!(got, [(KB, Some(90)), (MS, Some(12))]);
-    assert_eq!(*fake.pair_reads.borrow(), [path("aaaa1111", 1)]);
+    assert_eq!(*fake.pair_reads.borrow(), [path("aaaa1111", 1), path("bbbb2222", 1)]);
 }
 
 /// protocol.json's capture parses to its `expect`.

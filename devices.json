@@ -5,7 +5,7 @@
     "kind (keyboard / mouse) is only for icons and wording; code that keeps state keys on id.",
     "commands: every request Squire may send to the device. Reads are exact bytes, writes are prefixes (the capability code checks the rest). Status 'confirmed' = checked on the device, sent (approved: the date). 'untested' = taken from a source for a model nobody checked with Squire (source: where from, e.g. 'g-helper'): reads are sent, writes only after the user accepted untested writes for the model (the windows ask once, the CLI needs --untested). Anything else is --dry-run only. confirmed_by (optional): the report that confirmed it, '#123'.",
     "echo (optional): how many leading bytes of a command its reply echoes and is matched on. Default: the whole read (the sub-command too, e.g. 12 03 01), the first 2 bytes of a write.",
-    "receivers[].pair_list (optional): the receiver's own read of the devices paired to it, sent with its report_id (not a device's): reply slots of LE16 pid + the report ID the device is reached on. With it, every route through the receiver names its paired_pid (the pid the device shows in that list, not its USB pid), and a session uses a receiver path for a model only when the list there holds it (a list that cannot be read: the path is tried as before).",
+    "receivers[].pair_list (optional): the receiver's own read of the devices paired to it, sent with its report_id (not a device's): reply slots of LE16 pid + the report ID the device is reached on. With it, every route through the receiver names its paired_pids (the pids the model shows in that list, not its USB pid; some models show one of two), and a session uses a receiver path for a model only when the list there holds it (a list that cannot be read: the path is tried as before).",
     "firmware_updates (optional): where ASUS publishes the newest firmware. source 'gearlink' = gearlink.asus.com's update-tool manifest, asked for the route pid (cable pid, sent as a decimal number); receiver = the receiver whose firmware the same tool carries (dongleFWVersion). Only fetched on an explicit request; sends nothing but the pid.",
     "Sources: CLAUDE.md (Rules, Protocol), protocol.json captures, G-Helper (GPL-3.0, facts only), Armoury Crate captures."
   ],
@@ -27,7 +27,7 @@
       "name": "ROG Falchion RX LP",
       "kind": "keyboard",
       "routes": [
-        {"connection": "omni", "receiver": "rog-omni", "report_id": "02", "paired_pid": "1b06"},
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "02", "paired_pids": ["1b06"]},
         {"connection": "wired", "pid": "1b04", "interface": 1, "report_lengths": [65]},
         {"connection": "bluetooth", "pid": "1b08", "gatt_name": "FALCHION RX LOW PROFILE"}
       ],
@@ -147,7 +147,7 @@
       "kind": "mouse",
       "firmware_updates": {"source": "gearlink", "pid": "1c0c", "receiver": "rog-omni"},
       "routes": [
-        {"connection": "omni", "receiver": "rog-omni", "report_id": "03", "paired_pid": "1c0e"},
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "03", "paired_pids": ["1c0e"]},
         {"connection": "wired", "pid": "1c0c", "interface": 0, "report_lengths": [65, 64]},
         {"connection": "bluetooth", "pid": "1c0f", "gatt_name": "KERIS II ORIGIN"}
       ],
@@ -245,6 +245,626 @@
           ],
           "warning_levels": [10, 20, 30, 40, 50]
         }
+      }
+    },
+    {
+      "id": "keris-ii-origin-kjp",
+      "name": "ROG Keris II Origin KJP",
+      "kind": "mouse",
+      "routes": [
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "03", "paired_pids": ["1d4e"]},
+        {"connection": "wired", "pid": "1d4c", "interface": 0, "report_lengths": [65, 64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 07", "status": "untested", "source": "g-helper"},
+        {"name": "profile", "bytes": "12 00", "status": "untested", "source": "g-helper"},
+        {"name": "settings", "bytes": "12 04 00", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_xy", "bytes": "12 04 02", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_colors", "bytes": "12 04 03", "status": "untested", "source": "g-helper"},
+        {"name": "led_logo", "bytes": "12 03 00", "status": "untested", "source": "g-helper"},
+        {"name": "led_wheel", "bytes": "12 03 01", "status": "untested", "source": "g-helper"},
+        {"name": "led_side", "bytes": "12 03 02", "status": "untested", "source": "g-helper"},
+        {"name": "save", "write": true, "prefixes": ["50 03"], "status": "untested", "source": "g-helper"},
+        {"name": "led", "write": true, "prefixes": ["51 28"], "status": "untested", "source": "g-helper"},
+        {"name": "power", "write": true, "prefixes": ["51 37"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_snapping", "write": true, "prefixes": ["51 31 06"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_tuning", "write": true, "prefixes": ["51 31 0b"], "status": "untested", "source": "g-helper"},
+        {"name": "polling", "write": true, "prefixes": ["51 31 04"], "status": "untested", "source": "g-helper"},
+        {"name": "dpi", "write": true, "prefixes": ["51 31 00", "51 31 01", "51 31 02", "51 31 03"], "status": "untested", "source": "g-helper"},
+        {"name": "active_stage", "write": true, "prefixes": ["51 31 09"], "status": "untested", "source": "g-helper"},
+        {"name": "stage_count", "write": true, "prefixes": ["51 31 0a"], "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
+        "profile": {"read": "profile", "profile": 10, "profile_base": 0, "firmware": {}, "receiver_firmware": 4},
+        "led_zones": {
+          "offsets": {"mode": 4, "brightness": 5, "color": 6, "speed": 12},
+          "write": "led",
+          "save": "save",
+          "zones": [
+            {"name": "logo", "index": "00", "read": "led_logo"},
+            {"name": "wheel", "index": "01", "read": "led_wheel"},
+            {"name": "side", "index": "02", "read": "led_side"}
+          ],
+          "modes": [
+            {"name": "static", "value": "00", "writable": true},
+            {"name": "breathing", "value": "01", "writable": true},
+            {"name": "color-cycle", "value": "02", "writable": true},
+            {"name": "rainbow", "value": "03", "writable": false},
+            {"name": "react", "value": "04", "writable": true},
+            {"name": "comet", "value": "05", "writable": false},
+            {"name": "battery", "value": "06", "writable": true},
+            {"name": "off", "value": "f0", "writable": true}
+          ]
+        },
+        "dpi": {"write": "dpi", "stages": 4, "min": 100, "max": 42000, "step": 50,
+                "offsets": {"active_stage": 11, "stage_count": 18, "dpi": 4, "dpi_xy": 4, "dpi_colors": 4}},
+        "polling": {
+          "offsets": {"polling": 12},
+          "write": "polling",
+          "read_rates_hz": [125, 250, 500, 1000, 2000, 4000, 8000, 16000],
+          "rates": [{"hz": 125, "value": "00"}, {"hz": 250, "value": "01"}, {"hz": 500, "value": "02"}, {"hz": 1000, "value": "03"}]
+        },
+        "sensor": {"angle_tuning": {"min": -20, "max": 20, "step": 5},
+                   "offsets": {"debounce": 14, "angle_snapping": 16, "angle_tuning": 18}},
+        "power": {
+          "write": "power",
+          "read": "battery",
+          "offset": 5,
+          "power_off": [
+            {"minutes": 1, "value": "00"}, {"minutes": 2, "value": "01"}, {"minutes": 3, "value": "02"},
+            {"minutes": 5, "value": "03"}, {"minutes": 10, "value": "04"}, {"minutes": null, "value": "ff"}
+          ],
+          "warning_levels": [10, 20, 30, 40, 50]
+        }
+      }
+    },
+    {
+      "id": "keris-ii-ace",
+      "name": "ROG Keris II Ace",
+      "kind": "mouse",
+      "routes": [
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "03", "paired_pids": ["1b1a", "1b18"]},
+        {"connection": "wired", "pid": "1b16", "interface": 0, "report_lengths": [65, 64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 07", "status": "untested", "source": "g-helper"},
+        {"name": "profile", "bytes": "12 00", "status": "untested", "source": "g-helper"},
+        {"name": "settings", "bytes": "12 04 00", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_xy", "bytes": "12 04 02", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_colors", "bytes": "12 04 03", "status": "untested", "source": "g-helper"},
+        {"name": "led_logo", "bytes": "12 03 00", "status": "untested", "source": "g-helper"},
+        {"name": "save", "write": true, "prefixes": ["50 03"], "status": "untested", "source": "g-helper"},
+        {"name": "led", "write": true, "prefixes": ["51 28"], "status": "untested", "source": "g-helper"},
+        {"name": "power", "write": true, "prefixes": ["51 37"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_snapping", "write": true, "prefixes": ["51 31 06"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_tuning", "write": true, "prefixes": ["51 31 0b"], "status": "untested", "source": "g-helper"},
+        {"name": "polling", "write": true, "prefixes": ["51 31 04"], "status": "untested", "source": "g-helper"},
+        {"name": "dpi", "write": true, "prefixes": ["51 31 00", "51 31 01", "51 31 02", "51 31 03"], "status": "untested", "source": "g-helper"},
+        {"name": "active_stage", "write": true, "prefixes": ["51 31 09"], "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
+        "profile": {"read": "profile", "profile": 10, "profile_base": 0, "firmware": {}, "receiver_firmware": 4},
+        "led_zones": {
+          "offsets": {"mode": 4, "brightness": 5, "color": 6, "speed": 12},
+          "write": "led",
+          "save": "save",
+          "zones": [
+            {"name": "logo", "index": "00", "read": "led_logo"}
+          ],
+          "modes": [
+            {"name": "static", "value": "00", "writable": true},
+            {"name": "breathing", "value": "01", "writable": true},
+            {"name": "color-cycle", "value": "02", "writable": true},
+            {"name": "rainbow", "value": "03", "writable": false},
+            {"name": "react", "value": "04", "writable": true},
+            {"name": "comet", "value": "05", "writable": false},
+            {"name": "battery", "value": "06", "writable": true},
+            {"name": "off", "value": "f0", "writable": true}
+          ]
+        },
+        "dpi": {"write": "dpi", "stages": 4, "min": 100, "max": 42000, "step": 50,
+                "offsets": {"active_stage": 11, "dpi": 4, "dpi_xy": 4, "dpi_colors": 4}},
+        "polling": {
+          "offsets": {"polling": 12},
+          "write": "polling",
+          "read_rates_hz": [125, 250, 500, 1000, 2000, 4000, 8000, 16000],
+          "rates": [{"hz": 125, "value": "00"}, {"hz": 250, "value": "01"}, {"hz": 500, "value": "02"}, {"hz": 1000, "value": "03"}]
+        },
+        "sensor": {"angle_tuning": {"min": -20, "max": 20, "step": 5},
+                   "offsets": {"debounce": 14, "angle_snapping": 16, "angle_tuning": 18}},
+        "power": {
+          "write": "power",
+          "read": "battery",
+          "offset": 5,
+          "power_off": [
+            {"minutes": 1, "value": "00"}, {"minutes": 2, "value": "01"}, {"minutes": 3, "value": "02"},
+            {"minutes": 5, "value": "03"}, {"minutes": 10, "value": "04"}, {"minutes": null, "value": "ff"}
+          ],
+          "warning_levels": [10, 20, 30, 40, 50]
+        }
+      }
+    },
+    {
+      "id": "harpe-ace-mini",
+      "name": "ROG Harpe Ace Mini",
+      "kind": "mouse",
+      "routes": [
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "03", "paired_pids": ["1b65"]},
+        {"connection": "wired", "pid": "1b63", "interface": 0, "report_lengths": [65, 64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 07", "status": "untested", "source": "g-helper"},
+        {"name": "profile", "bytes": "12 00", "status": "untested", "source": "g-helper"},
+        {"name": "settings", "bytes": "12 04 00", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_xy", "bytes": "12 04 02", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_colors", "bytes": "12 04 03", "status": "untested", "source": "g-helper"},
+        {"name": "led_wheel", "bytes": "12 03 00", "status": "untested", "source": "g-helper"},
+        {"name": "save", "write": true, "prefixes": ["50 03"], "status": "untested", "source": "g-helper"},
+        {"name": "led", "write": true, "prefixes": ["51 28"], "status": "untested", "source": "g-helper"},
+        {"name": "power", "write": true, "prefixes": ["51 37"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_snapping", "write": true, "prefixes": ["51 31 06"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_tuning", "write": true, "prefixes": ["51 31 0b"], "status": "untested", "source": "g-helper"},
+        {"name": "polling", "write": true, "prefixes": ["51 31 04"], "status": "untested", "source": "g-helper"},
+        {"name": "dpi", "write": true, "prefixes": ["51 31 00", "51 31 01", "51 31 02", "51 31 03"], "status": "untested", "source": "g-helper"},
+        {"name": "active_stage", "write": true, "prefixes": ["51 31 09"], "status": "untested", "source": "g-helper"},
+        {"name": "stage_count", "write": true, "prefixes": ["51 31 0a"], "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
+        "profile": {"read": "profile", "profile": 10, "profile_base": 0, "firmware": {}, "receiver_firmware": 4},
+        "led_zones": {
+          "offsets": {"mode": 4, "brightness": 5, "color": 6, "speed": 12},
+          "write": "led",
+          "save": "save",
+          "zones": [
+            {"name": "wheel", "index": "01", "read": "led_wheel"}
+          ],
+          "modes": [
+            {"name": "static", "value": "00", "writable": true},
+            {"name": "breathing", "value": "01", "writable": true},
+            {"name": "color-cycle", "value": "02", "writable": true},
+            {"name": "rainbow", "value": "03", "writable": false},
+            {"name": "react", "value": "04", "writable": true},
+            {"name": "comet", "value": "05", "writable": false},
+            {"name": "battery", "value": "06", "writable": true},
+            {"name": "off", "value": "f0", "writable": true}
+          ]
+        },
+        "dpi": {"write": "dpi", "stages": 4, "min": 100, "max": 42000, "step": 50,
+                "offsets": {"active_stage": 11, "stage_count": 18, "dpi": 4, "dpi_xy": 4, "dpi_colors": 4}},
+        "polling": {
+          "offsets": {"polling": 12},
+          "write": "polling",
+          "read_rates_hz": [125, 250, 500, 1000, 2000, 4000, 8000, 16000],
+          "rates": [{"hz": 125, "value": "00"}, {"hz": 250, "value": "01"}, {"hz": 500, "value": "02"}, {"hz": 1000, "value": "03"}]
+        },
+        "sensor": {"angle_tuning": {"min": -20, "max": 20, "step": 5},
+                   "offsets": {"debounce": 14, "angle_snapping": 16, "angle_tuning": 18}},
+        "power": {
+          "write": "power",
+          "read": "battery",
+          "offset": 5,
+          "power_off": [
+            {"minutes": 1, "value": "00"}, {"minutes": 2, "value": "01"}, {"minutes": 3, "value": "02"},
+            {"minutes": 5, "value": "03"}, {"minutes": 10, "value": "04"}, {"minutes": null, "value": "ff"}
+          ],
+          "warning_levels": [10, 20, 30, 40, 50]
+        }
+      }
+    },
+    {
+      "id": "harpe-ace-aim-lab",
+      "name": "ROG Harpe Ace Aim Lab Edition",
+      "kind": "mouse",
+      "routes": [
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "03", "paired_pids": ["1a94"]},
+        {"connection": "wired", "pid": "1a92", "interface": 0, "report_lengths": [65, 64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 07", "status": "untested", "source": "g-helper"},
+        {"name": "profile", "bytes": "12 00", "status": "untested", "source": "g-helper"},
+        {"name": "settings", "bytes": "12 04 00", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_xy", "bytes": "12 04 02", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_colors", "bytes": "12 04 03", "status": "untested", "source": "g-helper"},
+        {"name": "led_wheel", "bytes": "12 03 00", "status": "untested", "source": "g-helper"},
+        {"name": "save", "write": true, "prefixes": ["50 03"], "status": "untested", "source": "g-helper"},
+        {"name": "led", "write": true, "prefixes": ["51 28"], "status": "untested", "source": "g-helper"},
+        {"name": "power", "write": true, "prefixes": ["51 37"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_snapping", "write": true, "prefixes": ["51 31 06"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_tuning", "write": true, "prefixes": ["51 31 0b"], "status": "untested", "source": "g-helper"},
+        {"name": "polling", "write": true, "prefixes": ["51 31 04"], "status": "untested", "source": "g-helper"},
+        {"name": "dpi", "write": true, "prefixes": ["51 31 00", "51 31 01", "51 31 02", "51 31 03"], "status": "untested", "source": "g-helper"},
+        {"name": "active_stage", "write": true, "prefixes": ["51 31 09"], "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
+        "profile": {"read": "profile", "profile": 10, "profile_base": 0, "firmware": {}, "receiver_firmware": 4},
+        "led_zones": {
+          "offsets": {"mode": 4, "brightness": 5, "color": 6, "speed": 12},
+          "write": "led",
+          "save": "save",
+          "zones": [
+            {"name": "wheel", "index": "01", "read": "led_wheel"}
+          ],
+          "modes": [
+            {"name": "static", "value": "00", "writable": true},
+            {"name": "breathing", "value": "01", "writable": true},
+            {"name": "color-cycle", "value": "02", "writable": true},
+            {"name": "rainbow", "value": "03", "writable": false},
+            {"name": "react", "value": "04", "writable": true},
+            {"name": "comet", "value": "05", "writable": false},
+            {"name": "battery", "value": "06", "writable": true},
+            {"name": "off", "value": "f0", "writable": true}
+          ]
+        },
+        "dpi": {"write": "dpi", "stages": 4, "min": 50, "max": 36000, "step": 50,
+                "offsets": {"active_stage": 11, "dpi": 4, "dpi_xy": 4, "dpi_colors": 4}},
+        "polling": {
+          "offsets": {"polling": 12},
+          "write": "polling",
+          "read_rates_hz": [125, 250, 500, 1000, 2000, 4000, 8000, 16000],
+          "rates": [{"hz": 125, "value": "00"}, {"hz": 250, "value": "01"}, {"hz": 500, "value": "02"}, {"hz": 1000, "value": "03"}]
+        },
+        "sensor": {"angle_tuning": {"min": -30, "max": 30, "step": 1},
+                   "offsets": {"debounce": 14, "angle_snapping": 16, "angle_tuning": 18}},
+        "power": {
+          "write": "power",
+          "read": "battery",
+          "offset": 5,
+          "power_off": [
+            {"minutes": 1, "value": "00"}, {"minutes": 2, "value": "01"}, {"minutes": 3, "value": "02"},
+            {"minutes": 5, "value": "03"}, {"minutes": 10, "value": "04"}, {"minutes": null, "value": "ff"}
+          ],
+          "warning_levels": [10, 20, 30, 40, 50]
+        }
+      }
+    },
+    {
+      "id": "harpe-ace-extreme",
+      "name": "ROG Harpe Ace Extreme",
+      "kind": "mouse",
+      "routes": [
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "03", "paired_pids": ["1b68", "1b69"]},
+        {"connection": "wired", "pid": "1b67", "interface": 0, "report_lengths": [65, 64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 07", "status": "untested", "source": "g-helper"},
+        {"name": "profile", "bytes": "12 00", "status": "untested", "source": "g-helper"},
+        {"name": "settings", "bytes": "12 04 00", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_xy", "bytes": "12 04 02", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_colors", "bytes": "12 04 03", "status": "untested", "source": "g-helper"},
+        {"name": "led_wheel", "bytes": "12 03 00", "status": "untested", "source": "g-helper"},
+        {"name": "save", "write": true, "prefixes": ["50 03"], "status": "untested", "source": "g-helper"},
+        {"name": "led", "write": true, "prefixes": ["51 28"], "status": "untested", "source": "g-helper"},
+        {"name": "power", "write": true, "prefixes": ["51 37"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_snapping", "write": true, "prefixes": ["51 31 06"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_tuning", "write": true, "prefixes": ["51 31 0b"], "status": "untested", "source": "g-helper"},
+        {"name": "polling", "write": true, "prefixes": ["51 31 04"], "status": "untested", "source": "g-helper"},
+        {"name": "dpi", "write": true, "prefixes": ["51 31 00", "51 31 01", "51 31 02", "51 31 03"], "status": "untested", "source": "g-helper"},
+        {"name": "active_stage", "write": true, "prefixes": ["51 31 09"], "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
+        "profile": {"read": "profile", "profile": 10, "profile_base": 0, "firmware": {}, "receiver_firmware": 4},
+        "led_zones": {
+          "offsets": {"mode": 4, "brightness": 5, "color": 6, "speed": 12},
+          "write": "led",
+          "save": "save",
+          "zones": [
+            {"name": "wheel", "index": "01", "read": "led_wheel"}
+          ],
+          "modes": [
+            {"name": "static", "value": "00", "writable": true},
+            {"name": "breathing", "value": "01", "writable": true},
+            {"name": "color-cycle", "value": "02", "writable": true},
+            {"name": "rainbow", "value": "03", "writable": false},
+            {"name": "react", "value": "04", "writable": true},
+            {"name": "comet", "value": "05", "writable": false},
+            {"name": "battery", "value": "06", "writable": true},
+            {"name": "off", "value": "f0", "writable": true}
+          ]
+        },
+        "dpi": {"write": "dpi", "stages": 4, "min": 50, "max": 42000, "step": 50,
+                "offsets": {"active_stage": 11, "dpi": 4, "dpi_xy": 4, "dpi_colors": 4}},
+        "polling": {
+          "offsets": {"polling": 12},
+          "write": "polling",
+          "read_rates_hz": [125, 250, 500, 1000, 2000, 4000, 8000, 16000],
+          "rates": [{"hz": 125, "value": "00"}, {"hz": 250, "value": "01"}, {"hz": 500, "value": "02"}, {"hz": 1000, "value": "03"}]
+        },
+        "sensor": {"angle_tuning": {"min": -30, "max": 30, "step": 1},
+                   "offsets": {"debounce": 14, "angle_snapping": 16, "angle_tuning": 18}},
+        "power": {
+          "write": "power",
+          "read": "battery",
+          "offset": 5,
+          "power_off": [
+            {"minutes": 1, "value": "00"}, {"minutes": 2, "value": "01"}, {"minutes": 3, "value": "02"},
+            {"minutes": 5, "value": "03"}, {"minutes": 10, "value": "04"}, {"minutes": null, "value": "ff"}
+          ],
+          "warning_levels": [10, 20, 30, 40, 50]
+        }
+      }
+    },
+    {
+      "id": "gladius-iii-aimpoint",
+      "name": "ROG Gladius III Aimpoint",
+      "kind": "mouse",
+      "routes": [
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "03", "paired_pids": ["1a72"]},
+        {"connection": "wired", "pid": "1a70", "interface": 0, "report_lengths": [65, 64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 07", "status": "untested", "source": "g-helper"},
+        {"name": "profile", "bytes": "12 00", "status": "untested", "source": "g-helper"},
+        {"name": "settings", "bytes": "12 04 00", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_xy", "bytes": "12 04 02", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_colors", "bytes": "12 04 03", "status": "untested", "source": "g-helper"},
+        {"name": "led_logo", "bytes": "12 03 00", "status": "untested", "source": "g-helper"},
+        {"name": "led_wheel", "bytes": "12 03 01", "status": "untested", "source": "g-helper"},
+        {"name": "led_side", "bytes": "12 03 02", "status": "untested", "source": "g-helper"},
+        {"name": "save", "write": true, "prefixes": ["50 03"], "status": "untested", "source": "g-helper"},
+        {"name": "led", "write": true, "prefixes": ["51 28"], "status": "untested", "source": "g-helper"},
+        {"name": "power", "write": true, "prefixes": ["51 37"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_snapping", "write": true, "prefixes": ["51 31 06"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_tuning", "write": true, "prefixes": ["51 31 0b"], "status": "untested", "source": "g-helper"},
+        {"name": "polling", "write": true, "prefixes": ["51 31 04"], "status": "untested", "source": "g-helper"},
+        {"name": "dpi", "write": true, "prefixes": ["51 31 00", "51 31 01", "51 31 02", "51 31 03"], "status": "untested", "source": "g-helper"},
+        {"name": "active_stage", "write": true, "prefixes": ["51 31 09"], "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
+        "profile": {"read": "profile", "profile": 10, "profile_base": 0, "firmware": {}, "receiver_firmware": 4},
+        "led_zones": {
+          "offsets": {"mode": 4, "brightness": 5, "color": 6, "speed": 12},
+          "write": "led",
+          "save": "save",
+          "zones": [
+            {"name": "logo", "index": "00", "read": "led_logo"},
+            {"name": "wheel", "index": "01", "read": "led_wheel"},
+            {"name": "side", "index": "02", "read": "led_side"}
+          ],
+          "modes": [
+            {"name": "static", "value": "00", "writable": true},
+            {"name": "breathing", "value": "01", "writable": true},
+            {"name": "color-cycle", "value": "02", "writable": true},
+            {"name": "rainbow", "value": "03", "writable": false},
+            {"name": "react", "value": "04", "writable": true},
+            {"name": "comet", "value": "05", "writable": false},
+            {"name": "battery", "value": "06", "writable": true},
+            {"name": "off", "value": "f0", "writable": false}
+          ]
+        },
+        "dpi": {"write": "dpi", "stages": 4, "min": 100, "max": 36000, "step": 50,
+                "offsets": {"active_stage": 11, "dpi": 4, "dpi_xy": 4, "dpi_colors": 4}},
+        "polling": {
+          "offsets": {"polling": 12},
+          "write": "polling",
+          "read_rates_hz": [125, 250, 500, 1000, 2000, 4000, 8000, 16000],
+          "rates": [{"hz": 125, "value": "00"}, {"hz": 250, "value": "01"}, {"hz": 500, "value": "02"}, {"hz": 1000, "value": "03"}]
+        },
+        "sensor": {"angle_tuning": {"min": -20, "max": 20, "step": 1},
+                   "offsets": {"debounce": 14, "angle_snapping": 16, "angle_tuning": 18}},
+        "power": {
+          "write": "power",
+          "read": "battery",
+          "offset": 5,
+          "power_off": [
+            {"minutes": 1, "value": "00"}, {"minutes": 2, "value": "01"}, {"minutes": 3, "value": "02"},
+            {"minutes": 5, "value": "03"}, {"minutes": 10, "value": "04"}, {"minutes": null, "value": "ff"}
+          ],
+          "warning_levels": [10, 20, 30, 40, 50]
+        }
+      }
+    },
+    {
+      "id": "keris-wireless-aimpoint",
+      "name": "ROG Keris Wireless Aimpoint",
+      "kind": "mouse",
+      "routes": [
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "03", "paired_pids": ["1a68", "1a6a"]},
+        {"connection": "wired", "pid": "1a66", "interface": 0, "report_lengths": [65, 64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 07", "status": "untested", "source": "g-helper"},
+        {"name": "profile", "bytes": "12 00", "status": "untested", "source": "g-helper"},
+        {"name": "settings", "bytes": "12 04 00", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_xy", "bytes": "12 04 02", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_colors", "bytes": "12 04 03", "status": "untested", "source": "g-helper"},
+        {"name": "led_logo", "bytes": "12 03 00", "status": "untested", "source": "g-helper"},
+        {"name": "save", "write": true, "prefixes": ["50 03"], "status": "untested", "source": "g-helper"},
+        {"name": "led", "write": true, "prefixes": ["51 28"], "status": "untested", "source": "g-helper"},
+        {"name": "power", "write": true, "prefixes": ["51 37"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_snapping", "write": true, "prefixes": ["51 31 06"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_tuning", "write": true, "prefixes": ["51 31 0b"], "status": "untested", "source": "g-helper"},
+        {"name": "polling", "write": true, "prefixes": ["51 31 04"], "status": "untested", "source": "g-helper"},
+        {"name": "dpi", "write": true, "prefixes": ["51 31 00", "51 31 01", "51 31 02", "51 31 03"], "status": "untested", "source": "g-helper"},
+        {"name": "active_stage", "write": true, "prefixes": ["51 31 09"], "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
+        "profile": {"read": "profile", "profile": 10, "profile_base": 0, "firmware": {}, "receiver_firmware": 4},
+        "led_zones": {
+          "offsets": {"mode": 4, "brightness": 5, "color": 6, "speed": 12},
+          "write": "led",
+          "save": "save",
+          "zones": [
+            {"name": "logo", "index": "00", "read": "led_logo"}
+          ],
+          "modes": [
+            {"name": "static", "value": "00", "writable": true},
+            {"name": "breathing", "value": "01", "writable": true},
+            {"name": "color-cycle", "value": "02", "writable": true},
+            {"name": "rainbow", "value": "03", "writable": false},
+            {"name": "react", "value": "04", "writable": true},
+            {"name": "comet", "value": "05", "writable": false},
+            {"name": "battery", "value": "06", "writable": true},
+            {"name": "off", "value": "f0", "writable": false}
+          ]
+        },
+        "dpi": {"write": "dpi", "stages": 4, "min": 100, "max": 36000, "step": 50,
+                "offsets": {"active_stage": 11, "dpi": 4, "dpi_xy": 4, "dpi_colors": 4}},
+        "polling": {
+          "offsets": {"polling": 12},
+          "write": "polling",
+          "read_rates_hz": [125, 250, 500, 1000, 2000, 4000, 8000, 16000],
+          "rates": [{"hz": 125, "value": "00"}, {"hz": 250, "value": "01"}, {"hz": 500, "value": "02"}, {"hz": 1000, "value": "03"}]
+        },
+        "sensor": {"angle_tuning": {"min": -20, "max": 20, "step": 1},
+                   "offsets": {"debounce": 14, "angle_snapping": 16, "angle_tuning": 18}},
+        "power": {
+          "write": "power",
+          "read": "battery",
+          "offset": 5,
+          "power_off": [
+            {"minutes": 1, "value": "00"}, {"minutes": 2, "value": "01"}, {"minutes": 3, "value": "02"},
+            {"minutes": 5, "value": "03"}, {"minutes": 10, "value": "04"}, {"minutes": null, "value": "ff"}
+          ],
+          "warning_levels": [10, 20, 30, 40, 50]
+        }
+      }
+    },
+    {
+      "id": "strix-impact-iii-wireless",
+      "name": "ROG Strix Impact III Wireless",
+      "kind": "mouse",
+      "routes": [
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "03", "paired_pids": ["1ad7"]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 07", "status": "untested", "source": "g-helper"},
+        {"name": "profile", "bytes": "12 00", "status": "untested", "source": "g-helper"},
+        {"name": "settings", "bytes": "12 04 00", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_xy", "bytes": "12 04 02", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_colors", "bytes": "12 04 03", "status": "untested", "source": "g-helper"},
+        {"name": "led_wheel", "bytes": "12 03 00", "status": "untested", "source": "g-helper"},
+        {"name": "save", "write": true, "prefixes": ["50 03"], "status": "untested", "source": "g-helper"},
+        {"name": "led", "write": true, "prefixes": ["51 28"], "status": "untested", "source": "g-helper"},
+        {"name": "power", "write": true, "prefixes": ["51 37"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_snapping", "write": true, "prefixes": ["51 31 06"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_tuning", "write": true, "prefixes": ["51 31 0b"], "status": "untested", "source": "g-helper"},
+        {"name": "polling", "write": true, "prefixes": ["51 31 04"], "status": "untested", "source": "g-helper"},
+        {"name": "dpi", "write": true, "prefixes": ["51 31 00", "51 31 01", "51 31 02", "51 31 03"], "status": "untested", "source": "g-helper"},
+        {"name": "active_stage", "write": true, "prefixes": ["51 31 09"], "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
+        "profile": {"read": "profile", "profile": 10, "profile_base": 0, "firmware": {}, "receiver_firmware": 4},
+        "led_zones": {
+          "offsets": {"mode": 4, "brightness": 5, "color": 6, "speed": 12},
+          "write": "led",
+          "save": "save",
+          "zones": [
+            {"name": "wheel", "index": "01", "read": "led_wheel"}
+          ],
+          "modes": [
+            {"name": "static", "value": "00", "writable": true},
+            {"name": "breathing", "value": "01", "writable": true},
+            {"name": "color-cycle", "value": "02", "writable": true},
+            {"name": "rainbow", "value": "03", "writable": false},
+            {"name": "react", "value": "04", "writable": true},
+            {"name": "comet", "value": "05", "writable": false},
+            {"name": "battery", "value": "06", "writable": true},
+            {"name": "off", "value": "f0", "writable": true}
+          ]
+        },
+        "dpi": {"write": "dpi", "stages": 4, "min": 100, "max": 36000, "step": 50,
+                "offsets": {"active_stage": 11, "dpi": 4, "dpi_xy": 4, "dpi_colors": 4}},
+        "polling": {
+          "offsets": {"polling": 12},
+          "write": "polling",
+          "read_rates_hz": [125, 250, 500, 1000, 2000, 4000, 8000, 16000],
+          "rates": [{"hz": 125, "value": "00"}, {"hz": 250, "value": "01"}, {"hz": 500, "value": "02"}, {"hz": 1000, "value": "03"}]
+        },
+        "sensor": {"angle_tuning": {"min": -20, "max": 20, "step": 5},
+                   "offsets": {"debounce": 14, "angle_snapping": 16, "angle_tuning": 18}},
+        "power": {
+          "write": "power",
+          "read": "battery",
+          "offset": 5,
+          "power_off": [
+            {"minutes": 1, "value": "00"}, {"minutes": 2, "value": "01"}, {"minutes": 3, "value": "02"},
+            {"minutes": 5, "value": "03"}, {"minutes": 10, "value": "04"}, {"minutes": null, "value": "ff"}
+          ],
+          "warning_levels": [10, 20, 30, 40, 50]
+        }
+      }
+    },
+    {
+      "id": "azoth",
+      "name": "ROG Azoth",
+      "kind": "keyboard",
+      "routes": [
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "02", "paired_pids": ["1a85"]},
+        {"connection": "wired", "pid": "1a83", "interface": 1, "report_lengths": [65, 64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 01", "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [5], "charging": 8}
+      }
+    },
+    {
+      "id": "azoth-extreme",
+      "name": "ROG Azoth Extreme",
+      "kind": "keyboard",
+      "routes": [
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "02", "paired_pids": ["1b42"]},
+        {"connection": "wired", "pid": "1b3f", "interface": 1, "report_lengths": [65, 64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 01", "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [5], "charging": 8}
+      }
+    },
+    {
+      "id": "azoth-extreme-se",
+      "name": "ROG Azoth Extreme SE",
+      "kind": "keyboard",
+      "routes": [
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "02", "paired_pids": ["1cf1"]},
+        {"connection": "wired", "pid": "1cef", "interface": 1, "report_lengths": [65, 64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 01", "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [5], "charging": 8}
+      }
+    },
+    {
+      "id": "strix-scope-ii-96",
+      "name": "ROG Strix Scope II 96 Wireless",
+      "kind": "keyboard",
+      "routes": [
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "02", "paired_pids": ["1ab0"]},
+        {"connection": "wired", "pid": "1aae", "interface": 1, "report_lengths": [65, 64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 01", "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [5], "charging": 8}
+      }
+    },
+    {
+      "id": "strix-scope-ii-96-rx",
+      "name": "ROG Strix Scope II 96 RX Wireless",
+      "kind": "keyboard",
+      "routes": [
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "02", "paired_pids": ["1b7a"]},
+        {"connection": "wired", "pid": "1b78", "interface": 1, "report_lengths": [65, 64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 01", "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [5], "charging": 8}
       }
     }
   ]

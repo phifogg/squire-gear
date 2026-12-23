@@ -16,7 +16,7 @@ const SLOT: usize = 4;
 /// One device in a receiver's pair list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Paired {
-    /// The pid the device shows in the list (devices.json `paired_pid`).
+    /// The pid the device shows in the list (devices.json `paired_pids`).
     pub pid: u16,
     /// The report ID it is reached on through the receiver.
     pub report_id: u8,

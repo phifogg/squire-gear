@@ -19,8 +19,8 @@ use crate::pages::keyboard::Shown as KeyboardShown;
 use crate::pages::{mouse::Shown, Page, Work};
 use crate::widgets::icon_of;
 use squire_ui::pages::{
-    apply, bluetooth_text, sidebar_text, untested_banner, untested_question, BLUETOOTH_BANNER, NO_DEVICES,
-    UNTESTED_ACCEPT,
+    apply, battery_only_text, bluetooth_text, sidebar_text, untested_banner, untested_question, BLUETOOTH_BANNER,
+    NO_DEVICES, UNTESTED_ACCEPT,
 };
 
 mod info;
@@ -488,6 +488,16 @@ impl Window {
                 return;
             }
             let (title, text) = self.state.borrow().pages[&device].status_text(&status);
+            self.show_status(&title, &text, Some(icon));
+            return;
+        }
+        let only_battery = {
+            let st = self.state.borrow();
+            let model = st.models.iter().find(|m| m.id == device).cloned();
+            model.filter(|_| !st.pages[&device].has_settings())
+        };
+        if let Some(model) = only_battery {
+            let (title, text) = battery_only_text(&model);
             self.show_status(&title, &text, Some(icon));
             return;
         }

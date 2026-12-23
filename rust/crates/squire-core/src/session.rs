@@ -18,7 +18,7 @@
 //! "Asleep" holds for one path only: the unused one of two receivers answers `ff aa`, and the search goes on.
 //!
 //! On a receiver with a pair list, a path is used for a model only if the list read there holds the model's
-//! `paired_pid`: several models share a report ID on the Omni. The list is read once per receiver and call; a list
+//! `paired_pids`: several models share a report ID on the Omni. The list is read once per receiver and call; a list
 //! that cannot be read leaves the path to be tried as before.
 
 use std::cell::RefCell;
@@ -294,10 +294,11 @@ impl Sessions {
     // --- receivers ---------------------------------------------------------------------------------------------
 
     /// Whether `path` may be used for `target`: not when it is a receiver path whose pair list does not hold the
-    /// model. Off a receiver, without a paired pid or without a confirmed pair list, and when the list cannot be
-    /// read: yes, as before pair lists.
+    /// model. Off a receiver, without a paired pid or without a confirmed pair list: yes, as before pair lists.
+    /// When the list cannot be read: only for the first model of that report ID, as the models behind it would all
+    /// read the same reply.
     fn paired_here(&self, transport: &dyn Transport, path: &str, target: &Target, lists: &PairLists) -> bool {
-        let (Some(receiver), Some(pid)) = (target.receiver.as_deref(), target.paired_pid) else {
+        let Some(receiver) = target.receiver.as_deref().filter(|_| !target.paired_pids.is_empty()) else {
             return true;
         };
         if self.allowlist.pair_list(receiver).is_none() {
@@ -315,12 +316,15 @@ impl Sessions {
         };
         let log = |line: String| (self.log)(&format!("[{}] {line}", target.device));
         match list {
-            None => {
+            // the models behind one report ID cannot be told apart: the first in devices.json (a tested one) only
+            None if self.first_on_report_id(target) => {
                 log(format!("pair list of {} not read: trying it", path_repr(path)));
                 true
             }
-            Some(list) => match list.iter().find(|p| p.pid == pid) {
+            None => false,
+            Some(list) => match list.iter().find(|p| target.paired_pids.contains(&p.pid)) {
                 Some(p) => {
+                    let pid = p.pid;
                     if Some(p.report_id) != target.report_id {
                         log(format!(
                             "paired as {pid:04x} with report id {:02x}, devices.json says {}",
@@ -331,11 +335,24 @@ impl Sessions {
                     true
                 }
                 None => {
-                    log(format!("{pid:04x} is not paired to {}: skipped", path_repr(path)));
+                    let pids: Vec<String> = target.paired_pids.iter().map(|p| format!("{p:04x}")).collect();
+                    log(format!(
+                        "{} is not paired to {}: skipped",
+                        pids.join(" / "),
+                        path_repr(path)
+                    ));
                     false
                 }
             },
         }
+    }
+
+    /// Whether `target` is the first receiver target of its receiver and report ID, in devices.json's order.
+    fn first_on_report_id(&self, target: &Target) -> bool {
+        self.targets
+            .iter()
+            .find(|t| t.receiver == target.receiver && t.report_id == target.report_id)
+            .is_some_and(|t| t.device == target.device)
     }
 
     /// The devices paired to the receiver behind `path`, read on the first of its paths that answers (`path`
@@ -516,7 +533,13 @@ impl Sessions {
         bluetooth: Option<&dyn Fn() -> Vec<Battery>>,
     ) -> Result<Vec<Battery>, Refused> {
         let results = self.read_batteries(transport)?;
-        let complete = results.len() == self.registry.devices().len() && results.iter().all(|b| b.percent.is_some());
+        // Bluetooth only for a model that has a Bluetooth route and no HID value
+        let complete = self
+            .registry
+            .devices()
+            .iter()
+            .filter(|d| d.route(Connection::Bluetooth).is_some())
+            .all(|d| results.iter().any(|b| b.device == d.id() && b.percent.is_some()));
         match bluetooth {
             Some(read) if !complete => Ok(best_reading(&results, &read(), &self.order())),
             _ => Ok(results),

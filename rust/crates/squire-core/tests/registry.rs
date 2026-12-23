@@ -60,13 +60,23 @@ fn broken(edit: impl FnOnce(&mut Value), fragment: &str) {
 
 // --- checker ----------------------------------------------------------------------------------------------------
 
-/// The real file passes, and its models load in file order.
+/// The real file passes, and its models load in file order: the tested ones first, then the ones from G-Helper,
+/// whose every command is untested and names its source.
 #[test]
 fn devices_json_is_valid() {
     assert_eq!(check(&data()), Vec::<String>::new());
     let registry = Registry::bundled().unwrap();
     let ids: Vec<&str> = registry.devices().iter().map(|d| d.id()).collect();
-    assert_eq!(ids, [KB, MS]);
+    assert_eq!(ids[..2], [KB, MS]);
+    for d in &registry.devices()[2..] {
+        assert!(
+            d.commands()
+                .iter()
+                .all(|c| c.is_untested() && c.source() == Some("g-helper")),
+            "{}",
+            d.id()
+        );
+    }
 }
 
 /// Loading reports every problem at once, not only the first.
@@ -337,7 +347,7 @@ fn unconfirmed_commands_are_not_sent() {
     command(&mut d, "mouse", "liftoff")["status"] = json!("unconfirmed");
     command(&mut d, "mouse", "polling")["status"] = json!("unconfirmed");
     let registry = Registry::from_value(d).unwrap();
-    let mouse = registry.by_kind(Kind::Mouse).unwrap();
+    let mouse = registry.by_id(MS).unwrap();
     let names = |confirmed_only| {
         mouse
             .reads(confirmed_only)
@@ -417,7 +427,7 @@ fn never_switch_profile_or_debounce() {
 #[test]
 fn routes_in_priority_order() {
     let registry = Registry::bundled().unwrap();
-    let mouse = registry.by_kind(Kind::Mouse).unwrap();
+    let mouse = registry.by_id(MS).unwrap();
     let order: Vec<Connection> = mouse.routes().iter().map(|r| r.connection).collect();
     assert_eq!(order, [Connection::Omni, Connection::Wired, Connection::Bluetooth]);
     let omni = &mouse.routes()[0];
@@ -433,6 +443,7 @@ fn targets_unchanged() {
     let registry = Registry::bundled().unwrap();
     let targets: Vec<_> = build_targets(&registry)
         .into_iter()
+        .filter(|t| [KB, MS].contains(&t.device.as_str()))
         .map(|t| {
             (
                 t.device,
@@ -512,21 +523,6 @@ fn bluetooth_pids() {
         .filter_map(|d| Some((d.route(Connection::Bluetooth)?.pid, d.id())))
         .collect();
     assert_eq!(pids, [(0x1b08, KB), (0x1c0f, MS)]);
-}
-
-/// A kind with two models has no "the" model.
-#[test]
-fn by_kind_needs_exactly_one() {
-    let mut d = data();
-    let mut second = device(&mut d, "mouse").clone();
-    second["id"] = json!("keris-ii-ace");
-    // the copy needs its own pids to pass the checker
-    second["routes"] = json!([{"connection": "wired", "pid": "1c10", "interface": 0, "report_lengths": [65]}]);
-    second.as_object_mut().unwrap().remove("firmware_updates");
-    d["devices"].as_array_mut().unwrap().push(second);
-    let registry = Registry::from_value(d).unwrap();
-    assert!(registry.by_kind(Kind::Mouse).is_err());
-    assert!(registry.by_kind(Kind::Keyboard).is_ok());
 }
 
 // --- the gate ---------------------------------------------------------------------------------------------------
@@ -651,17 +647,21 @@ fn pair_list_and_paired_pids() {
             device(d, "mouse")["routes"][0]
                 .as_object_mut()
                 .unwrap()
-                .remove("paired_pid");
+                .remove("paired_pids");
         },
-        "paired_pid",
+        "paired_pids",
     );
     broken(
-        |d| device(d, "mouse")["routes"][0]["paired_pid"] = json!("1b06"),
-        "paired_pid of one receiver",
+        |d| device(d, "mouse")["routes"][0]["paired_pids"] = json!(["1b06"]),
+        "paired pid of one receiver",
     );
     broken(
-        |d| device(d, "mouse")["routes"][1]["paired_pid"] = json!("1c0e"),
-        "belongs to a receiver route",
+        |d| device(d, "mouse")["routes"][1]["paired_pids"] = json!(["1c0e"]),
+        "belong to a receiver route",
+    );
+    broken(
+        |d| device(d, "mouse")["routes"][0]["paired_pids"] = json!(["1c0"]),
+        "is not a pid",
     );
     broken(
         |d| {
@@ -676,15 +676,15 @@ fn paired_pids_reach_the_targets() {
     let registry = Registry::bundled().unwrap();
     let omni: Vec<_> = build_targets(&registry)
         .into_iter()
-        .filter(|t| t.connection == Connection::Omni)
-        .map(|t| (t.device, t.receiver, t.paired_pid))
+        .filter(|t| t.connection == Connection::Omni && [KB, MS].contains(&t.device.as_str()))
+        .map(|t| (t.device, t.receiver, t.paired_pids))
         .collect();
     let omni_id = Some("rog-omni".to_owned());
     assert_eq!(
         omni,
         [
-            (KB.to_owned(), omni_id.clone(), Some(0x1b06)),
-            (MS.to_owned(), omni_id, Some(0x1c0e))
+            (KB.to_owned(), omni_id.clone(), vec![0x1b06]),
+            (MS.to_owned(), omni_id, vec![0x1c0e])
         ]
     );
     let list = registry.receiver("rog-omni").unwrap().pair_list().unwrap();
@@ -721,4 +721,84 @@ fn receiver_gate() {
     let gate = Allowlist::new(&registry, &build_targets(&registry)).unwrap();
     assert!(gate.pair_list("rog-omni").is_none());
     assert!(gate.receiver_packet("rog-omni", Some(1), &list, 64).is_err());
+}
+
+// --- models from G-Helper -----------------------------------------------------------------------------------------
+
+/// G-Helper changes the DPI stage count on a few mice only: the others have neither the write nor the offset, the
+/// count reads as every stage, and the window is told there is nothing to change.
+#[test]
+fn dpi_without_stage_count() {
+    use squire_core::{api, session::Sessions};
+    let sessions = Sessions::new(Registry::bundled().unwrap()).unwrap();
+    let dpi = sessions
+        .allowlist()
+        .capabilities("keris-ii-ace")
+        .unwrap()
+        .dpi()
+        .unwrap();
+    assert!(!dpi.has_stage_count());
+    assert!(dpi.stage_count_command(2).is_err());
+    assert_eq!(hex::format(&dpi.active_stage_command(2).unwrap()), "51 31 09 00 02");
+    assert!(sessions
+        .allowlist()
+        .capabilities(MS)
+        .unwrap()
+        .dpi()
+        .unwrap()
+        .has_stage_count());
+
+    let options: Value = serde_json::from_str(&api::options_with(&sessions, "keris-ii-ace").unwrap()).unwrap();
+    assert_eq!(options["dpi"]["stage_count"], json!(false));
+    let mut profile = vec![0u8; 63];
+    profile[..2].copy_from_slice(&[0x12, 0x00]);
+    (profile[11], profile[18]) = (2, 7);
+    let replies = json!([["profile", hex::format(&profile)]]).to_string();
+    let settings: Value =
+        serde_json::from_str(&api::parse_settings_with(&sessions, "keris-ii-ace", "omni", &replies).unwrap()).unwrap();
+    assert_eq!(
+        (&settings["dpi_stage"], &settings["dpi_stage_count"]),
+        (&json!(2), &json!(4))
+    );
+
+    // the offset and the command go together
+    broken(
+        |d| {
+            caps(d, "mouse", "dpi")["offsets"]
+                .as_object_mut()
+                .unwrap()
+                .remove("stage_count");
+        },
+        "offsets.stage_count and the stage_count command go together",
+    );
+}
+
+/// A keyboard whose battery reply has no warning level: no warning_min either, and no power capability can keep a
+/// level it cannot read.
+#[test]
+fn battery_without_warning() {
+    let registry = Registry::bundled().unwrap();
+    let azoth = registry.by_id("azoth").unwrap();
+    assert_eq!(azoth.capabilities().len(), 1);
+    broken(
+        |d| {
+            caps(d, "keyboard", "battery")
+                .as_object_mut()
+                .unwrap()
+                .remove("warning");
+        },
+        "warning and warning_min go together",
+    );
+}
+
+/// A model can show one of several pids in the pair list (G-Helper: the Keris II Ace as 1b1a or 1b18).
+#[test]
+fn a_model_with_two_paired_pids() {
+    let registry = Registry::bundled().unwrap();
+    let ace = registry.by_id("keris-ii-ace").unwrap();
+    assert_eq!(ace.route(Connection::Omni).unwrap().paired_pids, [0x1b1a, 0x1b18]);
+    broken(
+        |d| device(d, "mouse")["routes"][0]["paired_pids"] = json!([]),
+        "needs at least 1 entries",
+    );
 }

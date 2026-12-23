@@ -148,8 +148,18 @@ Squire already verifies each write by reading it back, so it can collect evidenc
    banner + question in the Linux and Windows windows. Asked once per model ("Squire will not ask again"), no
    checkbox. Still open: the Mac window (SwiftUI banner + question on `Core.needsAcceptance` /
    `acceptUntested`).
-4. Tier A mice + battery-only keyboards into devices.json (source note per device), `squire --list` for them;
-   golden ui.json.
+4. Tier A mice + battery-only keyboards (branch `easy-devices`, 2026-12-23): 8 mice and 5 keyboards in
+   devices.json, every command `untested` with `"source": "g-helper"`, Omni routes (`paired_pids`, a list: the
+   Keris II Ace and others show one of two pids) and cable routes. Core: the DPI stage count write is optional
+   (only Keris II Origin / KJP and Harpe Ace Mini change it; the windows hide the row), the battery warning offset
+   is optional (G-Helper: the keyboards' reply has none), an unreadable pair list tries only the first model per
+   report ID, Bluetooth only for a model that has a Bluetooth route. CLI `--models`, `--device ID` (else the
+   connected model of the kind). Trays list the models found (`tray::shown`); a battery-only keyboard gets a
+   status page; `--demo` stays with the tested models. Lift-off / surface stays AC-only (Keris II Origin); the
+   firmware version is not shown for the new mice (no offsets known). Left for later: own dongles (Aim Lab 1a94,
+   Gladius III 1a72, Keris Aimpoint 1a68, Harpe II Ace receiver 1ad0, EVA-02 1b0c, Chakram X 1a1a), Azoth X,
+   Strix Scope RX TKL, the original Falchion, Booster polling rates (2000-8000 Hz on the Omni), keyboard sleep
+   (G-Helper writes it without a save). Mac: the DPI row and the battery-only page still to do in SwiftUI.
 5. Report log, `--report`, issue form, README table.
 6. Tier B core changes (DPI xy / colours / step, brightness range).
 

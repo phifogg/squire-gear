@@ -287,7 +287,9 @@ impl CapabilityParams {
             Self::Surface(p) => Cap::Surface(surface::Surface::new(p, device, confirmed)?),
             Self::Power(p) => {
                 let warning = match device.capability("battery") {
-                    Some(Self::Battery(b)) => b.warning(),
+                    Some(Self::Battery(b)) => b
+                        .warning()
+                        .ok_or_else(|| Refused("power: the battery read has no warning level to keep".into()))?,
                     _ => return Err(Refused("power: the device has no battery capability".into())),
                 };
                 Cap::Power(power::Power::new(p, device, warning, confirmed)?)
