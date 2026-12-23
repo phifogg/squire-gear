@@ -1191,7 +1191,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hid-spike"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "hidapi",
  "objc2-core-foundation",
@@ -2140,7 +2140,7 @@ checksum = "e8e2fb0f499abb4d162f2bedad68f5ef91a1682b5a03596ddb67efd37768d100"
 
 [[package]]
 name = "squire-cli"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "clap",
  "serde",
@@ -2153,7 +2153,7 @@ dependencies = [
 
 [[package]]
 name = "squire-core"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "indexmap",
  "serde",
@@ -2162,7 +2162,7 @@ dependencies = [
 
 [[package]]
 name = "squire-ffi"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "serde_json",
  "squire-core",
@@ -2172,7 +2172,7 @@ dependencies = [
 
 [[package]]
 name = "squire-gtk"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "async-channel",
  "gtk4",
@@ -2187,7 +2187,7 @@ dependencies = [
 
 [[package]]
 name = "squire-io"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "hidapi",
  "libc",
@@ -2200,7 +2200,7 @@ dependencies = [
 
 [[package]]
 name = "squire-ui"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "indexmap",
  "serde",
@@ -2211,7 +2211,7 @@ dependencies = [
 
 [[package]]
 name = "squire-win"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "serde_json",
  "squire-core",
@@ -2224,7 +2224,7 @@ dependencies = [
 
 [[package]]
 name = "squire-winui"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "resvg",
  "serde_json",
@@ -2599,7 +2599,7 @@ dependencies = [
 
 [[package]]
 name = "uniffi-bindgen"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "uniffi",
 ]
