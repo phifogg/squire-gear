@@ -23,7 +23,7 @@ linux/             install.sh (per-user install: builds the one binary), 70-squi
                    icon), build-packages.sh + packaging/nfpm.yaml (one config for .deb + .rpm, per arch: the one
                    binary /usr/bin/squire, one desktop entry io.github.phifogg.Squire.desktop, metainfo; squire-tray =
                    0.9's autostart path, a wrapper for 0.10 only)
-windows/           build-zip.ps1 (squire.exe + squire-tray.exe -> windows/dist/Squire-<version>[+<build id>]-windows-x64.zip
+windows/           build-zip.ps1 (squire.exe + squire-tray.exe + squire-settings.exe -> windows/dist/Squire-<version>[+<build id>]-windows-x64.zip
                    + .sha256; local and in release.yml), README.txt (shipped in the zip); the exes' version resource
                    and icon come from rust/build/windows_resource.rs (both build.rs include it; the .ico is made from
                    the Mac app's PNGs at build time)
@@ -71,10 +71,18 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    from the Linux SVG's path, WinRT toasts under AUMID io.github.phifogg.Squire, HKCU Run entry; its
                    portable parts (icon, settings) build and test everywhere), squire-core tray.rs = the trays' text
                    (device lines, tooltip) shared with squire-gtk;
+                   squire-winui (Windows settings window, squire-settings.exe, its own process: WinUI 3 via
+                   windows-reactor, version pinned, needs the installed Windows App Runtime 2; window.rs =
+                   state, stage, apply bar, dialogs; editors.rs = the editors as data (rows, changes; no WinUI, tested
+                   everywhere), controls.rs draws them; picture.rs = SVG to PNG with resvg, win.rs, options.rs),
+                   squire-ui (the settings window without its toolkit, for squire-gtk and the Windows window: core.rs =
+                   reads, Apply, Show bytes, --demo; pages/ = page state (Page, MousePage, KeyboardPage), apply.rs (run
+                   and result of Apply), logic, wording; drawings/ = SVG + stage layout;
+                   built and tested everywhere),
                    squire-gtk (phase 9: library, the Linux tray (ksni) + window (gtk4-rs + libadwaita 1.4) in one
                    process, app id io.github.phifogg.Squire; `run(args)`: `--app` = tray + window, `--tray` = tray
-                   only, `--window` = window only; window/ (generic), pages/ (one per kind, plus firmware.rs and
-                   board.rs), editors/ (one per capability), drawings/, widgets.rs, tray.rs, notifier.rs; not in
+                   only, `--window` = window only; window/ (generic), pages/ (one per kind), editors/ (one per
+                   capability), widgets.rs, tray.rs, notifier.rs; not in
                    default-members, needs libgtk-4-dev + libadwaita-1-dev), squire-cli (binary `squire`, the only CLI
                    since phase 8: reads, writes, presets, --list, --debug, --swiftbar, --check-firmware, --repeat N;
                    its output against tests/golden/cli.json; feature `gui` (Linux) builds squire-gtk in and hands
@@ -107,9 +115,10 @@ cd rust && cargo run -q -p squire-cli --features gui -- --app | --tray | --windo
 [BEFORE=DIR] tools/linux-ui-screenshots.sh [OUT] [VIEW ...]   # every --demo view of the window (default linux/dist/)
 ./linux/install.sh [--no-udev] [--no-start]        # needs cargo + libgtk-4-dev, libadwaita-1-dev (builds `squire`)
 linux/build-packages.sh deb                    # local .deb -> linux/dist/
-# Windows (MSVC toolchain + VS Build Tools C++; docs/windows.md): CLI + tray, no settings window yet
+# Windows (MSVC toolchain + VS Build Tools C++; docs/windows.md): CLI, tray, settings window
 cd rust && cargo run -q -p squire-cli -- --list | --debug | --settings [--json] | --keyboard-settings [--json]   # read-only
 cd rust && cargo run -q -p squire-win            # the tray (one instance; Quit in its menu)
+cd rust && cargo run -q -p squire-winui -- [--demo] [--plain] [--debug] [--screenshot PATH [keyboard|ZONE [edit [perkey|rainbow|raindrop]] [nobytes]]]   # settings window
 powershell -File windows/build-zip.ps1         # the release zip -> windows/dist/ (BUILD_SUFFIX or tools/build-id.sh)
 ```
 On Linux the Rust parts apply (squire-gtk needs the GTK 4 + libadwaita dev packages); `macos/` needs macOS + Xcode
@@ -140,7 +149,8 @@ save)` (Swift: `RustCore.writeMouse` / `writeKeyboard`). No `set_*` in the windo
 editor per capability plus a drawing per model id; without a drawing the plain stage (one card per zone). The
 sidebar lists only devices found (incl. asleep, no access, Bluetooth only), "No devices found" + hint otherwise.
 Still bound to the bundled keyboard: the remembered lighting (per profile, not per model) and the keyboard drawing.
-Window logic is tested without GTK: pages/mouse_logic.rs and keyboard_logic.rs (pending edits, changes, bytes).
+Window logic is tested without a toolkit, in squire-ui: pages/mouse_logic.rs and keyboard_logic.rs (pending edits,
+changes, bytes).
 Testing on the .deb: it carries every new file, squire --version / --list / --debug / --settings /
 --keyboard-settings, Squire from the app grid (tray + window) and Settings… with both devices; on the Mac swift test, Helpers/squire, the app. A refactoring
 keeps behaviour snapshots (tests/golden/, checked by the Rust tests) and --demo screenshots identical.
@@ -170,7 +180,7 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   is finished. Focus: system tray with peripheral battery levels and the low-battery warning, for ROG peripherals on
   desktops / non-ASUS machines (G-Helper covers ASUS laptops). No laptop controls.
 - Licence: MIT stays (owner, 2026-12-16). GPL-3.0 would only add literal reuse of G-Helper code, which the Rust
-  core does not need. Dependencies today: MIT / Apache-2.0 / Unicode-3.0 / Zlib / ISC / BSD-3-Clause, MPL-2.0 for
+  core does not need. Dependencies today: MIT / Apache-2.0 / Unicode-3.0 / Zlib / ISC / BSD-2-Clause / BSD-3-Clause, MPL-2.0 for
   uniffi only, CDLA-Permissive-2.0 for webpki-root-certs only, Unlicense for ksni only (rust/deny.toml)
 - Icon: shield with a blade (`swift scripts/make-icon.swift` in `macos/`). No ASUS/ROG marks, fonts or artwork.
 
@@ -244,7 +254,7 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   in protocol.json `firmware`): on `--check-firmware`, the top bar button of the settings window's "Firmware
   updates" page (sidebar entry below the devices; not in the menu, owner's choice), or daily if "Check daily" is on
   (off by default; owner 2026-12-04). The daily check runs in the tray / menu bar app: a day after a success, an
-  hour after a failure or an asleep device; the switch lives in state_dir()/firmware.json (Linux: window writes,
+  hour after a failure or an asleep device; the switch lives in state_dir()/firmware.json (Linux, Windows: window writes,
   tray reads every tick) or UserDefaults (Mac). Notifies once per device and published version. Sends the cable
   pid only (no serial, versions or user data), User-Agent "Squire". Never downloads or applies firmware. Versions
   are shown with two-digit parts (Gear Link's 1.00.10 = 01.00.10).
@@ -337,7 +347,8 @@ check for the Keris + its Omni); details in git history and PRs.
 - [ ] Windows app (after the Rust migration): tray with battery levels + low-battery warning on the Rust core
       (hidapi already covers Windows); settings window later. Device data from G-Helper (see below).
       docs/windows.md: spikes W-A, W-B, W-C and steps 1 (squire-io + CLI), 2 (Bluetooth battery), 3 (tray) and
-      4 (zip in release.yml) done 2026-12-22, PRs #76-#79 + step 4's; next: 5 (settings window, toolkit first)
+      4 (zip in release.yml) done 2026-12-22, PRs #76-#79 + step 4's; 5 (settings window): WinUI 3 via
+      windows-reactor, own process, needs Windows 11, runtime not bundled (owner, 2026-12-22); done 2026-12-22; next an installer that checks for it
 - [ ] Animate keyboard effects in the drawing (raindrop, rainbow, ripple, starry night, ...) with the chosen
       speed / direction / colours; static effects stay a glow
 - [ ] Widget (WidgetKit) sharing values with the app via an App Group (needs a development team); no USB in the widget
@@ -345,7 +356,7 @@ check for the Keris + its Omni); details in git history and PRs.
       (keyboard stayed at 78 % a day while mV went ~4088 -> ~4080); later "time remaining"
 - [ ] Firmware check for the keyboard: AC's channel needs a per-request token (see Protocol, Firmware updates), so
       no source for now. Applying firmware stays out (Windows tools only; a flasher of our own could brick a device)
-- [ ] Motherboard: shown read-only on Linux (squire-io board.rs, squire-gtk pages/board.rs; 2026-12-07); its lighting / sensors need SMBus and a
+- [ ] Motherboard: shown read-only on Linux (squire-io board.rs, squire-ui pages/board.rs; 2026-12-07); its lighting / sensors need SMBus and a
       kernel driver (OpenRGB's domain), not planned. No tray entry, not on macOS
 - [x] Ubuntu 22.04 and Debian 12 dropped with phase 9 step 5 (owner, 2026-12-16; planned for spring 2027): the
       window needs libadwaita 1.4, so the one binary is built on ubuntu-24.04 / -arm (glibc 2.39); the install job

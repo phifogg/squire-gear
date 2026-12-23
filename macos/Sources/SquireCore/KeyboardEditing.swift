@@ -1,6 +1,6 @@
 import Foundation
 
-// Logic of the keyboard page in the settings window, same as squire-gtk's pages/keyboard_logic.rs. UI-free
+// Logic of the keyboard page in the settings window, same as squire-ui's pages/keyboard_logic.rs. UI-free
 // so it can be tested. The keyboard reports only its effect, never colour or brightness: `known` is what Squire last
 // saved to the active profile (remembered by the core), or nil.
 
@@ -171,7 +171,7 @@ public enum KeyboardEditing {
         return out
     }
 
-    // MARK: per-key colours (same as squire-gtk's pages/keyboard_logic.rs)
+    // MARK: per-key colours (same as squire-ui's pages/keyboard_logic.rs)
 
     /// The effect row: effects by name, then per-key colours, then off.
     public static let perKey = "per-key"

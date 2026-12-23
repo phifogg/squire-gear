@@ -1,0 +1,29 @@
+[package]
+name = "squire-winui"
+description = "The Windows settings window (squire-settings.exe): WinUI 3 over squire-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "squire-settings"
+path = "src/main.rs"
+
+[dependencies]
+squire-core = { path = "../squire-core" }
+squire-io = { path = "../squire-io" }
+squire-ui = { path = "../squire-ui" }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# WinUI 3 via Microsoft's windows-reactor (docs/windows.md, step 5): a preview crate whose API may change, so its
+# version is pinned and updated on purpose. It uses the installed Windows App Runtime 2 (not bundled). resvg draws the
+# device drawings: WinUI's own SVG renderer leaves out their glow. Windows only: elsewhere just the portable parts.
+[target.'cfg(windows)'.dependencies]
+windows-reactor = "=0.101.0"
+resvg = { version = "0.51", default-features = false, features = ["system-fonts"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_System_Time", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1.34"

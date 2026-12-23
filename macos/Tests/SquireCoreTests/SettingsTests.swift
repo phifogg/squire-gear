@@ -95,7 +95,7 @@ private func planned(_ s: MouseSettings, pending: [LEDZone: LEDState], other: Ot
         #expect(SettingsEditing.changedZones(s, pending: pending).isEmpty)
     }
 
-    /// Same plan as squire-gtk's mouse_logic tests (power and sensor edits): the order Apply writes in.
+    /// Same plan as squire-ui's mouse_logic tests (power and sensor edits): the order Apply writes in.
     @Test func powerAndSensorEditsPlanInOrder() throws {
         let s = try settings()   // off after 3 min, warning 20 %, snapping off, tuning 0°
         var other = SettingsEditing.edit(OtherEdits(), s, caps: caps) {
@@ -123,7 +123,7 @@ private func planned(_ s: MouseSettings, pending: [LEDZone: LEDState], other: Ot
         #expect(!SettingsEditing.canEditPower(odd, caps: caps))
     }
 
-    /// Same plan as squire-gtk's mouse_logic tests (lift-off keeps the surface).
+    /// Same plan as squire-ui's mouse_logic tests (lift-off keeps the surface).
     @Test func liftoffEditKeepsTheSurface() throws {
         let s = try settings()   // demo capture: no surface, lift-off low
         #expect(s.surfaceID == 0xFF && s.liftoff == "low" && SettingsEditing.canEditLiftoff(s, caps: caps))
@@ -140,7 +140,7 @@ private func planned(_ s: MouseSettings, pending: [LEDZone: LEDState], other: Ot
         #expect(!SettingsEditing.canEditLiftoff(unknown, caps: caps))
     }
 
-    /// Same plan as squire-gtk's mouse_logic tests (polling and surface): the lift-off is built on
+    /// Same plan as squire-ui's mouse_logic tests (polling and surface): the lift-off is built on
     /// the surface written just before it.
     @Test func pollingAndSurfacePlanInOrder() throws {
         var s = try settings()
@@ -155,7 +155,7 @@ private func planned(_ s: MouseSettings, pending: [LEDZone: LEDState], other: Ot
         #expect(SettingsEditing.canEditSurface(s, caps: caps) && SettingsEditing.canEditPolling(s, caps: caps))
     }
 
-    /// Same plan as squire-gtk's mouse_logic tests (DPI edits).
+    /// Same plan as squire-ui's mouse_logic tests (DPI edits).
     @Test func dpiEditsPlanInOrder() throws {
         let s = try settings()   // 400 / 800 / 650 / 3200, #ff0000 #c100ff #000000 #31ff00, stage 4 of 4
         var other = SettingsEditing.edit(OtherEdits(), s, caps: caps) {

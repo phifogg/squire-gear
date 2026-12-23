@@ -1,6 +1,6 @@
 //! The Rust core as the tray and window see it: one `Sessions` per process, the reads (or `--demo`'s captures from
 //! protocol.json), Apply's verified write and Show bytes' framing. Everything here may block on a device: call it
-//! from `gio::spawn_blocking`, never on the GTK thread.
+//! from a worker (GTK: `gio::spawn_blocking`), never on the UI thread.
 
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -77,7 +77,29 @@ pub struct Reading {
     pub board: Option<Board>,
 }
 
-/// The batteries alone (the tray's poll): HID first, BlueZ for a device without a HID value.
+impl Reading {
+    /// The devices this read found (incl. asleep, no access, Bluetooth only), in `models`' order.
+    pub fn listed(&self, models: &[Model]) -> Vec<Model> {
+        models
+            .iter()
+            .filter(|m| {
+                self.batteries.contains_key(&m.id)
+                    || self.settings.get(&m.id).is_some_and(|s| status_of(s) != "not-found")
+            })
+            .cloned()
+            .collect()
+    }
+}
+
+/// A settings read's status.
+pub fn status_of(s: &Settings) -> &str {
+    match s {
+        Settings::Mouse(m) => &m.status,
+        Settings::Keyboard(k) => &k.status,
+    }
+}
+
+/// The batteries alone (the tray's poll): HID first, the OS's Bluetooth level for a device without a HID value.
 pub fn read_batteries(demo: bool) -> Vec<Battery> {
     if demo {
         return read_demo().batteries.into_values().collect();
@@ -86,17 +108,27 @@ pub fn read_batteries(demo: bool) -> Vec<Battery> {
     let transport = match squire_io::system() {
         Ok(t) => t,
         Err(e) => {
-            eprintln!("squire-gtk: {e}");
+            eprintln!("squire: {e}");
             return Vec::new();
         }
     };
-    let bluetooth = || parse_bluez_objects(&squire_io::bluez::bluez_objects(&|_: &str| {}), sessions.registry());
+    let bluetooth = || read_bluetooth(sessions.registry());
     sessions
         .read_all(transport.as_ref(), Some(&bluetooth))
         .unwrap_or_else(|e| {
-            eprintln!("squire-gtk: battery read failed: {}", e.0);
+            eprintln!("squire: battery read failed: {}", e.0);
             Vec::new()
         })
+}
+
+/// The Bluetooth levels the OS already holds: Windows' own on Windows, else BlueZ's. Sends nothing.
+fn read_bluetooth(registry: &Registry) -> Vec<Battery> {
+    if cfg!(windows) {
+        let connected = squire_io::windows_bt::connected(registry.vendor_id(), &|_: &str| {});
+        squire_io::windows_bt::batteries(&connected, registry)
+    } else {
+        parse_bluez_objects(&squire_io::bluez::bluez_objects(&|_: &str| {}), registry)
+    }
 }
 
 /// Batteries and every model's settings: the devices, or with `demo` protocol.json's captures.
@@ -121,7 +153,7 @@ pub fn read(demo: bool) -> Reading {
             Ok(s) => {
                 reading.settings.insert(model.id, s);
             }
-            Err(e) => eprintln!("squire-gtk: {} read failed: {}", model.name, e.0),
+            Err(e) => eprintln!("squire: {} read failed: {}", model.name, e.0),
         }
     }
     reading

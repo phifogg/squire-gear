@@ -7,7 +7,9 @@ use std::collections::HashMap;
 use serde_json::{Map, Value};
 use squire_core::firmware::{shown, status, Check, Status};
 
-use crate::core::Model;
+use squire_core::settings::Settings;
+
+use crate::core::{Model, Reading};
 
 /// One row of the table.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +19,39 @@ pub struct Row {
     pub published: String,
     pub status: Status,
     pub text: String,
+}
+
+/// What the page says about the check.
+pub const DESCRIPTION: &str =
+    "Squire asks ASUS Gear Link (gearlink.asus.com) for the newest firmware of each device. It \
+sends the device's USB product id, nothing else.";
+
+/// The firmware versions the window read, by model id.
+pub fn installed(reading: &Reading) -> HashMap<String, String> {
+    let version = |s: &Settings| match s {
+        Settings::Mouse(m) => m.firmware.clone(),
+        Settings::Keyboard(k) => k.firmware.clone(),
+    };
+    let read = reading.settings.iter();
+    read.filter_map(|(id, s)| Some((id.clone(), version(s)?))).collect()
+}
+
+/// Check now (reads the devices, one request to Gear Link; in the demo nothing) and record it in firmware.json.
+/// `Ok`: the new versions nobody was told about yet; `Err`: the line for the page.
+pub fn check_now(demo: bool) -> Result<Vec<Check>, String> {
+    let run = || {
+        if demo {
+            return Err("demo: nothing is sent".to_owned());
+        }
+        let transport = squire_io::system()?;
+        squire_io::firmware::run(
+            crate::core::sessions(),
+            transport.as_ref(),
+            squire_io::firmware::now(),
+            &squire_io::net::fetch_gearlink,
+        )
+    };
+    run().map(|(_, fresh)| fresh).map_err(|e| format!("Check failed: {e}"))
 }
 
 /// The checks of the last successful check (firmware.json "checks").

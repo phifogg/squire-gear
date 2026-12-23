@@ -307,7 +307,12 @@ impl Sessions {
                 let has_value = result.percent.is_some();
                 match found.iter_mut().find(|b| b.device == target.device) {
                     None => found.push(result),
-                    Some(previous) if previous.percent.is_none() && has_value => *previous = result,
+                    Some(previous)
+                        if previous.percent.is_none()
+                            && (has_value || error_hides(&previous.status, &result.status)) =>
+                    {
+                        *previous = result;
+                    }
                     Some(_) => {}
                 }
                 if has_value {
@@ -369,7 +374,9 @@ impl Sessions {
                 let battery = self.exchange(dev.as_mut(), target, &target.query, false)?;
                 if battery.status != Status::Ok {
                     settings.set_status(battery.status.as_str());
-                    result = settings;
+                    if !error_hides(settings.status(), result.status()) {
+                        result = settings;
+                    }
                     continue; // asleep here; maybe it is on the other route
                 }
                 settings
@@ -485,9 +492,11 @@ impl Sessions {
                 let Attempt::Done(awake, done) = outcome else {
                     unreachable!("the last try never asks for a repeat");
                 };
-                result = *done;
                 if awake {
-                    return Ok(result);
+                    return Ok(*done);
+                }
+                if !error_hides(&done.status, &result.status) {
+                    result = *done;
                 }
                 // asleep on this path; maybe it is on another one
             }
@@ -648,6 +657,13 @@ impl Sessions {
         result.sent = sent.clone();
         Ok(Attempt::Done(true, Box::new(result)))
     }
+}
+
+/// Whether keeping `status` would hide what another path said (`other`): a path that refuses the write says nothing
+/// about the device, one that took it does. On Windows every collection is a path and takes its own report ID only, so
+/// a sleeping device answers on one path and the others fail.
+fn error_hides(status: &str, other: &str) -> bool {
+    status == Status::Error.as_str() && [Status::Asleep.as_str(), Status::NoResponse.as_str()].contains(&other)
 }
 
 /// The best reading per device, in `order`: HID when it has a value, else Bluetooth's value, else HID's status,

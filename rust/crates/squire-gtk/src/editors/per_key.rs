@@ -8,7 +8,6 @@ use adw::prelude::*;
 use squire_core::settings::KeyboardSettings;
 
 use crate::core;
-use crate::pages::keyboard_logic::{self as logic, Keys};
 use crate::widgets::{self, value_row};
 use crate::window::Window;
 
@@ -59,8 +58,7 @@ impl Window {
             b.connect_clicked(move |_| {
                 this.edit_keyboard(&dev, false, |page, k| {
                     let c = color.map_or_else(|| page.brush.clone(), str::to_owned);
-                    let all: Keys = page.caps.key_ids(k.iso).into_iter().map(|id| (id, c.clone())).collect();
-                    page.paint(k, &all);
+                    page.fill(k, &c);
                 });
             });
             fill.add_suffix(&b);
@@ -87,13 +85,7 @@ impl Window {
             let Some((name, keys)) = i.checked_sub(1).and_then(|i| stored.get(i)).cloned() else {
                 return;
             };
-            this.edit_keyboard(&dev, false, move |page, k| {
-                if page.preset.as_deref() != Some(&name) {
-                    page.preset = Some(name);
-                    let full = logic::full_keys(&page.caps, k, &keys);
-                    page.paint(k, &full);
-                }
-            });
+            this.edit_keyboard(&dev, false, move |page, k| page.load_preset(k, &name, &keys));
         });
         group.add(&choose);
 

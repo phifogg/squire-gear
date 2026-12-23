@@ -10,8 +10,6 @@
 //! One GApplication (app id `io.github.phifogg.Squire`) keeps it one instance: a second start hands its command
 //! line to the first. ksni speaks D-Bus itself, so the tray needs no GTK 3 and shares the process with the window.
 
-mod core;
-mod drawings;
 mod editors;
 mod notifier;
 mod pages;
@@ -26,6 +24,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use ksni::blocking::TrayMethods;
 use squire_core::firmware;
+use squire_ui::{core, drawings};
 
 /// The app id: desktop entry, metainfo and single instance.
 const APP_ID: &str = "io.github.phifogg.Squire";
@@ -369,9 +368,7 @@ fn maybe_check_firmware(state: &Rc<App>) {
     if state.options.demo || state.checking_firmware.get() {
         return;
     }
-    let saved = squire_io::firmware::load_state();
-    let time = |key: &str| saved.get(key).and_then(serde_json::Value::as_f64);
-    if !firmware::daily(&saved) || !firmware::is_due(time("checked"), time("attempted"), squire_io::firmware::now()) {
+    if !squire_io::firmware::daily_due(squire_io::firmware::now()) {
         return;
     }
     state.checking_firmware.set(true);

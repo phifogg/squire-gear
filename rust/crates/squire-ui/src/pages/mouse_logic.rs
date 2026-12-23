@@ -99,7 +99,7 @@ pub struct DpiOptions {
 pub struct PollingOptions {
     /// The rates Squire writes, in Hz.
     pub write_hz: Vec<u32>,
-    /// Their codes (12 04 00 [12] low 3 bits), same order.
+    /// Their codes (`12 04 00` `[12]` low 3 bits), same order.
     pub write_codes: Vec<u8>,
 }
 
@@ -316,6 +316,32 @@ pub fn zone_summary(caps: &MouseCaps, s: &MouseSettings, zone: &str) -> String {
         }
         _ => "not read".into(),
     }
+}
+
+/// The device facts: (title, value, subtitle).
+pub fn device_rows(s: &MouseSettings) -> Vec<(String, String, String)> {
+    let connection = if s.connection == "omni" {
+        "Omni receiver"
+    } else {
+        "Wired"
+    };
+    let mut rows = vec![
+        ("Connection".to_owned(), connection.to_owned(), String::new()),
+        (
+            "Profile".into(),
+            s.profile.map_or("–".into(), |p| p.to_string()),
+            "Squire reads the active profile only".into(),
+        ),
+        (
+            "Firmware".into(),
+            s.firmware.clone().unwrap_or("–".into()),
+            String::new(),
+        ),
+    ];
+    if let Some(r) = &s.receiver_firmware {
+        rows.push(("Receiver firmware".into(), r.clone(), String::new()));
+    }
+    rows
 }
 
 /// The stage (1-based) of a `dpi_<n>` key.

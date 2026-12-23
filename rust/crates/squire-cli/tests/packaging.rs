@@ -261,6 +261,7 @@ fn every_build_says_which_build_it_is() {
         "rust/crates/squire-cli/build.rs",
         "rust/crates/squire-gtk/build.rs",
         "rust/crates/squire-win/build.rs",
+        "rust/crates/squire-winui/build.rs",
     ] {
         assert!(read(build).contains("env::var(\"SQUIRE_BUILD\")"), "{build}");
     }
@@ -277,12 +278,13 @@ fn every_build_says_which_build_it_is() {
 }
 
 #[test]
-fn windows_zip_carries_both_exes_and_is_released() {
+fn windows_zip_carries_the_three_exes_and_is_released() {
     let zip = read("windows/build-zip.ps1");
     for needle in [
-        "-p squire-cli -p squire-win",
+        "-p squire-cli -p squire-win -p squire-winui",
         "'squire.exe'",
         "'squire-tray.exe'",
+        "'squire-settings.exe'",
         "'LICENSE'",
         "'README.txt'",
         "-windows-x64.zip",

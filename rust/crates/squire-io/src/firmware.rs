@@ -27,6 +27,13 @@ pub fn set_daily(enabled: bool) {
     save_state(&state);
 }
 
+/// Whether the daily check is switched on and due at `now` (read from firmware.json, for the trays' every tick).
+pub fn daily_due(now: f64) -> bool {
+    let state = load_state();
+    let time = |key: &str| state.get(key).and_then(Value::as_f64);
+    firmware::daily(&state) && firmware::is_due(time("checked"), time("attempted"), now)
+}
+
 /// Seconds since 1970, as the state file keeps its times.
 pub fn now() -> f64 {
     std::time::SystemTime::now()

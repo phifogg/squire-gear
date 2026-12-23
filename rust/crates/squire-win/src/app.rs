@@ -1,7 +1,7 @@
-//! The tray: one icon with a tooltip and a menu (each device's lines, the switches, Debug, Refresh now, About,
+//! The tray: one icon with a tooltip and a menu (each device's lines, Settings…, the switches, Debug, Refresh now, About,
 //! Quit), on the main thread's Win32 message loop. A worker thread reads the batteries every minute and on Refresh
-//! now (the device lock keeps it from interleaving with the CLI) and shows the low-battery toasts; results come back
-//! as a thread message.
+//! now (the device lock keeps it from interleaving with the CLI and the settings window), shows the low-battery toasts
+//! and runs the daily firmware check if the window switched it on; results come back as a thread message.
 
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
@@ -213,6 +213,7 @@ fn worker(main_thread: u32) -> Result<(Sender<Job>, Receiver<Done>), String> {
                     });
                     // SAFETY: posting to the main thread's message loop.
                     unsafe { PostThreadMessageW(main_thread, WM_READ, 0, 0) };
+                    daily_firmware_check(&sessions);
                 } else if !notification.is_empty() {
                     eprintln!("squire-tray: notification: {notification}");
                 }
@@ -221,6 +222,29 @@ fn worker(main_thread: u32) -> Result<(Sender<Job>, Receiver<Done>), String> {
         .map_err(|e| e.to_string())?;
     drop(poll_tx);
     Ok((job_tx, done_rx))
+}
+
+/// The daily firmware check, only when switched on in the settings window (firmware.json, looked at after every
+/// read); a toast once per new version.
+fn daily_firmware_check(sessions: &Sessions) {
+    let now = squire_io::firmware::now();
+    if !squire_io::firmware::daily_due(now) {
+        return;
+    }
+    let checked = squire_io::system().and_then(|transport| {
+        squire_io::firmware::run(sessions, transport.as_ref(), now, &squire_io::net::fetch_gearlink)
+    });
+    match checked {
+        Ok((_, fresh)) => {
+            for c in &fresh {
+                let (title, body) = squire_core::firmware::notice(c);
+                if let Err(e) = win::toast::show(&title, &body, &format!("firmware-{}", c.device)) {
+                    eprintln!("squire-tray: notification: {e}");
+                }
+            }
+        }
+        Err(e) => eprintln!("squire-tray: firmware check: {e}"),
+    }
 }
 
 fn status(shown: Result<(), String>) -> String {
@@ -259,6 +283,11 @@ fn on_menu(id: &str, state: &mut State, jobs: &Sender<Job>, exe: &std::path::Pat
             let _ = jobs.send(Job::Read {
                 notify: state.settings.notify_when_low,
             });
+        }
+        "settings" => {
+            if let Err(text) = win::open_settings(exe) {
+                win::message_box("Squire", &text);
+            }
         }
         "notify" => {
             state.settings.notify_when_low = !state.settings.notify_when_low;
@@ -319,6 +348,8 @@ fn menu(state: &State) -> Menu {
             items.push(Box::new(info(&line)));
         }
     }
+    items.push(Box::new(PredefinedMenuItem::separator()));
+    items.push(Box::new(MenuItem::with_id("settings", "Settings…", true, None)));
     items.push(Box::new(PredefinedMenuItem::separator()));
     items.push(Box::new(CheckMenuItem::with_id(
         "notify",
