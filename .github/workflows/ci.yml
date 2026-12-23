@@ -1,37 +1,31 @@
-# Tests on every push and pull request: one version everywhere (tools/check-version.sh), the Mac window's logic
-# (macOS), the Rust crates (Linux, macOS and Windows: fmt, clippy, tests incl. the packaging checks, docs; Linux also the tray
-# and window) and their licences (cargo-deny).
+# Tests on every pull request and push to main: one version everywhere (tools/check-version.sh), the Rust crates
+# (Linux and Windows: fmt, clippy, tests incl. the packaging checks, docs; Linux also the tray and window) and their
+# licences (cargo-deny). macOS runners are scarce and often never start: the Mac (swift test, the Rust checks on
+# macOS, the app) is tested by release.yml for a tag or a run by hand, not per pull request.
 # No hardware needed; nothing is sent to any device.
 name: CI
 
+# A branch with a pull request is tested once, by the pull_request run (not also by its push); main by its push.
 on:
   push:
-    branches: ["**"]
-    tags-ignore: ["**"]      # tags run the release workflow, which tests too
+    branches: [main]
   pull_request:
+  workflow_dispatch:         # by hand, for a branch without a pull request
+
+# A newer push to the same pull request cancels the run still going.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  version:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: tools/check-version.sh
-
-  swift:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: swift test
-        working-directory: macos
-
   rust:
     strategy:
       matrix:
         # Windows: also the tray and the settings window (docs/windows.md); elsewhere only their portable parts
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -41,6 +35,9 @@ jobs:
       RUSTDOCFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: tools/check-version.sh          # one version everywhere
+        working-directory: .
       - run: rustup toolchain install        # the release in rust/rust-toolchain.toml
       - uses: Swatinem/rust-cache@v2
         with:
