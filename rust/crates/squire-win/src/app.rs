@@ -345,7 +345,13 @@ fn menu(state: &State) -> Menu {
     let menu = Menu::new();
     let info = |text: &str| MenuItem::new(text, false, None);
     let mut items: Vec<Box<dyn IsMenuItem>> = Vec::new();
-    for (i, (id, name, _)) in state.models.iter().enumerate() {
+    let models: Vec<(&str, &str)> = state
+        .models
+        .iter()
+        .map(|(id, _, kind)| (id.as_str(), kind.as_str()))
+        .collect();
+    let shown = squire_core::tray::shown(&models, &state.batteries);
+    for (i, (id, name, _)) in shown.into_iter().map(|i| &state.models[i]).enumerate() {
         if i > 0 {
             items.push(Box::new(PredefinedMenuItem::separator()));
         }

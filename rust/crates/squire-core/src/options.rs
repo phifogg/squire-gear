@@ -23,7 +23,7 @@ pub fn options(caps: &DeviceCapabilities) -> Value {
         let (min, max, step) = c.range();
         out.insert(
             "dpi".into(),
-            json!({"stages": c.stages(), "min": min, "max": max, "step": step}),
+            json!({"stages": c.stages(), "min": min, "max": max, "step": step, "stage_count": c.has_stage_count()}),
         );
     }
     if let Some(c) = caps.polling() {
@@ -124,17 +124,17 @@ pub fn options(caps: &DeviceCapabilities) -> Value {
 mod tests {
     use super::options;
     use crate::capabilities::DeviceCapabilities;
-    use crate::registry::{Kind, Registry};
+    use crate::registry::Registry;
 
-    fn of(kind: Kind) -> serde_json::Value {
+    fn of(id: &str) -> serde_json::Value {
         let registry = Registry::bundled().unwrap();
-        options(&DeviceCapabilities::new(registry.by_kind(kind).unwrap()).unwrap())
+        options(&DeviceCapabilities::new(registry.by_id(id).unwrap()).unwrap())
     }
 
     /// Each model lists its own capabilities' choices only, with its save command.
     #[test]
     fn each_model_has_its_own_choices() {
-        let mouse = of(Kind::Mouse);
+        let mouse = of("keris-ii-origin");
         assert_eq!(mouse["save_command"], "50 03");
         assert_eq!(
             mouse["led_zones"]["zones"],
@@ -142,7 +142,7 @@ mod tests {
         );
         assert_eq!(mouse["polling"]["write_hz"], serde_json::json!([125, 250, 500, 1000]));
         assert!(mouse.get("kb_lighting").is_none());
-        let keyboard = of(Kind::Keyboard);
+        let keyboard = of("falchion-rx-lp");
         assert_eq!(keyboard["save_command"], "50 55");
         assert_eq!(keyboard["kb_lighting"]["off"], "off");
         assert_eq!(

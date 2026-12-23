@@ -663,7 +663,7 @@ mod tests {
         let omni = Omni::new(vec![kb_reply, ms_reply]);
         let read = core.read_batteries_with(&omni).unwrap();
         let ids: Vec<&str> = read.iter().map(|b| b.device.as_str()).collect();
-        assert_eq!(ids, core.device_ids());
+        assert_eq!(ids, core.device_ids()[..2], "the two paired on the Omni");
         for (b, expect) in read.iter().zip([kb_expect, ms_expect]) {
             assert_eq!((b.connection.as_str(), b.status.as_str()), ("omni", "ok"));
             assert_eq!(b.percent.map(u64::from), expect["percent"].as_u64());

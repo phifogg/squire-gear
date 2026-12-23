@@ -92,6 +92,13 @@ pub struct DpiOptions {
     pub max: u32,
     /// Step.
     pub step: u32,
+    /// Whether the model can change how many stages its DPI button cycles through.
+    #[serde(default = "yes")]
+    pub stage_count: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// polling in the core's options.
@@ -301,7 +308,8 @@ pub fn zone_summary(caps: &MouseCaps, s: &MouseSettings, zone: &str) -> String {
             format!("{} DPI", values.join(" / "))
         }
         "sensor" => match s.polling_hz {
-            Some(hz) => format!("{hz} Hz · lift-off {}", s.liftoff.as_deref().unwrap_or("–")),
+            Some(hz) if caps.surface.is_some() => format!("{hz} Hz · lift-off {}", s.liftoff.as_deref().unwrap_or("–")),
+            Some(hz) => format!("{hz} Hz"),
             None => "not read".into(),
         },
         "power" => {

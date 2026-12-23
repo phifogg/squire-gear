@@ -195,8 +195,8 @@ struct RawRoute {
     interface: Option<u8>,
     report_lengths: Option<Vec<usize>>,
     gatt_name: Option<String>,
-    #[serde(default, deserialize_with = "hex::de_opt_pid")]
-    paired_pid: Option<u16>,
+    #[serde(default, deserialize_with = "hex::de_pids")]
+    paired_pids: Vec<u16>,
 }
 
 /// One way to reach a device, with a receiver's pid, interface and lengths filled in.
@@ -216,8 +216,8 @@ pub struct Route {
     pub receiver: Option<String>,
     /// The name the device advertises over Bluetooth.
     pub gatt_name: Option<String>,
-    /// The pid the device shows in its receiver's pair list (receiver routes only).
-    pub paired_pid: Option<u16>,
+    /// The pids the model shows in its receiver's pair list (receiver routes only; some models have two).
+    pub paired_pids: Vec<u16>,
 }
 
 /// One command of a device: a read with fixed bytes, or a write known by its prefixes.
@@ -597,20 +597,6 @@ impl Registry {
     pub fn by_id(&self, id: &str) -> Option<&Device> {
         self.devices.iter().find(|d| d.id == id)
     }
-
-    /// The one model of this kind. Code that still keys on "keyboard" / "mouse" goes through here until Squire
-    /// supports two models of a kind; with none or two it is an error, not a guess.
-    pub fn by_kind(&self, kind: Kind) -> Result<&Device, String> {
-        let found: Vec<&Device> = self.devices.iter().filter(|d| d.kind == kind).collect();
-        match found.as_slice() {
-            [one] => Ok(one),
-            _ => Err(format!(
-                "{} {} models in devices.json, expected one",
-                found.len(),
-                kind.as_str()
-            )),
-        }
-    }
 }
 
 /// The typed device with its receiver routes filled in and sorted into the order they are tried.
@@ -631,7 +617,7 @@ fn resolve(raw: RawDevice, receivers: &[Receiver]) -> Result<Device, String> {
                     report_lengths: receiver.report_lengths.clone(),
                     receiver: Some(id.clone()),
                     gatt_name: None,
-                    paired_pid: r.paired_pid,
+                    paired_pids: r.paired_pids,
                 }
             }
             None => Route {
@@ -644,7 +630,7 @@ fn resolve(raw: RawDevice, receivers: &[Receiver]) -> Result<Device, String> {
                 report_lengths: r.report_lengths.unwrap_or_default(),
                 receiver: None,
                 gatt_name: r.gatt_name,
-                paired_pid: None,
+                paired_pids: Vec::new(),
             },
         };
         routes.push(route);

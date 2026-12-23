@@ -32,6 +32,232 @@
       ],
       "firmware_source": true,
       "untested": []
+    },
+    {
+      "id": "keris-ii-origin-kjp",
+      "name": "ROG Keris II Origin KJP",
+      "kind": "mouse",
+      "capabilities": [
+        "battery",
+        "profile",
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ],
+      "firmware_source": false,
+      "untested": [
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ]
+    },
+    {
+      "id": "keris-ii-ace",
+      "name": "ROG Keris II Ace",
+      "kind": "mouse",
+      "capabilities": [
+        "battery",
+        "profile",
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ],
+      "firmware_source": false,
+      "untested": [
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ]
+    },
+    {
+      "id": "harpe-ace-mini",
+      "name": "ROG Harpe Ace Mini",
+      "kind": "mouse",
+      "capabilities": [
+        "battery",
+        "profile",
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ],
+      "firmware_source": false,
+      "untested": [
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ]
+    },
+    {
+      "id": "harpe-ace-aim-lab",
+      "name": "ROG Harpe Ace Aim Lab Edition",
+      "kind": "mouse",
+      "capabilities": [
+        "battery",
+        "profile",
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ],
+      "firmware_source": false,
+      "untested": [
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ]
+    },
+    {
+      "id": "harpe-ace-extreme",
+      "name": "ROG Harpe Ace Extreme",
+      "kind": "mouse",
+      "capabilities": [
+        "battery",
+        "profile",
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ],
+      "firmware_source": false,
+      "untested": [
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ]
+    },
+    {
+      "id": "gladius-iii-aimpoint",
+      "name": "ROG Gladius III Aimpoint",
+      "kind": "mouse",
+      "capabilities": [
+        "battery",
+        "profile",
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ],
+      "firmware_source": false,
+      "untested": [
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ]
+    },
+    {
+      "id": "keris-wireless-aimpoint",
+      "name": "ROG Keris Wireless Aimpoint",
+      "kind": "mouse",
+      "capabilities": [
+        "battery",
+        "profile",
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ],
+      "firmware_source": false,
+      "untested": [
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ]
+    },
+    {
+      "id": "strix-impact-iii-wireless",
+      "name": "ROG Strix Impact III Wireless",
+      "kind": "mouse",
+      "capabilities": [
+        "battery",
+        "profile",
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ],
+      "firmware_source": false,
+      "untested": [
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ]
+    },
+    {
+      "id": "azoth",
+      "name": "ROG Azoth",
+      "kind": "keyboard",
+      "capabilities": [
+        "battery"
+      ],
+      "firmware_source": false,
+      "untested": []
+    },
+    {
+      "id": "azoth-extreme",
+      "name": "ROG Azoth Extreme",
+      "kind": "keyboard",
+      "capabilities": [
+        "battery"
+      ],
+      "firmware_source": false,
+      "untested": []
+    },
+    {
+      "id": "azoth-extreme-se",
+      "name": "ROG Azoth Extreme SE",
+      "kind": "keyboard",
+      "capabilities": [
+        "battery"
+      ],
+      "firmware_source": false,
+      "untested": []
+    },
+    {
+      "id": "strix-scope-ii-96",
+      "name": "ROG Strix Scope II 96 Wireless",
+      "kind": "keyboard",
+      "capabilities": [
+        "battery"
+      ],
+      "firmware_source": false,
+      "untested": []
+    },
+    {
+      "id": "strix-scope-ii-96-rx",
+      "name": "ROG Strix Scope II 96 RX Wireless",
+      "kind": "keyboard",
+      "capabilities": [
+        "battery"
+      ],
+      "firmware_source": false,
+      "untested": []
     }
   ],
   "options": {
@@ -810,7 +1036,8 @@
         "stages": 4,
         "min": 100,
         "max": 42000,
-        "step": 50
+        "step": 50,
+        "stage_count": true
       },
       "polling": {
         "write_hz": [
@@ -966,6 +1193,820 @@
           50
         ]
       }
+    },
+    "keris-ii-origin-kjp": {
+      "id": "keris-ii-origin-kjp",
+      "save_command": "50 03",
+      "led_zones": {
+        "zones": [
+          "logo",
+          "wheel",
+          "side"
+        ],
+        "modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "rainbow",
+          "react",
+          "comet",
+          "battery",
+          "off"
+        ],
+        "write_modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "react",
+          "battery",
+          "off"
+        ]
+      },
+      "dpi": {
+        "stages": 4,
+        "min": 100,
+        "max": 42000,
+        "step": 50,
+        "stage_count": true
+      },
+      "polling": {
+        "write_hz": [
+          125,
+          250,
+          500,
+          1000
+        ],
+        "write_codes": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "sensor": {
+        "tuning_degrees": [
+          -20,
+          -15,
+          -10,
+          -5,
+          0,
+          5,
+          10,
+          15,
+          20
+        ]
+      },
+      "power": {
+        "power_off_minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "warning_levels": [
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
+    },
+    "keris-ii-ace": {
+      "id": "keris-ii-ace",
+      "save_command": "50 03",
+      "led_zones": {
+        "zones": [
+          "logo"
+        ],
+        "modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "rainbow",
+          "react",
+          "comet",
+          "battery",
+          "off"
+        ],
+        "write_modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "react",
+          "battery",
+          "off"
+        ]
+      },
+      "dpi": {
+        "stages": 4,
+        "min": 100,
+        "max": 42000,
+        "step": 50,
+        "stage_count": false
+      },
+      "polling": {
+        "write_hz": [
+          125,
+          250,
+          500,
+          1000
+        ],
+        "write_codes": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "sensor": {
+        "tuning_degrees": [
+          -20,
+          -15,
+          -10,
+          -5,
+          0,
+          5,
+          10,
+          15,
+          20
+        ]
+      },
+      "power": {
+        "power_off_minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "warning_levels": [
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
+    },
+    "harpe-ace-mini": {
+      "id": "harpe-ace-mini",
+      "save_command": "50 03",
+      "led_zones": {
+        "zones": [
+          "wheel"
+        ],
+        "modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "rainbow",
+          "react",
+          "comet",
+          "battery",
+          "off"
+        ],
+        "write_modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "react",
+          "battery",
+          "off"
+        ]
+      },
+      "dpi": {
+        "stages": 4,
+        "min": 100,
+        "max": 42000,
+        "step": 50,
+        "stage_count": true
+      },
+      "polling": {
+        "write_hz": [
+          125,
+          250,
+          500,
+          1000
+        ],
+        "write_codes": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "sensor": {
+        "tuning_degrees": [
+          -20,
+          -15,
+          -10,
+          -5,
+          0,
+          5,
+          10,
+          15,
+          20
+        ]
+      },
+      "power": {
+        "power_off_minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "warning_levels": [
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
+    },
+    "harpe-ace-aim-lab": {
+      "id": "harpe-ace-aim-lab",
+      "save_command": "50 03",
+      "led_zones": {
+        "zones": [
+          "wheel"
+        ],
+        "modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "rainbow",
+          "react",
+          "comet",
+          "battery",
+          "off"
+        ],
+        "write_modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "react",
+          "battery",
+          "off"
+        ]
+      },
+      "dpi": {
+        "stages": 4,
+        "min": 50,
+        "max": 36000,
+        "step": 50,
+        "stage_count": false
+      },
+      "polling": {
+        "write_hz": [
+          125,
+          250,
+          500,
+          1000
+        ],
+        "write_codes": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "sensor": {
+        "tuning_degrees": [
+          -30,
+          -29,
+          -28,
+          -27,
+          -26,
+          -25,
+          -24,
+          -23,
+          -22,
+          -21,
+          -20,
+          -19,
+          -18,
+          -17,
+          -16,
+          -15,
+          -14,
+          -13,
+          -12,
+          -11,
+          -10,
+          -9,
+          -8,
+          -7,
+          -6,
+          -5,
+          -4,
+          -3,
+          -2,
+          -1,
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30
+        ]
+      },
+      "power": {
+        "power_off_minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "warning_levels": [
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
+    },
+    "harpe-ace-extreme": {
+      "id": "harpe-ace-extreme",
+      "save_command": "50 03",
+      "led_zones": {
+        "zones": [
+          "wheel"
+        ],
+        "modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "rainbow",
+          "react",
+          "comet",
+          "battery",
+          "off"
+        ],
+        "write_modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "react",
+          "battery",
+          "off"
+        ]
+      },
+      "dpi": {
+        "stages": 4,
+        "min": 50,
+        "max": 42000,
+        "step": 50,
+        "stage_count": false
+      },
+      "polling": {
+        "write_hz": [
+          125,
+          250,
+          500,
+          1000
+        ],
+        "write_codes": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "sensor": {
+        "tuning_degrees": [
+          -30,
+          -29,
+          -28,
+          -27,
+          -26,
+          -25,
+          -24,
+          -23,
+          -22,
+          -21,
+          -20,
+          -19,
+          -18,
+          -17,
+          -16,
+          -15,
+          -14,
+          -13,
+          -12,
+          -11,
+          -10,
+          -9,
+          -8,
+          -7,
+          -6,
+          -5,
+          -4,
+          -3,
+          -2,
+          -1,
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30
+        ]
+      },
+      "power": {
+        "power_off_minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "warning_levels": [
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
+    },
+    "gladius-iii-aimpoint": {
+      "id": "gladius-iii-aimpoint",
+      "save_command": "50 03",
+      "led_zones": {
+        "zones": [
+          "logo",
+          "wheel",
+          "side"
+        ],
+        "modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "rainbow",
+          "react",
+          "comet",
+          "battery",
+          "off"
+        ],
+        "write_modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "react",
+          "battery"
+        ]
+      },
+      "dpi": {
+        "stages": 4,
+        "min": 100,
+        "max": 36000,
+        "step": 50,
+        "stage_count": false
+      },
+      "polling": {
+        "write_hz": [
+          125,
+          250,
+          500,
+          1000
+        ],
+        "write_codes": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "sensor": {
+        "tuning_degrees": [
+          -20,
+          -19,
+          -18,
+          -17,
+          -16,
+          -15,
+          -14,
+          -13,
+          -12,
+          -11,
+          -10,
+          -9,
+          -8,
+          -7,
+          -6,
+          -5,
+          -4,
+          -3,
+          -2,
+          -1,
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ]
+      },
+      "power": {
+        "power_off_minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "warning_levels": [
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
+    },
+    "keris-wireless-aimpoint": {
+      "id": "keris-wireless-aimpoint",
+      "save_command": "50 03",
+      "led_zones": {
+        "zones": [
+          "logo"
+        ],
+        "modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "rainbow",
+          "react",
+          "comet",
+          "battery",
+          "off"
+        ],
+        "write_modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "react",
+          "battery"
+        ]
+      },
+      "dpi": {
+        "stages": 4,
+        "min": 100,
+        "max": 36000,
+        "step": 50,
+        "stage_count": false
+      },
+      "polling": {
+        "write_hz": [
+          125,
+          250,
+          500,
+          1000
+        ],
+        "write_codes": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "sensor": {
+        "tuning_degrees": [
+          -20,
+          -19,
+          -18,
+          -17,
+          -16,
+          -15,
+          -14,
+          -13,
+          -12,
+          -11,
+          -10,
+          -9,
+          -8,
+          -7,
+          -6,
+          -5,
+          -4,
+          -3,
+          -2,
+          -1,
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ]
+      },
+      "power": {
+        "power_off_minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "warning_levels": [
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
+    },
+    "strix-impact-iii-wireless": {
+      "id": "strix-impact-iii-wireless",
+      "save_command": "50 03",
+      "led_zones": {
+        "zones": [
+          "wheel"
+        ],
+        "modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "rainbow",
+          "react",
+          "comet",
+          "battery",
+          "off"
+        ],
+        "write_modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "react",
+          "battery",
+          "off"
+        ]
+      },
+      "dpi": {
+        "stages": 4,
+        "min": 100,
+        "max": 36000,
+        "step": 50,
+        "stage_count": false
+      },
+      "polling": {
+        "write_hz": [
+          125,
+          250,
+          500,
+          1000
+        ],
+        "write_codes": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "sensor": {
+        "tuning_degrees": [
+          -20,
+          -15,
+          -10,
+          -5,
+          0,
+          5,
+          10,
+          15,
+          20
+        ]
+      },
+      "power": {
+        "power_off_minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "warning_levels": [
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
+    },
+    "azoth": {
+      "id": "azoth",
+      "save_command": null
+    },
+    "azoth-extreme": {
+      "id": "azoth-extreme",
+      "save_command": null
+    },
+    "azoth-extreme-se": {
+      "id": "azoth-extreme-se",
+      "save_command": null
+    },
+    "strix-scope-ii-96": {
+      "id": "strix-scope-ii-96",
+      "save_command": null
+    },
+    "strix-scope-ii-96-rx": {
+      "id": "strix-scope-ii-96-rx",
+      "save_command": null
     }
   },
   "demo": {

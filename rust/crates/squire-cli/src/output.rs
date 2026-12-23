@@ -3,6 +3,7 @@
 use serde::Serialize;
 use squire_core::battery::Battery;
 use squire_core::capabilities::DeviceCapabilities;
+use squire_core::registry::Registry;
 use squire_core::settings::{warning_text, KeyboardSettings, MouseSettings};
 use squire_core::text;
 
@@ -245,6 +246,27 @@ pub fn mouse_settings(s: &MouseSettings, caps: &DeviceCapabilities) -> String {
         text::opt(s.low_warning)
     ));
     lines.join("\n")
+}
+
+/// `--models`: one line per model of devices.json: id, kind, name, and whether it is tested; an untested model
+/// names its source.
+pub fn models(registry: &Registry) -> String {
+    let width = registry.devices().iter().map(|d| d.id().len()).max().unwrap_or(0);
+    let mut out = String::new();
+    for d in registry.devices() {
+        let status = match d.commands().iter().find(|c| c.is_untested()).and_then(|c| c.source()) {
+            Some(source) => format!("untested ({source})"),
+            None if d.has_untested() => "untested".to_owned(),
+            None => "tested".to_owned(),
+        };
+        out.push_str(&format!(
+            "{:width$}  {:8}  {status:19}  {}\n",
+            d.id(),
+            d.kind().as_str(),
+            d.name()
+        ));
+    }
+    out
 }
 
 #[cfg(test)]

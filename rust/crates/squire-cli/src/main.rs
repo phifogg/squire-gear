@@ -19,7 +19,8 @@ use squire_core::text;
 use squire_core::transport::Transport;
 use squire_io::SystemTransport;
 
-/// Squire: battery and settings of ASUS ROG peripherals (Falchion RX Low Profile, Keris II Origin).
+/// Squire: battery and settings of ASUS ROG peripherals (tested: Falchion RX Low Profile, Keris II Origin; see
+/// --models).
 ///
 /// Battery display and the settings only send get requests. Writes only on an explicit --set-... (+ --save), only
 /// from the device's own allowlist, each read back before it is saved. It never touches firmware or switches
@@ -55,6 +56,12 @@ pub struct Args {
     /// List the surface presets; sends nothing
     #[arg(long)]
     pub list_surfaces: bool,
+    /// List the models Squire knows (id, kind, tested or untested); sends nothing
+    #[arg(long, group = "output")]
+    pub models: bool,
+    /// The model a read or write is for, by id (see --models); needed only when two models of a kind are connected
+    #[arg(long, value_name = "ID")]
+    pub device: Option<String>,
     /// Send a desktop notification when a battery reaches the device's low-battery warning level
     #[arg(long)]
     pub notify: bool,
@@ -286,13 +293,35 @@ fn run(args: &Args) -> Result<u8, String> {
             sessions.accept_untested(d.id());
         }
     }
-    let device_of = |kind: Kind| registry.by_kind(kind).map(|d| d.id().to_owned());
+    if args.models {
+        print!("{}", output::models(&registry));
+        return Ok(0);
+    }
+    let connected = || -> Result<Vec<String>, String> {
+        let transport = squire_io::system()?;
+        let found = sessions.read_batteries(transport.as_ref()).map_err(|e| e.to_string())?;
+        Ok(found.into_iter().map(|b| b.device).collect())
+    };
+    let device_of = |kind: Kind| model_of(&sessions, args.device.as_deref(), kind, &|_| true, &connected);
 
-    if let Some(code) = writes::presets(args, &sessions, &device_of)? {
+    let has_keys = |id: &str| {
+        sessions
+            .allowlist()
+            .capabilities(id)
+            .is_some_and(|c| c.per_key().is_some())
+    };
+    let keyboard = || model_of(&sessions, args.device.as_deref(), Kind::Keyboard, &has_keys, &connected);
+    if let Some(code) = writes::presets(args, &sessions, &keyboard)? {
         return Ok(code);
     }
     if args.list_surfaces {
-        let mouse = device_of(Kind::Mouse)?;
+        let has_surface = |id: &str| {
+            sessions
+                .allowlist()
+                .capabilities(id)
+                .is_some_and(|c| c.surface().is_some())
+        };
+        let mouse = model_of(&sessions, args.device.as_deref(), Kind::Mouse, &has_surface, &connected)?;
         if let Some(surface) = sessions.allowlist().capabilities(&mouse).and_then(|c| c.surface()) {
             let none = surface.no_surface();
             let mut ids: Vec<u8> = surface.surfaces().iter().map(|s| s.0).collect();
@@ -331,6 +360,59 @@ fn run(args: &Args) -> Result<u8, String> {
     )
 }
 
+/// The model of `kind` a call is for: `--device ID`; else the only model of that kind that `has` what the call
+/// needs; else, of several, the one connected (`connected` = the models a battery read finds).
+fn model_of(
+    sessions: &Sessions,
+    chosen: Option<&str>,
+    kind: Kind,
+    has: &dyn Fn(&str) -> bool,
+    connected: &dyn Fn() -> Result<Vec<String>, String>,
+) -> Result<String, String> {
+    let registry = sessions.registry();
+    if let Some(id) = chosen {
+        let device = registry
+            .by_id(id)
+            .ok_or_else(|| format!("no model '{id}' (see --models)"))?;
+        if device.kind() != kind {
+            return Err(format!(
+                "'{id}' is a {}, this needs a {}",
+                device.kind().as_str(),
+                kind.as_str()
+            ));
+        }
+        return Ok(id.to_owned());
+    }
+    let models: Vec<&str> = registry
+        .devices()
+        .iter()
+        .filter(|d| d.kind() == kind && has(d.id()))
+        .map(|d| d.id())
+        .collect();
+    match models.as_slice() {
+        [] => return Err(format!("no {} model can do this", kind.as_str())),
+        [one] => return Ok((*one).to_owned()),
+        _ => {}
+    }
+    let found: Vec<String> = connected()?
+        .into_iter()
+        .filter(|id| models.contains(&id.as_str()))
+        .collect();
+    match found.as_slice() {
+        [one] => Ok(one.clone()),
+        [] => Err(format!(
+            "no {} found (--device ID picks one, see --models)",
+            kind.as_str()
+        )),
+        _ => Err(format!(
+            "found {} {} models: {}; pick one with --device ID",
+            found.len(),
+            kind.as_str(),
+            found.join(", ")
+        )),
+    }
+}
+
 /// The reads (`--settings`, `--keyboard-settings`, the batteries with `--json`, `--swiftbar`, `--repeat`,
 /// `--notify`) on `transport`, printed to `out`. tests/golden/cli.json holds what they print against a fake Omni.
 fn reads(
@@ -345,7 +427,11 @@ fn reads(
         if !wanted {
             continue;
         }
-        let device = sessions.registry().by_kind(kind).map(|d| d.id().to_owned())?;
+        let connected = || -> Result<Vec<String>, String> {
+            let found = sessions.read_batteries(transport).map_err(|e| e.to_string())?;
+            Ok(found.into_iter().map(|b| b.device).collect())
+        };
+        let device = model_of(sessions, args.device.as_deref(), kind, &|_| true, &connected)?;
         let settings = sessions.read_settings(transport, &device).map_err(|e| e.to_string())?;
         let caps = sessions.allowlist().capabilities(&device).ok_or("no capabilities")?;
         let text = match (&settings.mouse(), &settings.keyboard()) {
@@ -469,5 +555,43 @@ mod tests {
                 assert_eq!(&Value::Array(lines), &run["stdout"], "{argv:?}");
             }
         }
+    }
+
+    /// The model of a call: `--device` (of the right kind), else the only model of the kind that can do it, else
+    /// the one of several that is connected; none or two connected is an error naming --device.
+    #[test]
+    fn the_model_of_a_call() {
+        use squire_core::registry::Kind;
+        let sessions = Sessions::new(Registry::bundled().unwrap()).unwrap();
+        let connected = |ids: &'static [&'static str]| move || Ok(ids.iter().map(|s| s.to_string()).collect());
+        let any = |_: &str| true;
+        let pick = |chosen, kind, ids: &'static [&'static str]| {
+            super::model_of(&sessions, chosen, kind, &any, &connected(ids))
+        };
+        assert_eq!(pick(Some("keris-ii-ace"), Kind::Mouse, &[]).unwrap(), "keris-ii-ace");
+        assert!(pick(Some("keris-ii-ace"), Kind::Keyboard, &[])
+            .unwrap_err()
+            .contains("is a mouse"));
+        assert!(pick(Some("nope"), Kind::Mouse, &[]).unwrap_err().contains("--models"));
+        let ids = &["falchion-rx-lp", "keris-ii-origin"];
+        assert_eq!(pick(None, Kind::Mouse, ids).unwrap(), "keris-ii-origin");
+        assert_eq!(pick(None, Kind::Keyboard, ids).unwrap(), "falchion-rx-lp");
+        assert!(pick(None, Kind::Mouse, &[]).unwrap_err().contains("--device"));
+        let two = &["keris-ii-origin", "harpe-ace-mini"];
+        assert!(pick(None, Kind::Mouse, two)
+            .unwrap_err()
+            .contains("found 2 mouse models"));
+        // only one keyboard has per-key colours: no read needed
+        let keys = |id: &str| {
+            sessions
+                .allowlist()
+                .capabilities(id)
+                .is_some_and(|c| c.per_key().is_some())
+        };
+        let unreachable = || -> Result<Vec<String>, String> { panic!("no read for one candidate") };
+        assert_eq!(
+            super::model_of(&sessions, None, Kind::Keyboard, &keys, &unreachable).unwrap(),
+            "falchion-rx-lp"
+        );
     }
 }

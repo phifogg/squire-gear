@@ -263,7 +263,8 @@ pub fn parse_settings_with(
 pub fn demo_with(sessions: &Sessions, protocol: &Value) -> Result<String, Error> {
     let mut batteries = Vec::new();
     let mut settings = serde_json::Map::new();
-    for model in sessions.registry().devices() {
+    // the captures are the tested models' own: the models from other sources stay out of the demo
+    for model in sessions.registry().devices().iter().filter(|d| !d.has_untested()) {
         let kind = model.kind().as_str();
         let battery = protocol["vectors"]
             .as_array()
@@ -548,7 +549,8 @@ mod tests {
     fn devices_are_the_models() {
         let models: Vec<Value> = serde_json::from_str(&devices_with(sessions().unwrap()).unwrap()).unwrap();
         let ids: Vec<&str> = models.iter().map(|m| m["id"].as_str().unwrap()).collect();
-        assert_eq!(ids, [KEYBOARD, MOUSE]);
+        assert_eq!(ids[..2], [KEYBOARD, MOUSE], "the tested models first");
+        assert_eq!(ids.len(), sessions().unwrap().registry().devices().len());
         assert_eq!(models[1]["kind"], "mouse");
         assert!(models[1]["capabilities"]
             .as_array()

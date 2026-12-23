@@ -311,6 +311,9 @@ fn dpi_rows(page: &MousePage, s: &MouseSettings, p: &MouseSettings) -> Vec<Row> 
         )
         .note("The stage in use now"),
     );
+    if !dpi.stage_count {
+        return rows; // the model cycles through every stage
+    }
     rows.push(
         choice(
             "Stages on the DPI button",

@@ -35,7 +35,8 @@ pub struct DpiParams {
 #[serde(deny_unknown_fields)]
 struct DpiOffsets {
     active_stage: usize,
-    stage_count: usize,
+    /// absent on a model whose stage count cannot be changed: it then uses every stage
+    stage_count: Option<usize>,
     dpi: usize,
     dpi_xy: usize,
     dpi_colors: usize,
@@ -56,7 +57,8 @@ pub struct Dpi {
     prefixes: Vec<Vec<u8>>,
     write_prefix: Vec<u8>,
     active_stage_field: u8,
-    stage_count_field: u8,
+    /// `None`: the model has no stage count write (devices.json has no `stage_count` command)
+    stage_count_field: Option<u8>,
     params: DpiParams,
     confirmed: Confirmed,
 }
@@ -71,10 +73,16 @@ impl Dpi {
             _ => return Err(Refused(format!("{}: no DPI write prefix", device.id()))),
         };
         Ok(Dpi {
-            prefixes: prefixes_of(device, &[&params.write, ACTIVE_STAGE, STAGE_COUNT])?,
+            prefixes: match device.command(STAGE_COUNT) {
+                Some(_) => prefixes_of(device, &[&params.write, ACTIVE_STAGE, STAGE_COUNT])?,
+                None => prefixes_of(device, &[&params.write, ACTIVE_STAGE])?,
+            },
             write_prefix,
             active_stage_field: field_byte(device, ACTIVE_STAGE)?,
-            stage_count_field: field_byte(device, STAGE_COUNT)?,
+            stage_count_field: device
+                .command(STAGE_COUNT)
+                .map(|_| field_byte(device, STAGE_COUNT))
+                .transpose()?,
             params: params.clone(),
             confirmed,
         })
@@ -83,6 +91,11 @@ impl Dpi {
     /// Number of stages.
     pub fn stages(&self) -> u8 {
         self.params.stages
+    }
+
+    /// Whether the model can change how many stages the DPI button cycles through.
+    pub fn has_stage_count(&self) -> bool {
+        self.stage_count_field.is_some()
     }
 
     /// (min, max, step) in DPI.
@@ -124,13 +137,16 @@ impl Dpi {
 
     /// How many stages the DPI button cycles through.
     pub fn stage_count_command(&self, count: i64) -> Result<Vec<u8>, Refused> {
+        let Some(field) = self.stage_count_field else {
+            return Err(Refused("this model's DPI stage count cannot be changed".into()));
+        };
         if !self.stage_ok(count) {
             return Err(Refused(format!(
                 "DPI stage count {count} is not 1-{}",
                 self.params.stages
             )));
         }
-        self.field_command(self.stage_count_field, count as u8)
+        self.field_command(field, count as u8)
     }
 
     fn field_command(&self, field: u8, value: u8) -> Result<Vec<u8>, Refused> {
@@ -242,7 +258,7 @@ impl Capability for Dpi {
         }
         let p = &self.params;
         let field = command[2];
-        if field == self.active_stage_field || field == self.stage_count_field {
+        if field == self.active_stage_field || Some(field) == self.stage_count_field {
             return command.len() == 5 && (1..=p.stages).contains(&command[4]);
         }
         if field < p.stages {
@@ -261,9 +277,12 @@ impl Capability for Dpi {
         let n = usize::from(self.params.stages);
         match read {
             "profile" => {
-                let (stage, count) = (p[o.active_stage], p[o.stage_count]);
+                let stage = p[o.active_stage];
                 m.dpi_stage = (stage != 0).then_some(stage);
-                m.dpi_stage_count = (1..=self.params.stages).contains(&count).then_some(count);
+                m.dpi_stage_count = match o.stage_count {
+                    Some(i) => Some(p[i]).filter(|count| (1..=self.params.stages).contains(count)),
+                    None => Some(self.params.stages),
+                };
             }
             "settings" => {
                 // ff ff = not in this reply: mice with separate X / Y DPI report it only in dpi_xy

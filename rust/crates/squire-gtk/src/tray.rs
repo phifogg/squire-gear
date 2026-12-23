@@ -146,7 +146,7 @@ fn symbol(kind: &str) -> String {
 
 /// The top bar item's state.
 pub struct Tray {
-    /// Every model, in devices.json's order (one label part and menu block each).
+    /// Every model, in devices.json's order (one label part and menu block each for those shown).
     pub models: Vec<Model>,
     /// The last poll's results.
     pub batteries: Vec<Battery>,
@@ -173,13 +173,22 @@ impl Tray {
         self.batteries.iter().find(|b| b.device == id)
     }
 
+    /// The models shown: those found, and the first of a kind with none found (squire_core::tray::shown).
+    fn shown(&self) -> Vec<&Model> {
+        let models: Vec<(&str, &str)> = self.models.iter().map(|m| (m.id.as_str(), m.kind.as_str())).collect();
+        squire_core::tray::shown(&models, &self.batteries)
+            .into_iter()
+            .map(|i| &self.models[i])
+            .collect()
+    }
+
     /// "⌨︎ 78%  🖱︎ 80%"; empty in icon-only mode.
     pub fn label(&self) -> String {
         if !self.settings.show_percentages {
             return String::new();
         }
-        self.models
-            .iter()
+        self.shown()
+            .into_iter()
             .map(|m| {
                 let value = match self.battery(&m.id) {
                     Some(Battery {
@@ -200,8 +209,8 @@ impl Tray {
         if !self.settings.show_percentages {
             return String::new();
         }
-        self.models
-            .iter()
+        self.shown()
+            .into_iter()
             .map(|m| format!("{} 100%{}", symbol(&m.kind), bolt()))
             .collect::<Vec<_>>()
             .join("  ")
@@ -277,7 +286,7 @@ impl ksni::Tray for Tray {
             .into()
         };
         let mut items: Vec<ksni::MenuItem<Self>> = Vec::new();
-        for model in &self.models {
+        for model in self.shown() {
             items.extend(self.device_lines(model).into_iter().map(info));
             items.push(ksni::MenuItem::Separator);
         }

@@ -11,6 +11,9 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
 - Mouse: ASUS ROG Keris II Origin (wired `0b05:1c0c`, Bluetooth `0b05:1c0f`)
 - Both via the ROG Omni receiver `0b05:1ace`
 - Confirmed on macOS, Linux and Windows 11: Omni, wired and Bluetooth (battery level only), both devices.
+- Untested (0.12, G-Helper facts, docs/more-devices.md; `squire --models`): 8 mice (Keris II Origin KJP / Ace, Harpe
+  Ace Mini / Aim Lab / Extreme, Gladius III Aimpoint, Keris Wireless Aimpoint, Strix Impact III Wireless) and 5
+  keyboards (Azoth, Azoth Extreme / SE, Strix Scope II 96 / 96 RX; battery only), via the Omni and the cable.
 
 ## Layout
 ```
@@ -86,7 +89,7 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    only, `--window` = window only; window/ (generic), pages/ (one per kind), editors/ (one per
                    capability), widgets.rs, tray.rs, notifier.rs; not in
                    default-members, needs libgtk-4-dev + libadwaita-1-dev), squire-cli (binary `squire`, the only CLI
-                   since phase 8: reads, writes (--untested for an untested model), presets, --list, --debug, --swiftbar,
+                   since phase 8: reads, writes (--untested for an untested model), presets, --list, --models, --debug, --swiftbar,
                    --check-firmware, --repeat N;
                    its output against tests/golden/cli.json; feature `gui` (Linux) builds squire-gtk in and hands
                    --app / --tray / --window to it: the one binary /usr/bin/squire of the per-architecture Linux
@@ -137,8 +140,8 @@ capability. The layers live in Rust (squire-core + squire-io); squire-gtk and Sq
    the Omni is a receiver several routes go through. Report IDs and packet lengths come only from the `Target`.
    Several models can share a report ID on one receiver: a receiver path is used for a model only if the
    receiver's pair list (devices.json `receivers[].pair_list`, read once per call, squire-core receiver.rs) holds
-   its `paired_pid`; an unreadable list = tried as before. On Windows the list goes to the receiver's own
-   collection (COL01), found by the path's instance.
+   one of its `paired_pids`; an unreadable list = only the first model per report ID (a tested one) is tried. On
+   Windows the list goes to the receiver's own collection (COL01), found by the path's instance.
 3. **Protocol**: ASUS v2 framing once: echo search, provisional `ff aa`, exchange, write_verified, save only on a
    match. Multi-chunk writes (each chunk echoed before the next), non-echo acks (`c0 81` -> `c0 82`), reads a write
    depends on made in the same session right before it (`12 06`, `12 04 03`). Echo match length per command:
@@ -157,7 +160,10 @@ UI: a page per model holds its capabilities (Linux: the core's `DeviceCapabiliti
 lists the core's `planned` packets for it on the settings as they will be, Apply runs `core::write(device, edit,
 save)` (Swift: `RustCore.writeMouse` / `writeKeyboard`). No `set_*` in the windows. One
 editor per capability plus a drawing per model id; without a drawing the plain stage (one card per zone). The
-sidebar lists only devices found (incl. asleep, no access, Bluetooth only), "No devices found" + hint otherwise.
+sidebar lists only devices found (incl. asleep, no access, Bluetooth only), "No devices found" + hint otherwise; a
+model with no settings (battery-only keyboards) gets a status page. The trays list the models found plus the first
+model of a kind with none found ("not found"; squire-core `tray::shown`); `--demo` shows the tested models only.
+The CLI picks a model per call: `--device ID`, else the only one of its kind, else the one connected.
 Still bound to the bundled keyboard: the remembered lighting (per profile, not per model) and the keyboard drawing.
 Window logic is tested without a toolkit, in squire-ui: pages/mouse_logic.rs and keyboard_logic.rs (pending edits,
 changes, bytes).

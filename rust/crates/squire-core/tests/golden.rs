@@ -36,6 +36,10 @@ fn strings(value: Option<&Value>) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The models the snapshots were taken of (the tested ones); the models taken from other sources since are
+/// checked by tests/registry.rs and tests/session.rs, not here.
+const SNAPSHOT_MODELS: [&str; 2] = ["falchion-rx-lp", "keris-ii-origin"];
+
 /// A JSON object of model id -> value, in model order, as the snapshot writes it.
 fn per_model<T>(models: &[&str], value: impl Fn(&str) -> Option<T>) -> serde_json::Map<String, Value>
 where
@@ -53,7 +57,12 @@ where
 fn allowlist() {
     let (registry, _, allowlist) = setup();
     let snapshot = golden("allowlist.json");
-    let models: Vec<&str> = registry.devices().iter().map(|d| d.id()).collect();
+    let models: Vec<&str> = registry
+        .devices()
+        .iter()
+        .map(|d| d.id())
+        .filter(|id| SNAPSHOT_MODELS.contains(id))
+        .collect();
 
     for (model, prefixes) in snapshot["confirmed_write_prefixes"].as_object().unwrap() {
         let caps = allowlist.capabilities(model).unwrap();
@@ -111,6 +120,10 @@ fn allowlist() {
 #[test]
 fn framing() {
     let (_, targets, allowlist) = setup();
+    let targets: Vec<Target> = targets
+        .into_iter()
+        .filter(|t| SNAPSHOT_MODELS.contains(&t.device.as_str()))
+        .collect();
     let snapshot = golden("framing.json");
     let want = snapshot["targets"].as_array().unwrap();
     assert_eq!(targets.len(), want.len(), "number of targets");
@@ -694,17 +707,9 @@ fn state_files() {
 /// the same packet, and it passes the allowlist gate on the receiver.
 #[test]
 fn protocol_writes() {
-    let (registry, _, allowlist) = setup();
+    let (_, _, allowlist) = setup();
     let p = protocol_json();
-    let by_kind = |kind: &str| {
-        registry
-            .devices()
-            .iter()
-            .find(|d| d.kind().as_str() == kind)
-            .unwrap()
-            .id()
-    };
-    let (mouse_id, keyboard_id) = (by_kind("mouse"), by_kind("keyboard"));
+    let (mouse_id, keyboard_id) = ("keris-ii-origin", "falchion-rx-lp");
     let mouse = allowlist.capabilities(mouse_id).unwrap();
     let keyboard = allowlist.capabilities(keyboard_id).unwrap();
     let mut writes = Vec::new();

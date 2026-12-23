@@ -46,10 +46,14 @@ fn change(
             .ok_or_else(|| Refused(format!("unknown device '{device}'")))
     };
     let missing = |what: &str| Refused(format!("this model has no {what}"));
-    let mouse = model(Kind::Mouse)?;
-    let keyboard = model(Kind::Keyboard)?;
-    let m = caps(&mouse)?;
-    let k = caps(&keyboard)?;
+    // only the model of the write's kind is looked for
+    let on_keyboard = args.set_kb_light.is_some()
+        || args.set_kb_keys.is_some()
+        || args.set_kb_sleep.is_some()
+        || args.set_kb_warning.is_some();
+    let device = model(if on_keyboard { Kind::Keyboard } else { Kind::Mouse })?;
+    let (mouse, keyboard) = (device.clone(), device);
+    let (m, k) = (caps(&mouse)?, caps(&keyboard)?);
     let on_mouse = |c: Change| Ok(Some((c, mouse.clone(), Followup::Nothing)));
     let on_keyboard = |c: Change| Ok(Some((c, keyboard.clone(), Followup::Nothing)));
     if let Some(zone) = &args.set_led {
@@ -248,7 +252,10 @@ pub fn run(
         Followup::Keys => keys_written(&mut result),
         Followup::Nothing => {}
     }
-    let keyboard = device_of(Kind::Keyboard).is_ok_and(|k| k == device);
+    let keyboard = sessions
+        .registry()
+        .by_id(&device)
+        .is_some_and(|d| d.kind() == Kind::Keyboard);
     print_result(&result, args, keyboard);
     if args.save && result.status == "ok" && !result.saved {
         return Ok(Some(1));
@@ -304,12 +311,12 @@ fn keys_written(result: &mut WriteResult) {
 pub fn presets(
     args: &Args,
     sessions: &Sessions,
-    device_of: &dyn Fn(Kind) -> Result<String, String>,
+    keyboard: &dyn Fn() -> Result<String, String>,
 ) -> Result<Option<u8>, String> {
     if !args.kb_presets && args.save_kb_preset.is_none() && args.delete_kb_preset.is_none() {
         return Ok(None);
     }
-    let keyboard = device_of(Kind::Keyboard)?;
+    let keyboard = keyboard()?;
     let per_key = sessions
         .allowlist()
         .capabilities(&keyboard)

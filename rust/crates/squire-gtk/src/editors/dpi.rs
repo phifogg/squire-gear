@@ -107,6 +107,9 @@ impl Window {
             this.edit_dpi_stages(&dev, Some(stage), None);
         });
         group.add(&active);
+        if !dpi.stage_count {
+            return; // the model cycles through every stage
+        }
         let numbers: Vec<String> = (1..=dpi.stages).map(|n| n.to_string()).collect();
         let number = combo_row(
             "Stages on the DPI button",

@@ -119,7 +119,7 @@ pub fn check(data: &Value) -> Vec<String> {
         }
     }
     c.unique(&ids, "devices", "id");
-    c.unique(&paired, "devices", "paired_pid of one receiver");
+    c.unique(&paired, "devices", "paired pid of one receiver");
     let pids: Vec<Value> = pids.into_iter().flatten().cloned().collect();
     c.unique(&pids, "devices.json", "pid");
     c.problems
@@ -168,16 +168,19 @@ fn check_routes<'a>(
                 .as_deref()
                 .and_then(|id| receivers.get(id))
                 .is_some_and(|x| x.get("pair_list").is_some());
-            let spec = if listed { Spec::REQUIRED } else { Spec::OPTIONAL };
-            if let Some(pid) = c.str_field(r, "paired_pid", &rw, spec.pattern(hex4)) {
-                if !listed {
-                    c.fail(&format!("{rw}.paired_pid"), "the receiver has no pair_list");
+            let pids = c.items(r, "paired_pids", &rw, listed, 1);
+            if !pids.is_empty() && !listed {
+                c.fail(&format!("{rw}.paired_pids"), "the receiver has no pair_list");
+            }
+            for (k, pid) in pids.into_iter().enumerate() {
+                match pid.as_str().filter(|p| hex4(p)) {
+                    Some(pid) => paired.push(Value::String(format!("{}:{pid}", receiver.clone().unwrap_or_default()))),
+                    None => c.fail(&format!("{rw}.paired_pids[{k}]"), format!("{} is not a pid", repr(pid))),
                 }
-                paired.push(Value::String(format!("{}:{pid}", receiver.clone().unwrap_or_default())));
             }
         } else {
-            if r.get("paired_pid").is_some() {
-                c.fail(&rw, "paired_pid belongs to a receiver route");
+            if r.get("paired_pids").is_some() {
+                c.fail(&rw, "paired_pids belong to a receiver route");
             }
             pids.push(c.field(r, "pid", &rw, Type::Str, Spec::REQUIRED.pattern(hex4)));
             if connection.as_deref() == Some("bluetooth") {
@@ -371,8 +374,13 @@ fn check_battery(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>)
         }
     }
     c.offset(cap, "charging", w, true);
-    c.offset(cap, "warning", w, true);
-    c.field(cap, "warning_min", w, Type::Int, Spec::REQUIRED.range(0, 100));
+    // without a warning level in the reply, neither
+    let warning = cap.get("warning").is_some();
+    c.offset(cap, "warning", w, false);
+    c.field(cap, "warning_min", w, Type::Int, Spec::OPTIONAL.range(0, 100));
+    if warning != cap.get("warning_min").is_some() {
+        c.fail(w, "warning and warning_min go together");
+    }
 }
 
 fn check_power_off(c: &mut Checker, cap: &Value, w: &str) {
@@ -432,9 +440,17 @@ fn check_offsets(c: &mut Checker, cap: &Value, w: &str, name: &str) {
         c.fail(&at, format!("unknown offset {}", repr_str(key)));
     }
     for (key, width) in wanted {
-        c.field(offsets, key, &at, Type::Int, Spec::REQUIRED.range(0, 64 - width));
+        let spec = if OPTIONAL_OFFSETS.contains(&(name, *key)) {
+            Spec::OPTIONAL
+        } else {
+            Spec::REQUIRED
+        };
+        c.field(offsets, key, &at, Type::Int, spec.range(0, 64 - width));
     }
 }
+
+/// Offsets a model may leave out: (capability, offset).
+const OPTIONAL_OFFSETS: [(&str, &str); 1] = [("dpi", "stage_count")];
 
 fn check_led_zones(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>) {
     check_offsets(c, cap, w, "led_zones");
@@ -460,6 +476,11 @@ fn check_led_zones(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value
 
 fn check_dpi(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>) {
     check_offsets(c, cap, w, "dpi");
+    // a model that cannot change its stage count has neither the write nor the offset
+    let offset = cap.get("offsets").and_then(|o| o.get("stage_count")).is_some();
+    if offset != commands.get("stage_count").is_some() {
+        c.fail(w, "offsets.stage_count and the stage_count command go together");
+    }
     c.command_ref(cap, "write", w, commands, true, true);
     c.field(cap, "stages", w, Type::Int, Spec::REQUIRED.range(1, 8));
     let lo = c
