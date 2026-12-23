@@ -125,7 +125,7 @@ powershell -File windows/build-zip.ps1         # the release zip -> windows/dist
 powershell -File windows/build-installer.ps1   # zip + installer (Inno Setup 6.7, or ISCC=path); then test-installer.ps1
 ```
 On Linux the Rust parts apply (squire-gtk needs the GTK 4 + libadwaita dev packages); `macos/` needs macOS + Xcode
-(CI runs `swift test`).
+(release.yml runs `swift test` for a tag or by hand, not per PR).
 
 ## Architecture
 Goal: a new device = an entry in devices.json + captures in protocol.json (+ maybe a drawing); code only for a new
@@ -423,14 +423,14 @@ tools/bump-version.sh X.Y.Z [YYYY-MM-DD]   # rust/Cargo.toml + .lock, project.ym
 git tag -a vX.Y.Z -m "Squire X.Y.Z" && git push origin vX.Y.Z
 ```
 - Release notes template: `.github/release-notes.md` (`{{VERSION}}` replaced). Re-running replaces the files.
-- `ci.yml`: the Rust job (fmt, clippy, test incl. packaging checks, doc; Linux, macOS, Windows; Linux also
-  tools/check-version.sh, squire-gtk and the gui build; macOS also `swift test`: one Mac runner per run, they are
-  scarce) and cargo-deny, once per PR (pull_request; a newer push cancels the running one) and on pushes to main.
-  Required checks: `rust (ubuntu-latest)`, `rust (macos-latest)`. A Rust update = new channel in
-  rust/rust-toolchain.toml + rust-version. PRs touching what only release.yml builds (packaging, macos/App, windows/,
-  squire-ffi / squire-win, build scripts) also build, amd64 only (Artifacts, 7 days, names with
-  `+pr<N>.<YYYYMMDD>.<sha7>`); Actions > Release > Run workflow builds and installs everything for any branch
-  (`+<branch>.<date>.<sha7>`), without a release.
+- `ci.yml`: the Rust job (fmt, clippy, test incl. packaging checks, doc; Linux + Windows; Linux also
+  tools/check-version.sh, squire-gtk and the gui build) and cargo-deny, once per PR (pull_request; a newer push
+  cancels the running one) and on pushes to main. Required check: `rust (ubuntu-latest)`. No macOS in PRs (owner,
+  2026-12-23: Mac runners are scarce and often never start): `swift test`, the Rust checks on macOS and the app run
+  in release.yml's macos job, for a tag or Actions > Release > Run workflow (any branch: everything incl. arm64,
+  no release, `+<branch>.<date>.<sha7>`); run it before tagging when a change touches the Mac. A Rust update = new
+  channel in rust/rust-toolchain.toml + rust-version. PRs touching packaging, windows/, squire-win or build scripts
+  also build (amd64 only, Artifacts, 7 days, names with `+pr<N>.<YYYYMMDD>.<sha7>`).
 - GitHub deletes a PR's head branch on merge; locally `git branch -d` and `git fetch --prune`.
 - nfpm and Inno Setup are pinned in release.yml (version + sha256); update both values together.
 - Local builds: `macos/scripts/build-release.sh` -> `macos/dist/`, `linux/build-packages.sh` -> `linux/dist/`,

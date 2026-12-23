@@ -8,9 +8,10 @@
 # Review the draft on GitHub, fill in "What's new", then publish it.
 #
 # Pull requests that touch what only this workflow builds (packaging, the Mac and Windows apps, the build scripts)
-# run the same builds without a release (files under the run's Artifacts, kept 7 days), for amd64 only: arm64 is
-# built and installed for a tag, or by hand (Actions > Release > Run workflow, any branch: everything, no release).
-# The Rust crates themselves are tested by ci.yml on Linux, macOS and Windows.
+# run the same builds without a release (files under the run's Artifacts, kept 7 days), for amd64 only and without
+# the Mac (macOS runners are scarce): arm64 and the Mac (its tests and the app) run for a tag, or by hand (Actions >
+# Release > Run workflow, any branch: everything, no release).
+# The Rust crates themselves are tested by ci.yml on Linux and Windows.
 # Their files carry a build suffix so they can be told apart: 0.2.1+pr4.20261112.d293e5d (by hand:
 # tools/build-id.sh, <branch>.<date>.<sha7>), in the package version and in what the CLI, tray and window show
 # (SQUIRE_BUILD); a release tag has none.
@@ -23,17 +24,11 @@ on:
     paths:
       - .github/workflows/release.yml
       - .github/release-notes.md
-      - macos/scripts/**
-      - macos/project.yml
-      - macos/Package.swift
-      - macos/App/**
       - linux/packaging/**
       - linux/build-packages.sh
       - linux/icons/**
       - windows/**
       - rust/rust-toolchain.toml
-      - rust/crates/squire-ffi/**       # the Mac app's binding (Swift side built only here)
-      - rust/crates/uniffi-bindgen/**
       - rust/crates/squire-win/**       # the Windows tray (its build.rs; build-zip.ps1)
       - rust/scripts/**
       - tools/bump-version.sh
@@ -181,17 +176,22 @@ jobs:
           esac
           docker run --rm -v "$PWD/dist:/pkg:ro" "${{ matrix.image }}" sh -c "$cmd"
 
+  # The Mac's only tests (ci.yml has no macOS job): the window's logic, the Rust checks on macOS, then the app.
   macos:
+    if: github.event_name != 'pull_request'
     needs: version
     runs-on: macos-latest
+    env:
+      RUSTFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v7
-      - if: github.event_name != 'pull_request'   # a pull request's ran in ci.yml already
-        run: swift test
+      - run: swift test
         working-directory: macos
-      - run: brew install xcodegen
-      - run: rustup toolchain install        # the Rust core inside the app (Xcode's "Build Rust core" phase)
+      - run: rustup toolchain install        # also the Rust core inside the app (Xcode's "Build Rust core" phase)
         working-directory: rust
+      - run: cargo clippy --locked --all-targets -- -D warnings && cargo test --locked --no-fail-fast
+        working-directory: rust
+      - run: brew install xcodegen
       - run: ./scripts/build-release.sh
         working-directory: macos
         env:
@@ -200,7 +200,7 @@ jobs:
         with:
           name: macos
           path: macos/dist/*
-          retention-days: ${{ github.event_name == 'pull_request' && 7 || 90 }}
+          retention-days: ${{ github.event_name == 'workflow_dispatch' && 7 || 90 }}
           if-no-files-found: error
 
   # squire.exe, squire-tray.exe and squire-settings.exe with their version resource and icon, zipped
