@@ -32,10 +32,18 @@ pub fn sessions() -> &'static Sessions {
                 eprintln!("{line}");
             }
         });
-        Sessions::new(registry)
+        let sessions = Sessions::new(registry)
             .expect("the built-in models are valid")
-            .with_log(log)
+            .with_log(log);
+        // the models whose untested writes the user accepted in an earlier run
+        squire_io::state::load_accepted(&sessions);
+        sessions
     })
+}
+
+/// The user accepted untested writes for `device` (the window's dialog): now and in later runs.
+pub fn accept_untested(device: &str) -> Result<(), String> {
+    squire_io::state::remember_accepted(sessions(), device).map_err(|e| e.to_string())
 }
 
 /// One model of devices.json, as the window lists it.
@@ -49,6 +57,18 @@ pub struct Model {
     pub kind: String,
     /// Squire knows where ASUS publishes this model's firmware (devices.json `firmware_updates`).
     pub firmware_source: bool,
+    /// The capabilities whose writes nobody checked on this model with Squire (devices.json "untested"); empty for
+    /// a tested model.
+    pub untested: Vec<String>,
+    /// Where the untested commands come from (devices.json `source`, "g-helper"), if any are.
+    pub source: Option<String>,
+}
+
+impl Model {
+    /// Whether any of the model's commands is untested (reads included).
+    pub fn is_untested(&self) -> bool {
+        self.source.is_some() || !self.untested.is_empty()
+    }
 }
 
 /// Every model, in devices.json's order.
@@ -62,6 +82,16 @@ pub fn models() -> Vec<Model> {
             name: d.name().into(),
             kind: d.kind().as_str().into(),
             firmware_source: d.firmware_updates().is_some(),
+            untested: sessions()
+                .untested_capabilities(d.id())
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+            source: d
+                .commands()
+                .iter()
+                .find(|c| c.is_untested())
+                .map(|c| c.source().unwrap_or("another tool").to_owned()),
         })
         .collect()
 }

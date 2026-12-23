@@ -175,16 +175,17 @@ pub trait Capability: Send + Sync {
     fn parse(&self, _settings: &mut Settings, _read: &str, _payload: &[u8]) {}
 }
 
-/// The confirmed write prefixes of a model, kept by each builder: what it builds must pass the allowlist.
+/// The write prefixes a model may be sent (confirmed or untested), kept by each builder: what it builds must pass
+/// the allowlist. An untested one is sent only once the user accepted it (`Sessions::exchange`).
 #[derive(Debug, Clone)]
 pub(crate) struct Confirmed(Vec<Vec<u8>>);
 
 impl Confirmed {
     fn of(device: &Device) -> Self {
-        Confirmed(device.confirmed_write_prefixes())
+        Confirmed(device.sendable_write_prefixes())
     }
 
-    /// `command` if the model has confirmed its prefix and `allowed` (the capability's byte check) holds.
+    /// `command` if the model may be sent its prefix and `allowed` (the capability's byte check) holds.
     pub(crate) fn checked(&self, command: Vec<u8>, allowed: bool) -> Result<Vec<u8>, Refused> {
         if allowed && self.0.iter().any(|p| command.starts_with(p)) {
             Ok(command)
@@ -378,7 +379,7 @@ accessors! {
 pub struct DeviceCapabilities {
     id: String,
     kind: Kind,
-    confirmed_prefixes: Vec<Vec<u8>>,
+    sendable_prefixes: Vec<Vec<u8>>,
     items: Vec<Cap>,
     save_command: Option<Vec<u8>>,
 }
@@ -399,7 +400,7 @@ impl DeviceCapabilities {
         Ok(DeviceCapabilities {
             id: device.id().to_owned(),
             kind: device.kind(),
-            confirmed_prefixes: device.confirmed_write_prefixes(),
+            sendable_prefixes: device.sendable_write_prefixes(),
             items,
             save_command,
         })
@@ -420,9 +421,9 @@ impl DeviceCapabilities {
         self.iter().find(|c| c.name() == name)
     }
 
-    /// The prefixes of the writes devices.json marks confirmed for this model, in file order.
-    pub fn confirmed_prefixes(&self) -> &[Vec<u8>] {
-        &self.confirmed_prefixes
+    /// The prefixes of the writes devices.json marks confirmed or untested for this model, in file order.
+    pub fn sendable_prefixes(&self) -> &[Vec<u8>] {
+        &self.sendable_prefixes
     }
 
     /// The command that stores the settings in the device's flash, if the model has one.
@@ -446,10 +447,11 @@ impl DeviceCapabilities {
         best
     }
 
-    /// Whether a write may be sent to this model: it starts with a prefix devices.json marks confirmed, and the
-    /// capability owning it accepts every byte. Nothing else is ever written to a device.
+    /// Whether a write may be sent to this model: it starts with a prefix devices.json marks confirmed or untested,
+    /// and the capability owning it accepts every byte. Nothing else is ever written to a device (an untested one
+    /// only after the user accepted it).
     pub fn is_allowed_write(&self, command: &[u8]) -> bool {
-        if !self.confirmed_prefixes.iter().any(|p| command.starts_with(p)) {
+        if !self.sendable_prefixes.iter().any(|p| command.starts_with(p)) {
             return false;
         }
         self.owner_of(command).is_some_and(|cap| cap.allows(command))

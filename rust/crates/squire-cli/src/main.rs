@@ -153,6 +153,9 @@ pub struct Args {
     /// after a write, store it in the device (mouse 50 03, keyboard 50 55)
     #[arg(long)]
     pub save: bool,
+    /// allow writes devices.json marks untested: nobody has checked them on this model with Squire (at your own risk)
+    #[arg(long)]
+    pub untested: bool,
 }
 
 /// The Bluetooth levels the OS holds: BlueZ's on Linux, Windows' own on Windows; none on macOS (the Mac app reads
@@ -277,6 +280,12 @@ fn run(args: &Args) -> Result<u8, String> {
     let sessions = Sessions::new(Registry::bundled().map_err(|e| format!("devices.json: {e:?}"))?)
         .map_err(|e| e.to_string())?
         .with_log(log.clone());
+    if args.untested {
+        // this call only; the windows keep their own choice
+        for d in registry.devices().iter().filter(|d| d.has_untested()) {
+            sessions.accept_untested(d.id());
+        }
+    }
     let device_of = |kind: Kind| registry.by_kind(kind).map(|d| d.id().to_owned());
 
     if let Some(code) = writes::presets(args, &sessions, &device_of)? {
@@ -347,6 +356,13 @@ fn reads(
             _ => unreachable!("settings are a mouse's or a keyboard's"),
         };
         print(out, &text)?;
+        let untested = sessions.untested_capabilities(&device);
+        if !args.json && !untested.is_empty() {
+            print(
+                out,
+                &format!("  Untested:     {} (writes need --untested)", untested.join(", ")),
+            )?;
+        }
         return Ok(0);
     }
     if let Some(rounds) = args.repeat {

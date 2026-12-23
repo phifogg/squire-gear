@@ -112,7 +112,7 @@ What the user sees:
 - First Apply that contains an untested write: a dialog ("This setting was never tested on <model>. Squire checks
   every write by reading it back, but an untested write could leave the device in a wrong state until you reset
   it.") with "Write anyway" / "Cancel" and "Don't ask again for this device", stored per model id in
-  state_dir()/untested.json (Mac: UserDefaults).
+  state_dir()/untested.json (every platform, the Mac too).
 - CLI: a write with an untested command is refused unless `--untested` is given; `--list` / `--debug` print the
   status per feature.
 - Saves (`50 03`, `50 55`) of an untested model need the same acceptance.
@@ -141,7 +141,13 @@ Squire already verifies each write by reading it back, so it can collect evidenc
 2. Omni lookup (branch `omni-pair-list`, 2026-12-23): `01 a0` captured, protocol.json vector; devices.json
    `pair_list` + `paired_pid`, the receiver gate, sessions skip a receiver path whose list lacks the model. Tested
    on Linux with both devices; Windows (COL01 sibling lookup) and macOS still to run.
-3. Status `untested` in the registry + checker, the allowlist gate, the notice in the three windows and the CLI.
+3. Status `untested` (branch `untested-status`, 2026-12-23): registry + checker (`source` required,
+   `confirmed_by`), sendable = confirmed or untested, the acceptance check in `Sessions::exchange`, API
+   (`devices` lists `untested` capabilities, `needs_acceptance`, `accept_untested`), state_dir()/untested.json on
+   every platform (simpler than UserDefaults on the Mac), CLI `--untested` and an "Untested:" line in `--settings`,
+   banner + question in the Linux and Windows windows. Asked once per model ("Squire will not ask again"), no
+   checkbox. Still open: the Mac window (SwiftUI banner + question on `Core.needsAcceptance` /
+   `acceptUntested`).
 4. Tier A mice + battery-only keyboards into devices.json (source note per device), `squire --list` for them;
    golden ui.json.
 5. Report log, `--report`, issue form, README table.

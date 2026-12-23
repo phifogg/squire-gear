@@ -13,7 +13,8 @@
         "kb_warning",
         "per_key"
       ],
-      "firmware_source": false
+      "firmware_source": false,
+      "untested": []
     },
     {
       "id": "keris-ii-origin",
@@ -29,7 +30,8 @@
         "surface",
         "power"
       ],
-      "firmware_source": true
+      "firmware_source": true,
+      "untested": []
     }
   ],
   "options": {

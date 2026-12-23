@@ -214,6 +214,8 @@ impl Core {
     pub fn new() -> Result<Arc<Self>, CoreError> {
         let registry = Registry::bundled().map_err(failed)?;
         let sessions = Sessions::new(registry).map_err(failed)?;
+        // the models whose untested writes the user accepted in an earlier run
+        squire_io::state::load_accepted(&sessions);
         Ok(Arc::new(Core { sessions }))
     }
 
@@ -227,7 +229,8 @@ impl Core {
             .collect()
     }
 
-    /// The device models as JSON: `[{id, name, kind, capabilities, firmware_source}, ...]` in model order.
+    /// The device models as JSON: `[{id, name, kind, capabilities, firmware_source, untested}, ...]` in model order
+    /// (`untested`: the capabilities whose writes nobody checked on the model with Squire).
     pub fn devices(&self) -> Result<String, CoreError> {
         Ok(api::devices_with(&self.sessions)?)
     }
@@ -341,6 +344,20 @@ impl Core {
     pub fn write(&self, device: String, edit: Edit, save: bool) -> Result<WriteOutcome, CoreError> {
         let transport = squire_io::system().map_err(failed)?;
         self.write_with(transport.as_ref(), &device, &edit, save)
+    }
+
+    /// Whether Apply of `edit` (and the save, if `save`) on `device` would send an untested write the user has not
+    /// accepted: the window asks first, then calls `accept_untested`.
+    pub fn needs_acceptance(&self, device: String, edit: Edit, save: bool) -> Result<bool, CoreError> {
+        let edit = writes::edit_json(&edit)?;
+        Ok(api::needs_acceptance_with(&self.sessions, &device, &edit, save)?)
+    }
+
+    /// The user accepted untested writes for `device`: from now on, and in later runs (the state folder's
+    /// untested.json).
+    pub fn accept_untested(&self, device: String) -> Result<(), CoreError> {
+        api::caps_of(&self.sessions, &device)?;
+        squire_io::state::remember_accepted(&self.sessions, &device).map_err(failed)
     }
 
     /// The packets `edit` sends to `device` (hex, without report ID) when the device holds `settings` (JSON, as

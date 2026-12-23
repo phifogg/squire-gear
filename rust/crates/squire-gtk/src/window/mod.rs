@@ -18,7 +18,10 @@ use crate::core::{self, status_of, Model, Reading};
 use crate::pages::keyboard::Shown as KeyboardShown;
 use crate::pages::{mouse::Shown, Page, Work};
 use crate::widgets::icon_of;
-use squire_ui::pages::{apply, bluetooth_text, sidebar_text, BLUETOOTH_BANNER, NO_DEVICES};
+use squire_ui::pages::{
+    apply, bluetooth_text, sidebar_text, untested_banner, untested_question, BLUETOOTH_BANNER, NO_DEVICES,
+    UNTESTED_ACCEPT,
+};
 
 mod info;
 
@@ -453,17 +456,24 @@ impl Window {
             let Some(page) = st.pages.get(&device) else {
                 return;
             };
+            // an untested model says so instead of the page's own banner
+            let banner = st
+                .models
+                .iter()
+                .find(|m| m.id == device)
+                .and_then(untested_banner)
+                .unwrap_or_else(|| page.banner().to_owned());
             (
                 device.clone(),
                 st.reading.settings.get(&device).cloned(),
                 st.reading.batteries.get(&device).cloned(),
                 page.noun(),
-                page.banner(),
+                banner,
                 matches!(page, Page::Keyboard(_)),
             )
         };
         self.banner.set_revealed(true);
-        self.banner.set_title(banner);
+        self.banner.set_title(&banner);
         let icon = icon_of(noun);
         let status = settings.as_ref().map_or("not-found", status_of).to_owned();
         if status != "ok" {
@@ -634,9 +644,10 @@ impl Window {
 
     /// Write each change and read it back; save once with the last saved one, and only if all of them matched;
     /// stop at the first failure (nothing more is written, nothing saved). Unsaved changes go after the saved ones.
+    /// An untested write the user has not accepted for this model is asked about first.
     fn apply(self: &Rc<Self>) {
-        let (device, work) = {
-            let mut st = self.state.borrow_mut();
+        let (device, work, model) = {
+            let st = self.state.borrow();
             let Some(device) = st.device.clone() else {
                 return;
             };
@@ -647,9 +658,43 @@ impl Window {
             if st.applying || work.is_empty() {
                 return;
             }
-            st.applying = true;
-            (device, work)
+            let model = st.models.iter().find(|m| m.id == device).cloned();
+            (device, work, model)
         };
+        match model {
+            Some(model) if apply::needs_acceptance(&device, &work, self.options.demo) => {
+                let (title, text) = untested_question(&model);
+                let dialog = adw::MessageDialog::new(Some(&self.window), Some(&title), Some(&text));
+                dialog.add_response("cancel", "Cancel");
+                dialog.add_response("accept", UNTESTED_ACCEPT);
+                dialog.set_response_appearance("accept", adw::ResponseAppearance::Destructive);
+                dialog.set_default_response(Some("cancel"));
+                dialog.set_close_response("cancel");
+                let this = Rc::clone(self);
+                dialog.connect_response(None, move |_, response| {
+                    if response == "accept" {
+                        if let Err(e) = core::accept_untested(&device) {
+                            // accepted for this run all the same; only the next run will ask again
+                            eprintln!("squire: could not remember the choice: {e}");
+                        }
+                        this.write(device.clone(), work.clone());
+                    }
+                });
+                dialog.present();
+            }
+            _ => self.write(device, work),
+        }
+    }
+
+    /// Apply's writes, off the main thread.
+    fn write(self: &Rc<Self>, device: String, work: Vec<Work>) {
+        {
+            let mut st = self.state.borrow_mut();
+            if st.applying {
+                return;
+            }
+            st.applying = true;
+        }
         self.update_refresh_button();
         self.update_preview();
         let demo = self.options.demo;

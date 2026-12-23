@@ -164,6 +164,22 @@ fn missing(what: &str) -> Refused {
 }
 
 impl Edit {
+    /// The devices.json name of the capability that writes it.
+    pub fn capability(&self) -> &'static str {
+        match self {
+            Edit::Led { .. } => "led_zones",
+            Edit::Power { .. } => "power",
+            Edit::AngleSnapping { .. } | Edit::AngleTuning { .. } => "sensor",
+            Edit::Liftoff { .. } | Edit::Surface { .. } => "surface",
+            Edit::Polling { .. } => "polling",
+            Edit::Dpi { .. } | Edit::ActiveStage { .. } | Edit::StageCount { .. } => "dpi",
+            Edit::KbSleep { .. } => "kb_sleep",
+            Edit::KbWarning { .. } => "kb_warning",
+            Edit::KbLighting { .. } => "kb_lighting",
+            Edit::KbKeys { .. } => "per_key",
+        }
+    }
+
     /// The core's description of this edit for a model with `caps`: packets, reads, read-back check.
     pub fn change(&self, caps: &DeviceCapabilities) -> Result<Change, Refused> {
         match self {

@@ -201,6 +201,44 @@ pub const NO_DEVICES: (&str, &str) = (
 /// The banner of a device connected over Bluetooth (no vendor HID collection there, so no settings).
 pub const BLUETOOTH_BANNER: &str = "Connected over Bluetooth: battery level only, no settings.";
 
+/// The banner above an untested model's page (instead of the page's own), `None` for a tested one.
+pub fn untested_banner(model: &Model) -> Option<String> {
+    model.is_untested().then(|| {
+        format!(
+            "Untested: nobody has checked the {} with Squire yet; its settings come from {}. Reading is safe, changing \
+             settings is at your own risk.",
+            model.name,
+            source_name(model.source.as_deref())
+        )
+    })
+}
+
+/// Title and text of the question before Apply sends an untested write to `model`; the answers are "Cancel" and
+/// `UNTESTED_ACCEPT`.
+pub fn untested_question(model: &Model) -> (String, String) {
+    (
+        "Write untested settings?".into(),
+        format!(
+            "Nobody has checked these settings on the {} with Squire yet. Squire reads every change back, but an \
+             untested write could leave the {} in a wrong state until you change it back or reset it.\n\nSquire will \
+             not ask again for this {}.",
+            model.name, model.kind, model.kind
+        ),
+    )
+}
+
+/// The answer that sends untested writes (and accepts them for the model from now on).
+pub const UNTESTED_ACCEPT: &str = "Write anyway";
+
+/// A devices.json `source` as people read it.
+fn source_name(source: Option<&str>) -> String {
+    match source {
+        Some("g-helper") => "G-Helper's device data".into(),
+        Some(other) => other.into(),
+        None => "another tool".into(),
+    }
+}
+
 /// Title and text of the status page for a `noun` connected over Bluetooth.
 pub fn bluetooth_text(noun: &str) -> (String, String) {
     (
@@ -236,4 +274,49 @@ fn capitalize(s: &str) -> String {
     c.next()
         .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn model(untested: &[&str], source: Option<&str>) -> Model {
+        Model {
+            id: "keris-ii-ace".into(),
+            name: "ROG Keris II Ace".into(),
+            kind: "mouse".into(),
+            firmware_source: false,
+            untested: untested.iter().map(|c| (*c).to_owned()).collect(),
+            source: source.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn only_an_untested_model_has_the_untested_banner() {
+        assert_eq!(untested_banner(&model(&[], None)), None);
+        let banner = untested_banner(&model(&["dpi"], Some("g-helper"))).unwrap();
+        assert!(banner.starts_with("Untested: nobody has checked the ROG Keris II Ace with Squire yet"));
+        assert!(banner.contains("G-Helper's device data") && banner.contains("at your own risk"));
+        // untested reads alone (battery only) still say so
+        assert!(untested_banner(&model(&[], Some("g-helper"))).is_some());
+    }
+
+    #[test]
+    fn the_question_names_the_model_and_says_it_is_asked_once() {
+        let (title, text) = untested_question(&model(&["dpi"], Some("g-helper")));
+        assert_eq!(title, "Write untested settings?");
+        assert!(text.contains("on the ROG Keris II Ace") && text.contains("leave the mouse in a wrong state"));
+        assert!(text.ends_with("Squire will not ask again for this mouse."));
+    }
+
+    #[test]
+    fn tested_models_need_no_acceptance() {
+        let work = vec![Work {
+            key: "logo".into(),
+            edit: squire_core::edit::Edit::Polling { hz: 1000 },
+            saved: true,
+        }];
+        assert!(!apply::needs_acceptance("keris-ii-origin", &work, false));
+        assert!(!apply::needs_acceptance("keris-ii-origin", &work, true));
+    }
 }

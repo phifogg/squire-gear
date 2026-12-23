@@ -234,7 +234,14 @@ pub fn run(
     };
     let mut result = match result {
         Ok(result) => result,
-        Err(error) => return refused(error),
+        Err(error) => {
+            let untested = error.0.contains(" is untested on ");
+            let code = refused(error);
+            if untested {
+                eprintln!("  nobody has checked this write on this model with Squire; --untested sends it anyway");
+            }
+            return code;
+        }
     };
     match followup {
         Followup::Lighting(value) => lighting_written(&mut result, &value),

@@ -7,8 +7,9 @@
 //! runs on half-valid data.
 //!
 //! Commands come in two shapes: a read is a get request (`12 xx`) with fixed bytes; a write has one or more
-//! prefixes, and the capability that owns the prefix checks the rest of its bytes. Only commands marked
-//! "confirmed" are ever sent; the rest exist for `--dry-run`.
+//! prefixes, and the capability that owns the prefix checks the rest of its bytes. Commands marked "confirmed" are
+//! sent; "untested" ones (from a source, not checked on the device) too, writes only after the user accepted them
+//! for the model; the rest exist for `--dry-run`.
 
 mod check;
 
@@ -95,6 +96,9 @@ impl Connection {
 pub enum Status {
     /// Approved by the owner and checked on the device: sent.
     Confirmed,
+    /// Taken from a source (G-Helper) for a model nobody has checked with Squire: a read is sent, a write only after
+    /// the user accepted untested writes for that model.
+    Untested,
     /// Known, not yet approved: shown by `--dry-run`, never sent.
     Unconfirmed,
 }
@@ -237,6 +241,11 @@ pub struct Command {
     approved: Option<String>,
     #[allow(dead_code)]
     note: Option<String>,
+    /// Where an untested command comes from ("g-helper").
+    source: Option<String>,
+    /// The report that confirmed it on the device ("#123").
+    #[allow(dead_code)] // documents the file
+    confirmed_by: Option<String>,
 }
 
 impl Command {
@@ -265,9 +274,24 @@ impl Command {
         self.reply.as_deref()
     }
 
-    /// Whether it may be sent.
+    /// Whether it was checked on the device.
     pub fn is_confirmed(&self) -> bool {
         self.status == Status::Confirmed
+    }
+
+    /// Whether it comes from a source and was never checked on the device.
+    pub fn is_untested(&self) -> bool {
+        self.status == Status::Untested
+    }
+
+    /// Whether it may be sent: confirmed, or untested (a write only once accepted, see `Sessions`).
+    pub fn is_sendable(&self) -> bool {
+        matches!(self.status, Status::Confirmed | Status::Untested)
+    }
+
+    /// Where an untested command comes from.
+    pub fn source(&self) -> Option<&str> {
+        self.source.as_deref()
     }
 }
 
@@ -397,11 +421,12 @@ impl Device {
         self.command(name).filter(|c| c.write).map(Command::prefixes)
     }
 
-    /// (name, bytes) of the read commands in file order: confirmed ones only, unless `confirmed_only` is false.
-    pub fn reads(&self, confirmed_only: bool) -> Vec<(&str, &[u8])> {
+    /// (name, bytes) of the read commands in file order: the ones that may be sent (confirmed or untested) only,
+    /// unless `sendable_only` is false.
+    pub fn reads(&self, sendable_only: bool) -> Vec<(&str, &[u8])> {
         self.commands
             .iter()
-            .filter(|c| !c.write && (c.is_confirmed() || !confirmed_only))
+            .filter(|c| !c.write && (c.is_sendable() || !sendable_only))
             .filter_map(|c| Some((c.name.as_str(), c.bytes()?)))
             .collect()
     }
@@ -413,6 +438,43 @@ impl Device {
             .filter(|c| c.write && c.is_confirmed())
             .flat_map(|c| c.prefixes.iter().cloned())
             .collect()
+    }
+
+    /// The prefixes of every write that may be sent (confirmed or untested), in file order: what the capabilities
+    /// build. An untested one still needs the user's acceptance when it is sent.
+    pub fn sendable_write_prefixes(&self) -> Vec<Vec<u8>> {
+        self.commands
+            .iter()
+            .filter(|c| c.write && c.is_sendable())
+            .flat_map(|c| c.prefixes.iter().cloned())
+            .collect()
+    }
+
+    /// The command `bytes` are sent as: a read with these exact bytes, else the write with the longest prefix of
+    /// them.
+    pub fn command_of(&self, bytes: &[u8]) -> Option<&Command> {
+        if let Some(read) = self.commands.iter().find(|c| !c.write && c.bytes() == Some(bytes)) {
+            return Some(read);
+        }
+        self.commands
+            .iter()
+            .filter(|c| c.write)
+            .filter_map(|c| {
+                let longest = c.prefixes.iter().filter(|p| bytes.starts_with(p)).map(Vec::len).max()?;
+                Some((longest, c))
+            })
+            .max_by_key(|(len, _)| *len)
+            .map(|(_, c)| c)
+    }
+
+    /// Whether `bytes` are sent as an untested command.
+    pub fn is_untested(&self, bytes: &[u8]) -> bool {
+        self.command_of(bytes).is_some_and(Command::is_untested)
+    }
+
+    /// Whether any command of the model is untested.
+    pub fn has_untested(&self) -> bool {
+        self.commands.iter().any(Command::is_untested)
     }
 
     /// How many leading bytes of `command` its reply echoes (and is matched on): the command's `"echo"`, else the

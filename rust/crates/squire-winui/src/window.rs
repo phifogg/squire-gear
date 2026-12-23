@@ -112,6 +112,8 @@ enum Dialog {
     SavePreset(String),
     /// Delete this key preset?
     DeletePreset(String),
+    /// Send untested writes to this model (id)?
+    Untested(String),
 }
 
 /// The state behind the window.
@@ -212,6 +214,11 @@ impl SettingsWindow {
         if work.is_empty() {
             return;
         }
+        if apply::needs_acceptance(&device, &work, self.options.demo) {
+            // asked first; "Write anyway" accepts the model and applies again
+            self.dialog = Some(Dialog::Untested(device));
+            return;
+        }
         self.applying = true;
         let demo = self.options.demo;
         cx.spawn_background(move |_| {
@@ -251,6 +258,14 @@ impl SettingsWindow {
     fn answered(&mut self, cx: &ComponentContext<Self>, answer: ContentDialogResult) {
         let dialog = self.dialog.take();
         if answer != ContentDialogResult::Primary {
+            return;
+        }
+        if let Some(Dialog::Untested(device)) = &dialog {
+            if let Err(e) = core::accept_untested(device) {
+                // accepted for this run all the same; only the next run will ask again
+                eprintln!("squire-settings: could not remember the choice: {e}");
+            }
+            self.apply(cx);
             return;
         }
         let Some((id, Page::Keyboard(page), Settings::Keyboard(k))) = self.shown() else {
@@ -603,7 +618,14 @@ impl SettingsWindow {
                     .grid_column(0),
                 editor.grid_column(1),
             ));
-        self.with_toast(cx, page.banner(), body.into())
+        // an untested model says so instead of the page's own banner
+        let banner = self
+            .models
+            .iter()
+            .find(|m| m.id == *device)
+            .and_then(pages::untested_banner)
+            .unwrap_or_else(|| page.banner().to_owned());
+        self.with_toast(cx, &banner, body.into())
     }
 
     /// The daily switch (off by default), the last result with the button to check now, and the versions.
@@ -789,6 +811,21 @@ impl SettingsWindow {
                 .is_primary_button_enabled(true)
                 .close_button_text("Cancel")
                 .default_button(ContentDialogButton::Close),
+            Some(Dialog::Untested(device)) => {
+                let (title, text) = self
+                    .models
+                    .iter()
+                    .find(|m| m.id == *device)
+                    .map(pages::untested_question)
+                    .unwrap_or_default();
+                dialog
+                    .title(title)
+                    .content(TextBlock::new().text(text).text_wrapping(TextWrapping::Wrap))
+                    .primary_button_text(pages::UNTESTED_ACCEPT)
+                    .is_primary_button_enabled(true)
+                    .close_button_text("Cancel")
+                    .default_button(ContentDialogButton::Close)
+            }
         }
     }
 

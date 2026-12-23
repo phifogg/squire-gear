@@ -135,12 +135,16 @@ mod tests {
                 name: "ROG Falchion RX LP".into(),
                 kind: "keyboard".into(),
                 firmware_source: false,
+                untested: Vec::new(),
+                source: None,
             },
             Model {
                 id: "keris-ii-origin".into(),
                 name: "ROG Keris II Origin".into(),
                 kind: "mouse".into(),
                 firmware_source: true,
+                untested: Vec::new(),
+                source: None,
             },
         ]
     }
