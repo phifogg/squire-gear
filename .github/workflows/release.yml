@@ -25,6 +25,7 @@ on:
       - .github/workflows/release.yml
       - .github/release-notes.md
       - linux/packaging/**
+      - '!linux/packaging/*.metainfo.xml'   # a version bump's <release> line; CI's packaging checks test it
       - linux/build-packages.sh
       - linux/icons/**
       - windows/**
