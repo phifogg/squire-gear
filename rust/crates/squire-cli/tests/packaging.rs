@@ -299,6 +299,8 @@ fn windows_zip_carries_the_three_exes_and_is_released() {
         "\"Squire-$v-windows-x64.zip\"",
         "\"Squire-$v-windows-x64-setup.exe\"",
         "-eq 14",
+        "> SHA256SUMS",
+        "-eq 8",
     ] {
         assert!(release.contains(needle), "{needle}");
     }

@@ -2,7 +2,8 @@
 #   Squire-X.Y.Z.zip (macOS, universal, ad hoc signed, not notarized; the `squire` CLI in Contents/Helpers),
 #   .deb and .rpm for amd64 and arm64 (Linux; /usr/bin/squire is the CLI with the tray and window built in),
 #   Squire-X.Y.Z-windows-x64.zip (squire.exe, squire-tray.exe, squire-settings.exe, not signed; windows/build-zip.ps1)
-#   and Squire-X.Y.Z-windows-x64-setup.exe (the same files as an installer; windows/build-installer.ps1), each with .sha256.
+#   and Squire-X.Y.Z-windows-x64-setup.exe (the same files as an installer; windows/build-installer.ps1), and one
+#   SHA256SUMS with the checksums of all seven (8 files: GitHub's release page lists 10 before "Show all").
 # Every Linux package is installed and run on Debian 13, Ubuntu 24.04 / 26.04 and Fedora before the draft, the
 # window included (a --demo screenshot under Xvfb).
 # Review the draft on GitHub, fill in "What's new", then publish it.
@@ -245,6 +246,13 @@ jobs:
           [ "$(ls | wc -l)" -eq 14 ] || { echo "::error::Expected 14 files in dist/"; ls -l; exit 1; }
           # the Mac file was written by shasum on macOS, the Windows ones by build-zip.ps1 / build-installer.ps1; same format as sha256sum
           sha256sum -c *.sha256
+          # one SHA256SUMS instead of seven .sha256 files (each build script still writes its own for local builds);
+          # awk 1 ends every line, tr drops a Windows line end
+          for f in *.sha256; do awk 1 "$f"; done | tr -d '\r' > SHA256SUMS
+          rm ./*.sha256
+          [ "$(wc -l < SHA256SUMS)" -eq 7 ] || { echo "::error::Expected 7 lines in SHA256SUMS"; cat SHA256SUMS; exit 1; }
+          [ "$(ls | wc -l)" -eq 8 ] || { echo "::error::Expected 8 files in dist/"; ls -l; exit 1; }
+          sha256sum -c SHA256SUMS
           ls -l
       - name: Create draft release
         env:

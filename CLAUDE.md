@@ -422,7 +422,8 @@ check for the Keris + its Omni); details in git history and PRs.
 
 ## Release
 Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml` (tests + builds on macOS, Linux and Windows) and creates a
-**draft** release with fourteen files (Mac zip, .deb and .rpm for amd64 and arm64, the Windows zip and installer, each + .sha256), after every Linux
+**draft** release with eight files (Mac zip, .deb and .rpm for amd64 and arm64, the Windows zip and installer, and one SHA256SUMS
+made from the build scripts' .sha256 files; GitHub lists 10 files before "Show all"), after every Linux
 package was installed and run on Debian 13, Ubuntu 24.04 / 26.04 and Fedora, the window included (job `install`). The owner writes "What's new" and publishes;
 never publish the draft unless asked.
 ```sh
