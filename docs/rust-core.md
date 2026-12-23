@@ -1,8 +1,9 @@
-# Rust core: plan
+# Rust core
 
-Status (2026-12-16): phases 0-9 done. The Rust core is the only core (since 0.9.0): the CLI `squire`, the Mac app
-(uniffi) and, since 0.10.0, the Linux tray + window (gtk4-rs + ksni, built into `squire`) run on it; the repository
-has no Python left. The Windows app builds on it: [windows.md](windows.md). Each phase needs the owner's go.
+Status (2026-12-23): **done** (phases 0-9). The Rust core is the only core (since 0.9.0): the CLI `squire`, the Mac app
+(uniffi), since 0.10.0 the Linux tray + window (gtk4-rs + ksni, built into `squire`) and since 0.11.0 the Windows
+app ([windows.md](windows.md)) run on it; the repository has no Python left. The rest of this file is the plan as it
+was carried out, kept for its decisions. Each phase needed the owner's go.
 
 ## Why
 One implementation of the protocol rules (allowlist, echo search, `ff aa`, write_verified, chunk repeat), one CLI

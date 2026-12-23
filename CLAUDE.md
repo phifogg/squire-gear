@@ -93,8 +93,8 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    tests/packaging.rs = the repository's packaging checks); [profile.release] strips binaries;
                    rust-toolchain.toml = the pinned release and MSRV (tools/check-version.sh keeps rust-version equal),
                    deny.toml = allowed licences
-docs/              rust-core.md (plan for one Rust core, phases + open decisions), windows.md (plan for the
-                   Windows app: spikes, steps, decisions), screenshots/ (macOS; linux/, windows/: --demo shots for the README)
+docs/              rust-core.md (the one Rust core, done: phases + decisions), windows.md (the
+                   Windows app, released in 0.11.0: spikes, steps, decisions, what is still open), screenshots/ (macOS; linux/, windows/: --demo shots for the README)
 ```
 
 ## Commands
@@ -183,9 +183,9 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   against devices.json, protocol.json and golden snapshots (exported once from Python); UIs native (uniffi into the
   Swift app; gtk4-rs + ksni on Linux). Phase 8 (0.9.0) removed both old cores, phase 9 (0.10.0) Python altogether:
   the repository has no Python left. Each phase needed the owner's go.
-- Windows (owner, 2026-12-16; replaces "no app" of 2026-11-13): a Windows app will come, after the Rust migration
-  is finished. Focus: system tray with peripheral battery levels and the low-battery warning, for ROG peripherals on
-  desktops / non-ASUS machines (G-Helper covers ASUS laptops). No laptop controls.
+- Windows (owner, 2026-12-16; replaces "no app" of 2026-11-13): the Windows app, since 0.11.0 (docs/windows.md).
+  Focus: system tray with peripheral battery levels and the low-battery warning, for ROG peripherals on desktops /
+  non-ASUS machines (G-Helper covers ASUS laptops). No laptop controls.
 - Licence: MIT stays (owner, 2026-12-16). GPL-3.0 would only add literal reuse of G-Helper code, which the Rust
   core does not need. Dependencies today: MIT / Apache-2.0 / Unicode-3.0 / Zlib / ISC / BSD-2-Clause / BSD-3-Clause, MPL-2.0 for
   uniffi only, CDLA-Permissive-2.0 for webpki-root-certs only, Unlicense for ksni only (rust/deny.toml)
@@ -350,17 +350,13 @@ Windows capture setup (owner's PC): USBPcap, Omni = \\.\USBPcap2 device 8, USBPc
 ## Roadmap (open)
 Done so far: 0.1–0.6.0 (batteries, wired, notifications, macOS app, Linux tray, About + icon-only mode, mouse and
 keyboard configuration incl. per-key colours and presets on both platforms, Bluetooth battery, firmware update
-check for the Keris + its Omni); details in git history and PRs.
+check for the Keris + its Omni); 0.7–0.10 one Rust core (docs/rust-core.md; no Python left, Ubuntu 22.04 and Debian
+12 dropped with 0.10); 0.11.0 the Windows app (docs/windows.md: tray, Bluetooth battery, CLI, settings window on
+Windows 11, zip and installer). Details in git history and PRs.
 - [ ] Stage 5: a second model as proof, ideally another ASUS mouse on the same protocol (a Reddit user may test;
       the owner asks then)
-- [x] Rust core phase 9 (docs/rust-core.md, 2026-12-16): the Linux tray + window in Rust (gtk4-rs + ksni, one
-      process, one binary `squire`), no Python left in the repository; release 0.10.0
-- [x] Windows app (docs/windows.md, 2026-12-22): tray with battery levels + low-battery warning, Bluetooth battery, CLI,
-      settings window (WinUI 3 via windows-reactor, own process, needs Windows 11, runtime not bundled), zip and
-      installer (Inno Setup). In the first release after 0.10.0
-- [ ] Windows, still open: a PC without the Windows App Runtime, Windows 10, the release
-      job in CI with the installer; whether Windows' Bluetooth level follows the device (docs/windows.md, W-C).
-      Later: winget, code signing, arm64
+- [ ] Windows, still open (docs/windows.md): the installer on a PC without the Windows App Runtime, Windows 10,
+      whether Windows' Bluetooth level follows the device (W-C). Later: winget, code signing, arm64
 - [ ] Configure the buttons of mouse and keyboard (media keys, ...): a new capability in devices.json, the core and all
       three windows. No command known yet: bytes from a source or an Armoury Crate capture first, then the owner's
       approval (Rules)
@@ -373,9 +369,6 @@ check for the Keris + its Omni); details in git history and PRs.
       no source for now. Applying firmware stays out (Windows tools only; a flasher of our own could brick a device)
 - [ ] Motherboard: shown read-only on Linux (squire-io board.rs, squire-ui pages/board.rs; 2026-12-07); its lighting / sensors need SMBus and a
       kernel driver (OpenRGB's domain), not planned. No tray entry, not on macOS
-- [x] Ubuntu 22.04 and Debian 12 dropped with phase 9 step 5 (owner, 2026-12-16; planned for spring 2027): the
-      window needs libadwaita 1.4, so the one binary is built on ubuntu-24.04 / -arm (glibc 2.39); the install job
-      runs Debian 13, Ubuntu 24.04 / 26.04, Fedora
 - [ ] Updates of Squire itself: at least a check of the newest GitHub release with a notice, maybe automatic updates (per
       platform: the Mac app is not notarized, the Windows setup not signed, Linux has packages / a PPA). A second network
       request: the Network rule needs the owner's decision first (when it asks, on or off by default)

@@ -1,8 +1,16 @@
-# Windows app: plan
+# Windows app
 
-Status (2026-12-22): plan accepted by the owner, tray library decided, spikes W-A, W-B and W-C done (W-C: one
-recheck open), steps 1-4 done, step 5 (settings window): done 2026-12-22 (all four parts). Step 6
-(installer): built and tested, a PC without the runtime still open. Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
+Status (2026-12-23): **released in 0.11.0.** Spikes W-A, W-B and W-C and steps 1-6 done (tray, Bluetooth battery,
+CLI, settings window, zip, installer); the release job built, installed and tested the zip and the installer.
+Still open:
+- The installer on a PC without the Windows App Runtime (its "missing" path is only checked against a build that
+  asks for 99.0.0).
+- Windows 10: tray and CLI should run, the settings window needs Windows 11; not tested.
+- W-C recheck: does Windows' Bluetooth level (`DEVPKEY_Bluetooth_Battery`) follow the device when the level drops?
+- [Later](#later): arm64, winget, code signing.
+
+The rest of this file is the plan as it was carried out, kept for its decisions and measurements. Each step needed
+the owner's go, like the phases of [rust-core.md](rust-core.md).
 
 ## Goal
 A Windows tray app for ROG peripherals on desktops and non-ASUS machines (CLAUDE.md, Direction): battery level and
@@ -283,10 +291,12 @@ Then the next phase: an installer.
    - Uninstall removes the program, the shortcuts, the notification name and the Run entry if it starts this copy.
      Settings and presets stay.
    - release.yml: Inno Setup pinned with its checksum; `windows/test-installer.ps1` installs, updates over a running
-     tray and uninstalls. The draft expects 14 files.
+     tray and uninstalls. The draft expected 14 files in 0.11.0; since then one `SHA256SUMS` replaces the
+     `.sha256` files (8).
    - Checked 2026-12-22 on the owner's PC, silently: `test-installer.ps1` passes; the runtime check finds the installed
      2.x and says "missing" to a build asking for 99.0.0; setup and uninstaller refuse while the settings window is
-     open. The wizard's pages and messages checked by the owner. Open: a PC without the runtime, the release job in CI.
+     open. The wizard's pages and messages checked by the owner. The release job built and tested it for 0.11.0.
+     Open: a PC without the runtime.
 
 ## Later
 arm64, winget, code signing.
