@@ -12,11 +12,25 @@ use windows_sys::Win32::Storage::Xps::PrintWindow;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GetSystemMetrics, GetWindowRect, IsIconic, LoadImageW, MessageBoxW, SendMessageW, SetForegroundWindow,
     ShowWindow, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_SHARED, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND,
-    PW_RENDERFULLCONTENT, SM_CXICON, SM_CXSMICON, SW_RESTORE, WM_SETICON,
+    PW_RENDERFULLCONTENT, SM_CXICON, SM_CXSMICON, SW_RESTORE, SW_SHOWNORMAL, WM_SETICON,
 };
+
+/// Open `url` in the default browser (the device report's issue form).
+pub fn open_url(url: &str) -> Result<(), String> {
+    let (verb, file) = (wide("open"), wide(url));
+    // SAFETY: NUL-terminated strings that outlive the call; no window, parameters or folder.
+    let result = unsafe { ShellExecuteW(null_mut(), verb.as_ptr(), file.as_ptr(), null(), null(), SW_SHOWNORMAL) };
+    // ShellExecuteW: a value above 32 is success
+    if result as usize > 32 {
+        Ok(())
+    } else {
+        Err(format!("ShellExecute failed ({})", result as usize))
+    }
+}
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()

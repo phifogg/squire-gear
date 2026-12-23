@@ -69,7 +69,7 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    hid-spike (spike B: battery reads via own IOKit or the hidapi crate, `--backend --repeat N`; spike
                    W-B: hidapi on Windows, `--list`),
                    squire-io (phase 4, the OS: hidraw, hidapi on macOS and Windows, device lock, busctl, DMI, state_dir +
-                   state files (their names: state::NOTIFIED, FIRMWARE, KEYBOARD_LIGHTING, KEY_PRESETS, UNTESTED), notify
+                   state files (their names: state::NOTIFIED, FIRMWARE, KEYBOARD_LIGHTING, KEY_PRESETS, UNTESTED, DEVICE_REPORT), notify
                    (low_battery = rule + notified.json; notify_low_battery also shows them), net = the firmware request via ureq + rustls/ring,
                    firmware = one check recorded in firmware.json; CLI and squire-gtk share these);
                    squire-win (Windows tray, binary squire-tray.exe: tray-icon + own Win32 message loop, icon drawn
@@ -89,7 +89,7 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    only, `--window` = window only; window/ (generic), pages/ (one per kind), editors/ (one per
                    capability), widgets.rs, tray.rs, notifier.rs; not in
                    default-members, needs libgtk-4-dev + libadwaita-1-dev), squire-cli (binary `squire`, the only CLI
-                   since phase 8: reads, writes (--untested for an untested model), presets, --list, --models, --debug, --swiftbar,
+                   since phase 8: reads, writes (--untested for an untested model), presets, --list, --models, --report, --debug, --swiftbar,
                    --check-firmware, --repeat N;
                    its output against tests/golden/cli.json; feature `gui` (Linux) builds squire-gtk in and hands
                    --app / --tray / --window to it: the one binary /usr/bin/squire of the per-architecture Linux
@@ -209,7 +209,11 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
 - **Untested models** (devices.json status "untested", facts from G-Helper, docs/more-devices.md; owner
   2026-12-23): their reads are sent without the owner seeing each one; their writes only after the user accepted
   them for the model: the windows show a banner and ask once before Apply ("Write anyway", kept in
-  state_dir()/untested.json on every platform), the CLI needs `--untested` per call. A user's report promotes
+  state_dir()/untested.json on every platform), the CLI needs `--untested` per call. Every write sent to an
+  untested model is logged per feature (read back matched / not / failed / saved) in state_dir()/device-report.json
+  (squire-core report.rs, the sessions' write note); "Report…" on the banner (Linux, Windows) and `squire --report`
+  show a report (fresh read with raw replies, firmware, that log, feature lines) and open a prefilled GitHub issue
+  (.github/ISSUE_TEMPLATE/device-report.yml) in the browser: Squire sends nothing itself. A user's report promotes
   commands to confirmed (`confirmed_by`).
 - **Any new command, read or write, is shown to the owner before it is sent**, and only once its bytes are known from
   a source or a capture. Writes only on an explicit click / CLI call, never in the background. Never send `50 02`

@@ -160,7 +160,16 @@ Squire already verifies each write by reading it back, so it can collect evidenc
    Gladius III 1a72, Keris Aimpoint 1a68, Harpe II Ace receiver 1ad0, EVA-02 1b0c, Chakram X 1a1a), Azoth X,
    Strix Scope RX TKL, the original Falchion, Booster polling rates (2000-8000 Hz on the Omni), keyboard sleep
    (G-Helper writes it without a save). Mac: the DPI row and the battery-only page still to do in SwiftUI.
-5. Report log, `--report`, issue form, README table.
+5. Report back (branch `device-report`, 2026-12-23): `Sessions::with_write_note` tells squire-io each write sent
+   to an untested model (with the capability that owns it, `WriteResult::feature`); squire-core report.rs keeps the
+   counters per model and feature (`device-report.json`) and builds the report (Markdown: model, version, OS, a
+   fresh read with every raw reply, firmware, the write table) and the issue link (`template=device-report.yml`,
+   fields prefilled by id, < 8000 characters). CLI `squire --report [ID]` (else the untested model connected);
+   Linux: "Report…" on the AdwBanner, a dialog with the text, Copy and "Open on GitHub"; Windows: a "Report…"
+   button beside the InfoBar (this windows-reactor's InfoBar has no action button), a ContentDialog with
+   selectable text and "Open on GitHub" (ShellExecuteW). The README's Devices tables are checked against
+   devices.json (squire-cli tests/packaging.rs). Still open: the Mac (button + dialog on the core's report; the
+   FFI's sessions already keep the log).
 6. Tier B core changes (DPI xy / colours / step, brightness range).
 
 ## Owner decisions (2026-12-23)

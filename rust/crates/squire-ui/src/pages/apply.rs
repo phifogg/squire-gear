@@ -61,6 +61,7 @@ fn demo_result(save: bool) -> WriteResult {
         saved: save,
         message: "demo".into(),
         after_settings: None,
+        feature: None,
     }
 }
 

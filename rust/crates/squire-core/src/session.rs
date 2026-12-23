@@ -66,6 +66,9 @@ pub struct WriteResult {
     /// that shows the device as it is now; not part of `--json`.
     #[serde(skip)]
     pub after_settings: Option<Settings>,
+    /// The capability whose write was sent (`None`: nothing written); for the device report's log.
+    #[serde(skip)]
+    pub feature: Option<String>,
 }
 
 impl WriteResult {
@@ -78,6 +81,7 @@ impl WriteResult {
             saved: false,
             message: String::new(),
             after_settings: None,
+            feature: None,
         }
     }
 }
@@ -115,7 +119,12 @@ pub struct Sessions {
     log: Arc<dyn Fn(&str) + Send + Sync>,
     /// The models whose untested writes the user accepted.
     accepted: RwLock<HashSet<String>>,
+    /// Told each write sent to an untested model (the device report's log, squire-io).
+    noted: Option<WriteNote>,
 }
+
+/// Told the model id and the result of a write that was sent.
+pub type WriteNote = Arc<dyn Fn(&str, &WriteResult) + Send + Sync>;
 
 impl Sessions {
     /// Sessions for every model of `registry`, with the real clock and no debug output.
@@ -129,6 +138,7 @@ impl Sessions {
             clock: Box::new(SystemClock),
             log: Arc::new(|_| {}),
             accepted: RwLock::new(HashSet::new()),
+            noted: None,
         })
     }
 
@@ -141,6 +151,13 @@ impl Sessions {
     /// The same sessions with debug output (`--debug`): every packet and reply, prefixed with the model id.
     pub fn with_log(mut self, log: Arc<dyn Fn(&str) + Send + Sync>) -> Self {
         self.log = log;
+        self
+    }
+
+    /// The same sessions telling `note` each write sent to a model with untested commands (not dry runs, not a
+    /// device that was asleep or not found): the device report's log.
+    pub fn with_write_note(mut self, note: WriteNote) -> Self {
+        self.noted = Some(note);
         self
     }
 
@@ -625,6 +642,22 @@ impl Sessions {
         save: bool,
         dry_run: bool,
     ) -> Result<WriteResult, Refused> {
+        let result = self.write_checked(transport, change, device, save, dry_run)?;
+        let untested = self.registry.by_id(device).is_some_and(Device::has_untested);
+        if let (Some(note), true, true) = (&self.noted, untested, result.feature.is_some()) {
+            note(device, &result);
+        }
+        Ok(result)
+    }
+
+    fn write_checked(
+        &self,
+        transport: &dyn Transport,
+        change: &Change,
+        device: &str,
+        save: bool,
+        dry_run: bool,
+    ) -> Result<WriteResult, Refused> {
         let caps = self.caps(device)?;
         let save_command = caps.save_command().map(<[u8]>::to_vec);
         if save && save_command.is_none() {
@@ -814,6 +847,10 @@ impl Sessions {
             return Ok(Attempt::Done(true, Box::new(result)));
         }
         let chunked = commands.len() > 1;
+        result.feature = commands
+            .first()
+            .and_then(|c| caps.owner_of(c))
+            .map(|cap| cap.name().to_owned());
         for c in &commands {
             // matched on devices.json's echo: a lighting chunk on command + effect + chunk index, so a late echo of
             // the previous one is not taken for it

@@ -1,0 +1,81 @@
+name: Device report
+description: Tell us how Squire works with a device it lists as untested (the report button or `squire --report`)
+title: "Device report: <model name>"
+labels: ["device report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! Squire's "Report…" button (on the device's page) or `squire --report` fills in this
+        form; nothing was sent until you submit it. Please check the feature lines below and correct them: Squire
+        only knows that a write read back as written, not whether the logo really turned red.
+
+        Please do not attach Wireshark / USBPcap captures (`.pcapng`) here: they can contain your keystrokes.
+
+  - type: input
+    id: model
+    attributes:
+      label: Device model
+      placeholder: ROG Keris II Ace
+    validations:
+      required: true
+
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connections you tried
+      multiple: true
+      options:
+        - ROG Omni receiver
+        - USB cable
+        - Its own 2.4 GHz dongle
+        - Bluetooth
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: And its version, if you like (Ubuntu 26.04, macOS 26.1, Windows 11 25H2).
+      placeholder: Linux
+    validations:
+      required: true
+
+  - type: input
+    id: squire_version
+    attributes:
+      label: Squire version
+      placeholder: 0.12.0
+    validations:
+      required: true
+
+  - type: textarea
+    id: features
+    attributes:
+      label: What works?
+      description: |
+        One line per feature: works / does not work / not tried, and what you saw. Squire prefills what it could
+        check by reading the setting back.
+      placeholder: |
+        - Battery level: works
+        - DPI: works, the stage colours too
+        - Lights: the wheel works, the logo stays dark
+    validations:
+      required: true
+
+  - type: textarea
+    id: report
+    attributes:
+      label: Squire's report
+      description: |
+        The model, the read (connection, firmware and every reply) and this computer's log of the writes. No serial
+        numbers and no key presses.
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: Settings Squire does not offer yet, or anything that looked wrong.

@@ -22,6 +22,7 @@ pub mod presets;
 pub mod protocol;
 pub mod receiver;
 pub mod registry;
+pub mod report;
 pub mod routes;
 pub mod session;
 pub mod settings;

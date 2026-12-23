@@ -49,6 +49,8 @@ pub const KEYBOARD_LIGHTING: &str = "keyboard-lighting.json";
 pub const KEY_PRESETS: &str = "keyboard-keys.json";
 /// The models whose untested writes the user accepted (squire_core::acceptance).
 pub const UNTESTED: &str = "untested.json";
+/// The device report's write log (squire_core::report).
+pub const DEVICE_REPORT: &str = "device-report.json";
 
 /// Accept, in `sessions`, every model the state folder's `untested.json` accepts.
 pub fn load_accepted(sessions: &squire_core::session::Sessions) {
@@ -62,4 +64,26 @@ pub fn remember_accepted(sessions: &squire_core::session::Sessions, device: &str
     sessions.accept_untested(device);
     let text = squire_core::acceptance::accept(read_state_file(UNTESTED).as_deref(), device);
     write_state_file(UNTESTED, &text)
+}
+
+/// The device report's log keeper for `Sessions::with_write_note`: adds each write to `device-report.json`. A file
+/// that cannot be written loses the note, never the write.
+pub fn write_note() -> squire_core::session::WriteNote {
+    std::sync::Arc::new(|device: &str, result: &squire_core::session::WriteResult| {
+        let Some(feature) = result.feature.as_deref() else {
+            return;
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let log = read_state_file(DEVICE_REPORT);
+        let text = squire_core::report::note_write(
+            log.as_deref(),
+            device,
+            feature,
+            result,
+            &squire_core::report::date_of(now),
+        );
+        let _ = write_state_file(DEVICE_REPORT, &text);
+    })
 }

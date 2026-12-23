@@ -20,7 +20,7 @@ use crate::pages::{mouse::Shown, Page, Work};
 use crate::widgets::icon_of;
 use squire_ui::pages::{
     apply, battery_only_text, bluetooth_text, sidebar_text, untested_banner, untested_question, BLUETOOTH_BANNER,
-    NO_DEVICES, UNTESTED_ACCEPT,
+    NO_DEVICES, REPORT_BUTTON, REPORT_DIALOG, UNTESTED_ACCEPT,
 };
 
 mod info;
@@ -190,6 +190,13 @@ impl Window {
             live: RefCell::default(),
         });
 
+        let weak = Rc::downgrade(&this);
+        // an untested model's banner: "Report…"
+        this.banner.connect_button_clicked(move |_| {
+            if let Some(w) = weak.upgrade() {
+                w.show_report();
+            }
+        });
         let weak = Rc::downgrade(&this);
         // one button, the page's action: read the devices again, or (firmware page) check for new firmware
         this.refresh_button.connect_clicked(move |_| {
@@ -427,6 +434,7 @@ impl Window {
     /// Rebuild the content for the device shown.
     pub(crate) fn render(self: &Rc<Self>) {
         self.update_refresh_button();
+        self.banner.set_button_label(None); // "Report…" only on an untested model's page, below
         let shown = self.state.borrow().device.clone();
         if shown.as_deref() == Some(FIRMWARE) {
             self.banner.set_revealed(false);
@@ -456,13 +464,11 @@ impl Window {
             let Some(page) = st.pages.get(&device) else {
                 return;
             };
-            // an untested model says so instead of the page's own banner
-            let banner = st
-                .models
-                .iter()
-                .find(|m| m.id == device)
-                .and_then(untested_banner)
-                .unwrap_or_else(|| page.banner().to_owned());
+            // an untested model says so instead of the page's own banner, with a button for the device report
+            let untested = st.models.iter().find(|m| m.id == device).and_then(untested_banner);
+            self.banner
+                .set_button_label(untested.is_some().then_some(REPORT_BUTTON));
+            let banner = untested.unwrap_or_else(|| page.banner().to_owned());
             (
                 device.clone(),
                 st.reading.settings.get(&device).cloned(),
@@ -694,6 +700,51 @@ impl Window {
             }
             _ => self.write(device, work),
         }
+    }
+
+    /// The device report of the model shown: the text to check, Copy, and "Open on GitHub" (the browser opens the
+    /// prefilled issue form; Squire sends nothing).
+    fn show_report(self: &Rc<Self>) {
+        let (device, settings) = {
+            let st = self.state.borrow();
+            let Some(device) = st.device.clone() else { return };
+            let settings = st.reading.settings.get(&device).cloned();
+            (device, settings)
+        };
+        let Some((text, url)) = core::report(&device, settings.as_ref(), env!("SQUIRE_VERSION")) else {
+            return;
+        };
+        let (title, body) = REPORT_DIALOG;
+        let dialog = adw::MessageDialog::new(Some(&self.window), Some(title), Some(body));
+        let view = gtk::TextView::builder()
+            .editable(false)
+            .monospace(true)
+            .wrap_mode(gtk::WrapMode::WordChar)
+            .build();
+        view.buffer().set_text(&text);
+        let scroll = gtk::ScrolledWindow::builder()
+            .child(&view)
+            .min_content_height(280)
+            .min_content_width(560)
+            .build();
+        dialog.set_extra_child(Some(&scroll));
+        dialog.add_response("close", "Close");
+        dialog.add_response("copy", "Copy");
+        dialog.add_response("open", "Open on GitHub");
+        dialog.set_response_appearance("open", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("open"));
+        dialog.set_close_response("close");
+        let window = self.window.clone();
+        dialog.connect_response(None, move |_, response| match response {
+            "copy" => window.clipboard().set_text(&text),
+            "open" => {
+                if let Err(e) = gio::AppInfo::launch_default_for_uri(&url, None::<&gio::AppLaunchContext>) {
+                    eprintln!("squire: could not open the browser: {e}");
+                }
+            }
+            _ => {}
+        });
+        dialog.present();
     }
 
     /// Apply's writes, off the main thread.

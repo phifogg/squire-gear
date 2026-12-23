@@ -34,7 +34,8 @@ pub fn sessions() -> &'static Sessions {
         });
         let sessions = Sessions::new(registry)
             .expect("the built-in models are valid")
-            .with_log(log);
+            .with_log(log)
+            .with_write_note(squire_io::state::write_note());
         // the models whose untested writes the user accepted in an earlier run
         squire_io::state::load_accepted(&sessions);
         sessions
@@ -44,6 +45,22 @@ pub fn sessions() -> &'static Sessions {
 /// The user accepted untested writes for `device` (the window's dialog): now and in later runs.
 pub fn accept_untested(device: &str) -> Result<(), String> {
     squire_io::state::remember_accepted(sessions(), device).map_err(|e| e.to_string())
+}
+
+/// The device report of model `device` ("Report…"): the text the user reviews (report and feature lines) and the
+/// link to the prefilled GitHub issue. `settings` = the window's last read; `version` = the app's.
+pub fn report(device: &str, settings: Option<&Settings>, version: &str) -> Option<(String, String)> {
+    use squire_core::report;
+    let model = sessions().registry().by_id(device)?;
+    let log = squire_io::state::read_state_file(squire_io::state::DEVICE_REPORT);
+    let facts = report::Facts {
+        version,
+        os: std::env::consts::OS,
+        settings,
+        log: log.as_deref(),
+    };
+    let text = format!("{}\n{}\n", report::text(model, &facts), report::features(model, &facts));
+    Some((text, report::issue_url(model, &facts)))
 }
 
 /// One model of devices.json, as the window lists it.
@@ -271,6 +288,7 @@ pub fn write(device: &str, edit: &Edit, save: bool) -> WriteResult {
         saved: false,
         message,
         after_settings: None,
+        feature: None,
     };
     let Some(caps) = sessions.allowlist().capabilities(device) else {
         return fail(format!("unknown device {device}"));
