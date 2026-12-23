@@ -134,6 +134,10 @@ capability. The layers live in Rust (squire-core + squire-io); squire-gtk and Sq
    The "vendor collections only" and timeout rules live here.
 2. **Route**: how one device is reached (transport, PID, interface, report ID). Priority cable, Omni, Bluetooth;
    the Omni is a receiver several routes go through. Report IDs and packet lengths come only from the `Target`.
+   Several models can share a report ID on one receiver: a receiver path is used for a model only if the
+   receiver's pair list (devices.json `receivers[].pair_list`, read once per call, squire-core receiver.rs) holds
+   its `paired_pid`; an unreadable list = tried as before. On Windows the list goes to the receiver's own
+   collection (COL01), found by the path's instance.
 3. **Protocol**: ASUS v2 framing once: echo search, provisional `ff aa`, exchange, write_verified, save only on a
    match. Multi-chunk writes (each chunk echoed before the next), non-echo acks (`c0 81` -> `c0 82`), reads a write
    depends on made in the same session right before it (`12 06`, `12 04 03`). Echo match length per command:
@@ -199,6 +203,9 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   Unsaved changes live in RAM and are lost at off/on.
 - Approved reads: keyboard `12 01`, `12 00`, `12 12`; mouse `12 07`, `12 00`, `12 04 00`, `12 04 02`, `12 04 03`,
   `12 03 00..02`, `12 06`.
+  Omni receiver (report ID 01, its own collection): `a0 00 00` = paired devices (approved 2026-12-23,
+  protocol.json `receiver.pair_list`). Untested models from G-Helper (docs/more-devices.md): their reads are sent
+  (owner, 2026-12-23), their writes only after the user accepted the untested-device notice.
 - Approved + confirmed mouse writes (sources: G-Helper facts, Armoury Crate captures in protocol.json `mouse_writes`):
   - LED zone `51 28 <zone> 00 <mode> <brightness %> <r g b> 00 00 00` (modes 00 static, 01 breathing, 02 cycle,
     04 react, 06 battery, f0 off). No LED speed (byte [11] is ignored by the Keris; AC has none either).
@@ -294,6 +301,7 @@ Error reply `ff aa` = asleep / unsupported (also on the Omni path while the devi
 |---|---|---|
 | Keyboard (02) | `12 01` | [5] battery %, [6] sleep code, [8] charging (01), [9] warning % (00 = never), [11..12] LE mV (00 00 while charging via Omni) |
 | Mouse (03) | `12 07` | [4] battery %, [5] power-off code, [6] warning %, [7..8] LE mV, [9] charging (01) |
+| Omni itself (01) | `a0 00 00` | [2] paired devices, slots from [4]: LE16 pid (1b06 Falchion RX LP, 1c0e Keris II Origin), report ID, ? (04/05); 00 00 ends |
 
 Sleep / power-off code 00..04 = 1/2/3/5/10 min, ff never (both devices).
 Mouse settings (Keris II Origin; libratbag SETTINGS_V2/LED_V2 + G-Helper, captures in `mouse_settings`):

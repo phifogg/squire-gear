@@ -69,6 +69,7 @@ pub fn check(data: &Value) -> Vec<String> {
         pids.push(c.field(r, "pid", &w, Type::Str, Spec::REQUIRED.pattern(hex4)));
         c.field(r, "interface", &w, Type::Int, Spec::REQUIRED.range(0, 15));
         c.report_lengths(r, &w);
+        check_pair_list(&mut c, r, &w);
         if receivers.contains(&rid) {
             c.fail(&w, format!("duplicate receiver id {}", repr_opt_str(&rid)));
         }
@@ -76,6 +77,7 @@ pub fn check(data: &Value) -> Vec<String> {
     }
 
     let mut ids: Vec<Value> = Vec::new();
+    let mut paired: Vec<Value> = Vec::new();
     for (i, d) in c
         .items(data, "devices", "devices.json", true, 1)
         .into_iter()
@@ -95,7 +97,7 @@ pub fn check(data: &Value) -> Vec<String> {
                 );
             }
         }
-        check_routes(&mut c, d, &w, &receivers, &mut pids);
+        check_routes(&mut c, d, &w, &receivers, &mut pids, &mut paired);
         check_firmware_updates(&mut c, d, &w, &receivers);
         let commands = check_commands(&mut c, d, &w, &empty);
 
@@ -117,6 +119,7 @@ pub fn check(data: &Value) -> Vec<String> {
         }
     }
     c.unique(&ids, "devices", "id");
+    c.unique(&paired, "devices", "paired_pid of one receiver");
     let pids: Vec<Value> = pids.into_iter().flatten().cloned().collect();
     c.unique(&pids, "devices.json", "pid");
     c.problems
@@ -128,6 +131,7 @@ fn check_routes<'a>(
     w: &str,
     receivers: &Dict<&Value>,
     pids: &mut Vec<Option<&'a Value>>,
+    paired: &mut Vec<Value>,
 ) {
     let mut connections = Vec::new();
     let mut report_ids = Vec::new();
@@ -159,7 +163,22 @@ fn check_routes<'a>(
             if r.get("pid").is_some() {
                 c.fail(&rw, "a receiver route has the receiver's pid, not its own");
             }
+            // with a pair list, the receiver says which model is behind a report ID: each route names its pid there
+            let listed = receiver
+                .as_deref()
+                .and_then(|id| receivers.get(id))
+                .is_some_and(|x| x.get("pair_list").is_some());
+            let spec = if listed { Spec::REQUIRED } else { Spec::OPTIONAL };
+            if let Some(pid) = c.str_field(r, "paired_pid", &rw, spec.pattern(hex4)) {
+                if !listed {
+                    c.fail(&format!("{rw}.paired_pid"), "the receiver has no pair_list");
+                }
+                paired.push(Value::String(format!("{}:{pid}", receiver.clone().unwrap_or_default())));
+            }
         } else {
+            if r.get("paired_pid").is_some() {
+                c.fail(&rw, "paired_pid belongs to a receiver route");
+            }
             pids.push(c.field(r, "pid", &rw, Type::Str, Spec::REQUIRED.pattern(hex4)));
             if connection.as_deref() == Some("bluetooth") {
                 c.field(r, "gatt_name", &rw, Type::Str, Spec::REQUIRED);
@@ -171,6 +190,31 @@ fn check_routes<'a>(
     }
     c.unique(&connections, &format!("{w}.routes"), "connection");
     c.unique(&report_ids, &format!("{w}.routes"), "report id");
+}
+
+/// A receiver's optional read of the devices paired to it: fixed bytes, its own report ID, a status.
+fn check_pair_list(c: &mut Checker, r: &Value, w: &str) {
+    let Some(list) = c.field(r, "pair_list", w, Type::Dict, Spec::OPTIONAL) else {
+        return;
+    };
+    let lw = format!("{w}.pair_list");
+    c.field(list, "bytes", &lw, Type::Str, Spec::REQUIRED.pattern(hex_bytes));
+    c.field(list, "report_id", &lw, Type::Str, Spec::REQUIRED.pattern(hex2));
+    let status = c.str_field(list, "status", &lw, Spec::REQUIRED);
+    if let Some(s) = &status {
+        if !STATUSES.contains(&s.as_str()) {
+            c.fail(
+                &format!("{lw}.status"),
+                format!("{} is not one of {}", repr_str(s), tuple(STATUSES)),
+            );
+        }
+    }
+    let approval = if status.as_deref() == Some("confirmed") {
+        Spec::REQUIRED
+    } else {
+        Spec::OPTIONAL
+    };
+    c.field(list, "approved", &lw, Type::Str, approval.pattern(date));
 }
 
 fn check_firmware_updates(c: &mut Checker, d: &Value, w: &str, receivers: &Dict<&Value>) {

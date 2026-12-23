@@ -19,6 +19,7 @@ pub mod lighting_memory;
 pub mod options;
 pub mod presets;
 pub mod protocol;
+pub mod receiver;
 pub mod registry;
 pub mod routes;
 pub mod session;
