@@ -4,8 +4,8 @@
 # Output: macos/dist/Squire-<version>.zip and a .sha256 file.
 # Needs Xcode, XcodeGen (brew install xcodegen) and rustup (the Rust core is built by Xcode's "Build Rust core"
 # phase, rust/scripts/build-macos-lib.sh). Usage: ./scripts/build-release.sh
-# BUILD_SUFFIX (optional, set by CI for pull requests) only changes the file name:
-#   Squire-0.2.1+pr4.20261112.d293e5d.zip
+# BUILD_SUFFIX (optional, set by CI for a run by hand: the build id) only changes the file name:
+#   Squire-0.2.1+main.20261112.d293e5d.zip
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

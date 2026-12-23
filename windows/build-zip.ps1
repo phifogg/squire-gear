@@ -4,7 +4,7 @@
 # The Windows App Runtime the settings window needs is not in it (docs/windows.md).
 #
 # The build id (squire --version, the tray's About, the exes' product version and the file name) is BUILD_SUFFIX if
-# set (CI: pr<N>.<date>.<sha7> for pull requests; set but empty on a release tag = none), else tools/build-id.sh
+# set (CI: set but empty on a release tag = none), else tools/build-id.sh
 # (<branch>.<date>.<sha7>[.dirty]; nothing at the release tag), like linux/build-packages.sh.
 #
 # Needs: the MSVC Rust toolchain (rust/rust-toolchain.toml), the Visual Studio Build Tools (C++, Windows SDK: the

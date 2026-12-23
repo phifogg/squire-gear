@@ -8,7 +8,7 @@
 # SQUIRE_BIN + ARCH (CI): pack a binary built elsewhere, e.g. SQUIRE_BIN=bins/arm64/squire ARCH=arm64.
 # Every build that is not a release carries a build id as semver build metadata, in the package version and in
 # `squire --version` and the About window (SQUIRE_BUILD, when this script builds the binary): BUILD_SUFFIX if set
-# (CI: pr<N>.<date>.<sha7> for pull requests, empty for a release
+# (CI: empty for a release
 # tag; the CLI built with the same SQUIRE_BUILD), else tools/build-id.sh (<branch>.<date>.<sha7>[.dirty]; nothing at the release tag):
 #   0.7.0+main.20261216.d377f95 -> squire-gear_0.7.0+main.20261216.d377f95-1_amd64.deb
 # KEEP_DIST=1 keeps linux/dist (CI packs amd64, then arm64 into the same folder).
