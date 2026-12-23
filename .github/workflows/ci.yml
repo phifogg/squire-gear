@@ -30,7 +30,7 @@ jobs:
   rust:
     strategy:
       matrix:
-        # Windows: the core, the OS layer and the CLI (docs/windows.md, spike W-A); no tray yet
+        # Windows: also the tray and the settings window (docs/windows.md); elsewhere only their portable parts
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:

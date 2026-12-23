@@ -4,13 +4,16 @@
 
 use std::ptr::{null, null_mut};
 
-use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, ERROR_SUCCESS};
+use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, ERROR_SUCCESS, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Registry::{
     RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ,
     RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
 };
 use windows_sys::Win32::System::SystemInformation::GetLocalTime;
-use windows_sys::Win32::System::Threading::CreateMutexW;
+use windows_sys::Win32::System::Threading::{
+    CreateEventW, CreateMutexW, OpenEventW, OpenMutexW, SetEvent, WaitForSingleObject, EVENT_MODIFY_STATE, INFINITE,
+    SYNCHRONIZATION_SYNCHRONIZE,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, MessageBoxW, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND,
 };
@@ -125,10 +128,66 @@ pub fn light_taskbar() -> bool {
     r == ERROR_SUCCESS && data == 1
 }
 
+/// The running tray's mutex: it exists as long as the tray's process.
+fn tray_mutex() -> String {
+    format!("Local\\{APP_ID}.tray")
+}
+
+/// The event `squire-tray --quit` sets.
+fn quit_event() -> String {
+    format!("Local\\{APP_ID}.tray.quit")
+}
+
+/// Call `quit` once another process asks this tray to end (`quit_running`).
+pub fn on_quit_request(quit: impl FnOnce() + Send + 'static) {
+    std::thread::spawn(move || {
+        let name = wide(&quit_event());
+        // SAFETY: a NUL-terminated name; an auto-reset event, never closed (it lives as long as the tray).
+        let asked = unsafe {
+            let event = CreateEventW(null(), 0, 0, name.as_ptr());
+            !event.is_null() && WaitForSingleObject(event, INFINITE) == WAIT_OBJECT_0
+        };
+        if asked {
+            quit();
+        }
+    });
+}
+
+/// Whether a tray runs in this user session.
+fn tray_runs() -> bool {
+    let name = wide(&tray_mutex());
+    // SAFETY: a NUL-terminated name; the handle is closed at once, so it does not keep the mutex alive.
+    unsafe {
+        let mutex = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, name.as_ptr());
+        !mutex.is_null() && CloseHandle(mutex) != 0
+    }
+}
+
+/// End the running tray and wait until its process is gone; true when none runs (any more).
+pub fn quit_running() -> bool {
+    let name = wide(&quit_event());
+    // asked again on every turn: a tray that is just starting may not have its event yet
+    for _ in 0..100 {
+        if !tray_runs() {
+            return true;
+        }
+        // SAFETY: a NUL-terminated name; the handle is checked and closed.
+        unsafe {
+            let event = OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr());
+            if !event.is_null() {
+                SetEvent(event);
+                CloseHandle(event);
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    false
+}
+
 /// True for the first tray of this user session, false when one already runs. The mutex lives until the process
 /// ends.
 pub fn first_instance() -> bool {
-    let name = wide(&format!("Local\\{APP_ID}.tray"));
+    let name = wide(&tray_mutex());
     // SAFETY: a NUL-terminated name; the handle is deliberately never closed.
     let handle = unsafe { CreateMutexW(null(), 0, name.as_ptr()) };
     // SAFETY: reads this thread's last error, set by CreateMutexW.

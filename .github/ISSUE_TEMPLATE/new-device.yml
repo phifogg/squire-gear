@@ -52,6 +52,7 @@ body:
       options:
         - Linux
         - macOS
+        - Windows
     validations:
       required: true
 
@@ -59,7 +60,7 @@ body:
     id: os_version
     attributes:
       label: OS version and desktop
-      placeholder: Ubuntu 26.04, GNOME 50 / macOS 26.1
+      placeholder: Ubuntu 26.04, GNOME 50 / macOS 26.1 / Windows 11 25H2
     validations:
       required: true
 
@@ -82,6 +83,7 @@ body:
 
         - Linux: `squire --list`
         - macOS: `Squire.app/Contents/Helpers/squire --list` (Squire.app in `~/Applications` or `/Applications`), or `cargo run -q -p squire-cli -- --list` from `rust/` in a checkout
+        - Windows (PowerShell): `& "$env:LOCALAPPDATA\Programs\Squire\squire.exe" --list`, or `.\squire.exe --list` in the unzipped folder
       render: text
     validations:
       required: true

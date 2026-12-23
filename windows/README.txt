@@ -14,6 +14,7 @@ squire.exe           the command line tool (battery levels, settings reads, --li
 
 Start
 -----
+Installed with the setup program: start Squire from the Start menu and go on with step 2. From the zip:
 1. Unzip the folder somewhere it can stay, for example %LOCALAPPDATA%\Programs\Squire.
 2. Start squire-tray.exe. Windows 11 first puts new tray icons in the hidden area (the ^ next to the
    clock); drag the shield onto the taskbar to keep it visible.
@@ -23,7 +24,7 @@ Start
 Settings window
 ---------------
 It needs Windows 11 and Microsoft's Windows App Runtime 2 (2.6.4 or newer, x64). Many PCs have it already. If it is
-missing, the window says so and offers Microsoft's download page. Or install it in a terminal:
+missing, the setup program and the window say so and offer Microsoft's download page. Or install it in a terminal:
   winget install -e --id Microsoft.WindowsAppRuntime.2
 The tray and squire.exe do not need it and also run on Windows 10.
 
@@ -37,7 +38,9 @@ connected device (no charging state over Bluetooth) and never sends anything to 
 
 Remove
 ------
-Turn off "Launch at login" in the menu, choose Quit, delete the folder. Squire's own files are in
+Installed: close the settings window, then Windows Settings > Apps > Squire > Uninstall.
+From the zip: turn off "Launch at login" in the menu, choose Quit, delete the folder.
+Squire's own files stay in
 %LOCALAPPDATA%\squire-gear and %APPDATA%\squire-gear; its notification name in
 HKEY_CURRENT_USER\Software\Classes\AppUserModelId\io.github.phifogg.Squire.
 

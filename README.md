@@ -11,23 +11,23 @@ Like a squire looking after a knight's blades, it keeps an eye on your Falchion 
 ⌨ 78%⚡︎  🖱 77%
 ```
 
-| macOS | Linux (GTK 4 and libadwaita) |
-|---|---|
-| ![Settings window on macOS: per-key colours on the Falchion RX Low Profile](docs/screenshots/keyboard-per-key.png) | ![Settings window on Linux: per-key colours on the Falchion RX Low Profile](docs/screenshots/linux/keyboard-per-key.png) |
-| ![Mouse settings on macOS: Keris II Origin with logo, scroll wheel and side light](docs/screenshots/mouse-settings.png) | ![Mouse settings on Linux: Keris II Origin with logo, scroll wheel and side light](docs/screenshots/linux/mouse-settings.png) |
-| ![Keyboard lighting on macOS: raindrop with two colours and a background colour](docs/screenshots/keyboard-lighting.png) | ![Keyboard lighting on Linux: raindrop with two colours and a background colour](docs/screenshots/linux/keyboard-lighting.png) |
+| macOS | Linux (GTK 4 and libadwaita) | Windows 11 (WinUI 3) |
+|---|---|---|
+| ![Settings window on macOS: per-key colours on the Falchion RX Low Profile](docs/screenshots/keyboard-per-key.png) | ![Settings window on Linux: per-key colours on the Falchion RX Low Profile](docs/screenshots/linux/keyboard-per-key.png) | ![Settings window on Windows: per-key colours on the Falchion RX Low Profile](docs/screenshots/windows/keyboard-per-key.png) |
+| ![Mouse settings on macOS: Keris II Origin with logo, scroll wheel and side light](docs/screenshots/mouse-settings.png) | ![Mouse settings on Linux: Keris II Origin with logo, scroll wheel and side light](docs/screenshots/linux/mouse-settings.png) | ![Mouse settings on Windows: Keris II Origin with logo, scroll wheel and side light](docs/screenshots/windows/mouse-settings.png) |
+| ![Keyboard lighting on macOS: raindrop with two colours and a background colour](docs/screenshots/keyboard-lighting.png) | ![Keyboard lighting on Linux: raindrop with two colours and a background colour](docs/screenshots/linux/keyboard-lighting.png) | ![Keyboard lighting on Windows: raindrop with two colours and a background colour](docs/screenshots/windows/keyboard-lighting.png) |
 
-Per-key colours, mouse lights / DPI / sensor / power, and keyboard lighting effects: the same window on both, and on Windows 11.
+Per-key colours, mouse lights / DPI / sensor / power, and keyboard lighting effects: the same window on all three.
 
 ## Features
 
 - Battery percentage and charging state for keyboard and mouse
 - Works through the **ROG Omni receiver**, so both devices can share one dongle, and over the
   **USB cable**; a device on the cable is picked up automatically
-- Battery level also when a device is paired directly over **Bluetooth** (new in 0.5, macOS and Linux;
+- Battery level also when a device is paired directly over **Bluetooth** (new in 0.5;
   the standard Bluetooth battery value; no charging state and no settings over Bluetooth)
 - Menu bar item plus a popover with battery bars, connection and warning level; optionally only
-  the shield icon without percentages
+  the shield icon without percentages. On Windows a shield in the tray, with the levels in its tooltip and menu
 - **Low-battery notification:** one notification per device when it reaches the warning
   level configured on the device itself, reset after charging
 - Optional launch at login
@@ -36,7 +36,7 @@ Per-key colours, mouse lights / DPI / sensor / power, and keyboard lighting effe
   stages (value, colour, active stage, number of stages), polling rate, surface (mouse pad
   preset), lift-off distance, angle snapping and tuning, the auto power-off time and the
   low-battery warning level
-- **Keyboard settings** (Falchion RX Low Profile, new in 0.4, Linux and macOS): all ten
+- **Keyboard settings** (Falchion RX Low Profile, new in 0.4): all ten
   lighting effects of Armoury Crate (static, breathing, colour cycle, reactive, rainbow, ripple,
   starry night, quicksand, current, raindrop) with brightness, speed and the effect's own options
   (one or two colours or random, background colour, gradient presets, direction, thickness), lighting
@@ -57,17 +57,17 @@ Per-key colours, mouse lights / DPI / sensor / power, and keyboard lighting effe
   when none is connected (new in 0.5)
 - Opens only vendor-defined HID collections, never the regular keyboard or mouse input
 - No Python, Homebrew or SwiftBar needed: one app on macOS, one binary (`squire`) on Linux, which needs only
-  GTK 4 and libadwaita (Ubuntu ships both by default)
+  GTK 4 and libadwaita (Ubuntu ships both by default), an installer without admin rights on Windows
 
 ## Status
 
 Version 0.10.0, tested on macOS and on Ubuntu 26.04 with GNOME with a Falchion RX Low Profile and a
 Keris II Origin, through the Omni receiver and over the USB cable. Every setting the window offers is
 confirmed on both devices: written, read back and saved. Over Bluetooth, the battery level of both
-devices is confirmed on both systems.
+devices is confirmed on macOS, Linux and Windows.
 
-The macOS app (since 0.7), the `squire` command line tool and the Linux top bar app and settings
-window (since 0.8) share one core written in Rust. On Linux the top bar app and the window are
+The macOS app (since 0.7), the `squire` command line tool, the Linux top bar app and settings
+window (since 0.8) and the Windows app share one core written in Rust. On Linux the top bar app and the window are
 written in Rust too and built into the `squire` binary (since 0.10). The Linux packages (amd64 and
 arm64) are installed and started on Debian 13, Ubuntu 24.04 and 26.04 and Fedora for every release;
 arm64 and Fedora are not tested with the devices. Ubuntu 22.04 and Debian 12 are not supported since
@@ -77,15 +77,16 @@ The warning level for the low-battery notification is read from the device, so i
 made in Squire or Armoury Crate. If a reply carries no plausible level, 20 % is used; a level of
 "never" turns the notification off.
 
-Windows (new, not in a release yet): a tray app with the battery levels, the low-battery notification
-and Bluetooth battery, the settings window (Windows 11) and the `squire` command line tool. Tested on Windows 11
-with both devices through the Omni receiver, over the USB cable and over Bluetooth, with Armoury Crate
-running next to it.
+**Windows is new** and comes with the first release after 0.10.0: a tray app with the battery levels, the
+low-battery notification and Bluetooth battery, the settings window (Windows 11), the `squire` command line
+tool and an installer. Tested on Windows 11 with both devices through the Omni receiver, over the USB cable and
+over Bluetooth, with Armoury Crate running next to it.
 
 Not tested yet:
 
 - Other ROG keyboards and mice. They may work if they use the same protocol, but the
   device IDs are not included.
+- Windows 10 (tray and command line tool only), and Windows on Arm.
 - Linux: desktops other than GNOME (KDE Plasma should work, it supports the same tray
   protocol).
 
@@ -213,26 +214,42 @@ sudo rm /etc/udev/rules.d/70-squire-gear.rules
 ### Windows
 
 Windows 11, x64: battery levels in the tray and the settings window. On Windows 10 the tray and the command
-line tool only.
+line tool only (not tested). Releases up to 0.10.0 have no Windows files.
 
-1. Download `Squire-<version>-windows-x64.zip` from the
-   [latest release](https://github.com/phifogg/squire-gear/releases/latest) and unzip it somewhere it
-   can stay, for example `%LOCALAPPDATA%\Programs\Squire`.
-2. Start `squire-tray.exe`. Windows 11 first puts new tray icons in the hidden area (the **^** next to
+1. Download `Squire-<version>-windows-x64-setup.exe` from the
+   [latest release](https://github.com/phifogg/squire-gear/releases/latest) and run it. It installs for your
+   user only and needs no admin rights.
+2. Start **Squire** from the Start menu. Windows 11 first puts new tray icons in the hidden area (the **^** next to
    the clock); drag the shield onto the taskbar to keep it visible.
 3. **Launch at login** in its menu starts it with Windows; **Settings…** opens the settings window.
 
+The menu also has both devices with battery level, connection and warning level, **Notify when low**, a **Debug**
+submenu (notification state, last update, test notification), **Refresh now**, **About Squire** and **Quit**.
+Squire reads the devices every 60 seconds.
+
 **The settings window needs Microsoft's Windows App Runtime 2** (2.6.4 or newer). Many PCs have it already.
-If it is missing, the window says so and offers Microsoft's
+If it is missing, the installer and the window say so and offer Microsoft's
 [download page](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads); or run
 `winget install -e --id Microsoft.WindowsAppRuntime.2`. The tray does not need it.
 
 **The files are not signed**, so SmartScreen may say "Windows protected your PC" on the first start:
 click **More info**, then **Run anyway**. No driver or admin rights are needed, and Armoury Crate can
-keep running. `squire.exe` in the same folder is the command line tool (`squire --help`).
+keep running. You can compare `Get-FileHash <file>` (PowerShell) with the `.sha256` file on the release page.
+
+`squire.exe` in the installed folder is the command line tool. The installer does not add it to `PATH`:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Squire\squire.exe" --help
+```
+
+Without installing: unzip `Squire-<version>-windows-x64.zip` somewhere it can stay and start `squire-tray.exe`.
+
+To uninstall: close Squire's settings window, then **Settings → Apps** in Windows (a running tray is
+ended for you). Squire's settings stay in `%LOCALAPPDATA%\squire-gear` and `%APPDATA%\squire-gear`; delete these folders to remove them too.
 
 Build from source: the Rust toolchain (MSVC) and the Visual Studio Build Tools (C++), then
-`powershell -File windows/build-zip.ps1` (writes `windows/dist/`).
+`powershell -File windows/build-zip.ps1`, or `windows/build-installer.ps1` for zip and installer (needs
+[Inno Setup](https://jrsoftware.org/isinfo.php) 6.7). Both write to `windows/dist/`.
 
 ## Alternative: command line and SwiftBar
 
@@ -258,7 +275,8 @@ asks. The menu bar text is orange below 30 %, red below 15 %, and a dash when a 
 off. Up to 0.8.0 the plugin ran a Python copy with its own environment; `install.sh` names its
 leftover files and how to remove them.
 
-Command line (on Linux: `squire` from the packages, `~/.local/bin/squire` after `linux/install.sh`):
+Command line (on Linux: `squire` from the packages, `~/.local/bin/squire` after `linux/install.sh`; on Windows
+`squire.exe`, see [Windows](#windows)):
 
 ```sh
 SQUIRE="$HOME/Applications/Squire.app/Contents/Helpers/squire"   # or .../squire-gear/bin/squire
@@ -288,13 +306,16 @@ squire --set-kb-keys all=000000         # all keys off
 | Problem | Fix |
 |---|---|
 | macOS says the app is from an unidentified developer or "damaged" | Not notarized yet: see [Installation](#installation) |
-| No devices found | Check that the receiver (`pid=1ace`) or the cable-connected device appears (`squire --list`; on macOS `Squire.app/Contents/Helpers/squire --list`); plug the receiver directly into the Mac |
+| No devices found | Check that the receiver (`pid=1ace`) or the cable-connected device appears (`squire --list`; on macOS `Squire.app/Contents/Helpers/squire --list`, on Windows `squire.exe --list` in the installed folder); plug the receiver directly into the computer |
 | A device always shows a dash | Move it and refresh; keyboard and mouse do not answer while asleep |
-| No low-battery notification | System Settings → Notifications: allow Squire (or SwiftBar for the plugin) |
+| No low-battery notification | System Settings → Notifications: allow Squire (or SwiftBar for the plugin). Windows: Settings → System → Notifications, and **Debug → Send test notification** in the tray menu |
 | macOS: `open … failed` in `--debug` | System Settings → Privacy & Security → **Input Monitoring**: allow Terminal or SwiftBar |
 | Linux: "No access: install the udev rule" | Run `./linux/install.sh` again and allow the udev rule, then re-plug the receiver |
 | Linux: no icons in the top bar | GNOME needs the AppIndicator extension (`gnome-extensions list --enabled` should show `ubuntu-appindicators@ubuntu.com`) |
 | Linux: app does not start from the VS Code snap terminal | Squire cleans the snap environment itself; if it still fails, start it from the app grid |
+| Windows: no icon in the tray | It is behind the **^** next to the clock; drag it onto the taskbar |
+| Windows: the settings window does not open | It needs Windows 11 and the Windows App Runtime 2: see [Windows](#windows) |
+| Windows: setup or uninstall says Squire is running | Close the settings window; the tray is ended by itself |
 
 ## Protocol
 
@@ -314,7 +335,8 @@ Over Bluetooth (keyboard `pid 1b08`, mouse `pid 1c0f`) the devices expose no ven
 HID collection, so these queries cannot be sent. Squire reads the standard GATT Battery
 Level (service `180F`, characteristic `2A19`) instead and never writes anything over Bluetooth:
 on macOS through CoreBluetooth, on Linux from BlueZ (`org.bluez.Battery1`, which BlueZ fills from
-`2A19` itself; Squire asks `bluetoothd` over D-Bus with `busctl` and sends nothing to the device).
+`2A19` itself; Squire asks `bluetoothd` over D-Bus with `busctl` and sends nothing to the device),
+on Windows from the level Windows keeps for a connected device (`DEVPKEY_Bluetooth_Battery`).
 
 [`protocol.json`](protocol.json) contains real replies captured from the hardware, including
 both charging states and both connection types. The Rust and Swift tests run against them.
@@ -328,7 +350,8 @@ captures above. G-Helper is GPL-3.0; this project uses only those protocol facts
 No hardware needed:
 
 ```sh
-cd rust && cargo test         # Rust core: devices.json, protocol.json captures, golden vectors, packaging
+cd rust && cargo test         # Rust core: devices.json, protocol.json captures, golden vectors, packaging;
+                              # also the logic of the Windows tray and window, on every system
 cd rust && cargo test -p squire-gtk   # Linux tray and window logic (needs libgtk-4-dev, libadwaita-1-dev)
 tools/check-version.sh        # one version everywhere
 cd macos && swift test        # the Mac window's logic, on what the core gives (tests/golden/ui.json)
@@ -340,6 +363,7 @@ cd macos && swift test        # the Mac window's logic, on what the core gives (
 - Desktop widget (WidgetKit)
 - Battery history log
 - Notarized builds, depending on interest
+- Windows: winget package, signed files, Arm build
 - Linux: Waybar/Polybar module using `--json`, a PPA for automatic updates
 - Other ROG devices: see [CONTRIBUTING.md](CONTRIBUTING.md#reporting-a-new-device) for how to report one
 
