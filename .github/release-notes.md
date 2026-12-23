@@ -14,7 +14,7 @@ The battery display only reads. The settings window (mouse and keyboard) writes 
 xattr -dr com.apple.quarantine /Applications/Squire.app
 ```
 
-Verify the download: `shasum -a 256 -c Squire-{{VERSION}}.zip.sha256`
+Verify the download (with `SHA256SUMS` in the same folder): `shasum -a 256 -c SHA256SUMS --ignore-missing`
 
 ## Install on Linux
 Tested on Ubuntu 26.04 with GNOME.
@@ -26,7 +26,7 @@ sudo dnf install ./squire-gear-{{VERSION}}-1.x86_64.rpm      # Fedora (arm64: .a
 
 Then start **Squire** from the app grid. On Fedora, GNOME needs the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/) for the top bar icon. Ubuntu enables it by default.
 
-Verify the download: `sha256sum -c squire-gear_{{VERSION}}-1_amd64.deb.sha256`
+Verify the download (with `SHA256SUMS` in the same folder): `sha256sum -c SHA256SUMS --ignore-missing`
 
 ## Install on Windows
 1. Download `Squire-{{VERSION}}-windows-x64-setup.exe` and run it (for your user only, no admin rights). Or without installing: unzip `Squire-{{VERSION}}-windows-x64.zip` somewhere it can stay and start `squire-tray.exe`.
@@ -36,7 +36,7 @@ Verify the download: `sha256sum -c squire-gear_{{VERSION}}-1_amd64.deb.sha256`
 
 The settings window needs Windows 11 and Microsoft's **Windows App Runtime 2**. Many PCs have it already; if not, the installer and the window offer the download page, or run `winget install -e --id Microsoft.WindowsAppRuntime.2`.
 
-Verify the download (PowerShell): `Get-FileHash Squire-{{VERSION}}-windows-x64-setup.exe` and compare it with the `.sha256` file.
+Verify the download (PowerShell): `Get-FileHash Squire-{{VERSION}}-windows-x64-setup.exe` and compare it with its line in `SHA256SUMS`.
 
 ## Command line
 `squire` (battery levels, `--settings`, `--keyboard-settings`, `--set-...`, `--check-firmware`; `squire --help`) is the same tool everywhere: `/usr/bin/squire` on Linux, `Squire.app/Contents/Helpers/squire` on macOS, `squire.exe` in the installed folder or the zip on Windows.

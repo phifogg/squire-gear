@@ -135,14 +135,19 @@ capability. The layers live in Rust (squire-core + squire-io); squire-gtk and Sq
    The "vendor collections only" and timeout rules live here.
 2. **Route**: how one device is reached (transport, PID, interface, report ID). Priority cable, Omni, Bluetooth;
    the Omni is a receiver several routes go through. Report IDs and packet lengths come only from the `Target`.
+   Several models can share a report ID on one receiver: a receiver path is used for a model only if the
+   receiver's pair list (devices.json `receivers[].pair_list`, read once per call, squire-core receiver.rs) holds
+   its `paired_pid`; an unreadable list = tried as before. On Windows the list goes to the receiver's own
+   collection (COL01), found by the path's instance.
 3. **Protocol**: ASUS v2 framing once: echo search, provisional `ff aa`, exchange, write_verified, save only on a
    match. Multi-chunk writes (each chunk echoed before the next), non-echo acks (`c0 81` -> `c0 82`), reads a write
    depends on made in the same session right before it (`12 06`, `12 04 03`). Echo match length per command:
    devices.json `"echo"` (default: the whole read incl. sub-command, 2 bytes of a write; lighting 4).
 4. **Model = data**: devices.json (built into the Rust core, which checks it). "confirmed" commands are sent;
    "untested" ones (from a source, `"source": "g-helper"`) too, writes only once the user accepted untested writes
-   for that model (`Sessions::accept_untested`, checked in `Sessions::exchange`); the rest only run as --dry-run. The model id (`keris-ii-origin`) keys all state and UI (targets, batteries, sessions,
-   capability maps, readers, SettingsStore); `kind` is only for icons and wording.
+   for that model (`Sessions::accept_untested`, checked in `Sessions::exchange`); the rest only run as --dry-run.
+   The model id (`keris-ii-origin`) keys all state and UI (targets, batteries, sessions, capability maps, readers,
+   SettingsStore); `kind` is only for icons and wording.
 5. **Capabilities = code**: one module per capability (battery, profile, led_zones, dpi, polling, sensor, surface,
    power, kb_profile, kb_layout, kb_lighting, kb_sleep, kb_warning, per_key) with reads, parser, builders, byte
    check, read-back Change. A device's write allowlist = confirmed prefix + the owning capability's `allows()`
@@ -207,6 +212,8 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   Unsaved changes live in RAM and are lost at off/on.
 - Approved reads: keyboard `12 01`, `12 00`, `12 12`; mouse `12 07`, `12 00`, `12 04 00`, `12 04 02`, `12 04 03`,
   `12 03 00..02`, `12 06`.
+  Omni receiver (report ID 01, its own collection): `a0 00 00` = paired devices (approved 2026-12-23,
+  protocol.json `receiver.pair_list`). Untested models: see the rule above.
 - Approved + confirmed mouse writes (sources: G-Helper facts, Armoury Crate captures in protocol.json `mouse_writes`):
   - LED zone `51 28 <zone> 00 <mode> <brightness %> <r g b> 00 00 00` (modes 00 static, 01 breathing, 02 cycle,
     04 react, 06 battery, f0 off). No LED speed (byte [11] is ignored by the Keris; AC has none either).
@@ -302,6 +309,7 @@ Error reply `ff aa` = asleep / unsupported (also on the Omni path while the devi
 |---|---|---|
 | Keyboard (02) | `12 01` | [5] battery %, [6] sleep code, [8] charging (01), [9] warning % (00 = never), [11..12] LE mV (00 00 while charging via Omni) |
 | Mouse (03) | `12 07` | [4] battery %, [5] power-off code, [6] warning %, [7..8] LE mV, [9] charging (01) |
+| Omni itself (01) | `a0 00 00` | [2] paired devices, slots from [4]: LE16 pid (1b06 Falchion RX LP, 1c0e Keris II Origin), report ID, ? (04/05); 00 00 ends |
 
 Sleep / power-off code 00..04 = 1/2/3/5/10 min, ff never (both devices).
 Mouse settings (Keris II Origin; libratbag SETTINGS_V2/LED_V2 + G-Helper, captures in `mouse_settings`):
@@ -422,7 +430,8 @@ check for the Keris + its Omni); details in git history and PRs.
 
 ## Release
 Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml` (tests + builds on macOS, Linux and Windows) and creates a
-**draft** release with fourteen files (Mac zip, .deb and .rpm for amd64 and arm64, the Windows zip and installer, each + .sha256), after every Linux
+**draft** release with eight files (Mac zip, .deb and .rpm for amd64 and arm64, the Windows zip and installer, and one SHA256SUMS
+made from the build scripts' .sha256 files; GitHub lists 10 files before "Show all"), after every Linux
 package was installed and run on Debian 13, Ubuntu 24.04 / 26.04 and Fedora, the window included (job `install`). The owner writes "What's new" and publishes;
 never publish the draft unless asked.
 ```sh

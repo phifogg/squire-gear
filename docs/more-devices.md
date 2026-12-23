@@ -1,0 +1,162 @@
+# More devices (plan for 0.12)
+
+Status: decided 2026-12-23 (see Owner decisions), Omni pair list captured; nothing else built. Source: G-Helper `app/Peripherals` at commit `ddece35` (2026-12-08), read for
+device facts only (names, PIDs, interface, report ID, ranges, feature flags), never code. G-Helper is GPL-3.0; the
+question to Serge / IceStormNG (https://github.com/seerge/g-helper/discussions/6432, 2026-12-16) has no reply yet.
+
+## What G-Helper has
+
+40 mouse classes, 7 keyboard files (about 40 keyboard variants), headsets (out of scope). Each model is a class with
+a constructor (PID, interface, report ID, wireless) and flags (`HasXYDPI`, `MaxDPI`, zones, polling rates, ...).
+What decides whether a model is *data only* for Squire: does its class override packet builders or parsers? If
+not, it speaks the same dialect as the Keris II Origin (`12 07`, `12 00`, `12 04 xx`, `12 03 zz`, `12 06`,
+`51 28`, `51 31`, `51 35`, `51 37`, `50 03`).
+
+Two facts Squire does not have yet:
+
+- **Which device is on an Omni.** Seven mouse models and five keyboards reach the Omni (`1ace`) on the same report
+  IDs (03 mouse, 02 keyboard), so the PID alone does not say which model it is. G-Helper sends `01 a0 00 00` on
+  the receiver's own collection (report ID 01) and reads 4-byte slots from reply [4] on (our offsets): LE16
+  logical PID + 2 bytes, until 00 00. Our devices should show `0e 1c` (Keris II Origin) and `06 1b` (Falchion RX
+  LP, the PID Armoury Crate uses too). Approved and captured 2026-12-23 (protocol.json `receiver.pair_list`):
+  `a0 00 | 02 00 | 06 1b 02 04 | 0e 1c 03 05 | 00 ..`: [2] number of devices, each slot = LE16 PID, the report ID
+  the device is reached on (02 / 03), one unknown byte. So the slot gives the route directly.
+- **"Booster" (8 kHz polling via the Omni)**: `03 7d 20 02`, reply [4] == 01. Also new; not needed for 0.12.
+
+G-Helper quirks to keep in mind:
+
+- It reads a zone at its position in the model's zone list (`12 03 <i>`) but writes the enum value (`51 28
+  <zone>`: 00 logo, 01 wheel, 02 underglow). Same for Logo/Wheel/Side in that order; different for a mouse with
+  only a wheel zone (read `12 03 00`, write `51 28 01`). devices.json can express this (read command and write
+  index per zone), but which one is right needs a user with the device.
+- Its keyboard lighting packet differs from Armoury Crate's for our Falchion (`[7]` colour mode, `[9]` 02 vs our
+  `00 ff ff`), and its keyboard warning write `51 37` is wrong for the Falchion RX LP. Keyboard writes from
+  G-Helper are not trustworthy without a capture.
+- DPI encoding is `(dpi - step) / step` with the model's step (100 on TUF M4, 1 on Harpe II Extreme). Squire's
+  core assumes 50.
+
+## Tiers
+
+### A: same dialect, XY DPI + stage colours (data only, plus Omni identification)
+
+| Model | Wired | Own dongle | Omni slot PID | Max DPI | Polling | Zones | Notes |
+|---|---|---|---|---|---|---|---|
+| Keris II Origin KJP | 1d4c i0 | - | 1d4e | 42000 | 125-1000 | logo, wheel, side | identical to ours |
+| Keris II Ace | 1b16 i0 | - | 1b1a / 1b18 | 42000 | 125-1000 (8k booster) | logo | |
+| Harpe Ace Mini | 1b63 i0 | - | 1b65 | 42000 | 125-1000 (booster) | wheel | zone quirk |
+| Harpe Ace Aim Lab | 1a92 i0 | 1a94 i0 | 1a94 | 36000, min 50 | 125-1000 (booster) | wheel | angle -30..30 step 1; accel/decel (new) |
+| Harpe Ace Extreme | 1b67 i0 | - | 1b68 / 1b69 | 42000 | as Aim Lab | wheel | |
+| Harpe II Ace | 1c69 i0 | 1ad0 i2 col03, rid 03 | - | 42000 | 125-8000 | wheel | own receiver 1ad0 (new receiver entry); motion sync (new) |
+| Gladius III Aimpoint | 1a70 i0 | 1a72 i0 | 1a72 | 36000 | 125-1000 (booster) | logo, wheel, side | |
+| Gladius III Aimpoint EVA-02 | 1b0a i0 | 1b0c i0 | - | 36000 | 125-1000 | logo | |
+| Keris Wireless Aimpoint | 1a66 i0 | 1a68 i0 | 1a68 / 1a6a | 36000 | 125-1000 (booster) | logo | |
+| Strix Impact III Wireless | - | - | 1ad7 | 36000 | 125-1000 | wheel | Omni only |
+| Chakram X | 1a18 i0 | 1a1a i0 | - | 36000 | 250-1000, wired to 8000 | logo, wheel, side | joystick not covered |
+
+Wired report length 64 for the Omni-era models (G-Helper `USBPacketSize` 64), 65 otherwise. Each needs a devices.json
+entry, maybe its rates and the receivers; no capability code except the Omni lookup.
+
+### B: same dialect, small core changes
+
+Non-XY DPI (`12 04 00`, 2 bytes per stage) and/or no stage colours (DPI write without RGB), DPI step != 50, brightness
+0..4: Gladius III (wireless 197f / wired 197d / plain 197b), Spatha X (1979 / 1977), Strix Impact III (1a88),
+TUF M4 Air (1a03), TUF M4 Wireless (19f4, CN 1a8d), TX Gaming Mini (1af5 / 1af3), TUF Mini Miku (1c57 / 1c56), Harpe
+Mini Core (1c8f), ProArt MD200 (1a24 i2) / MD301 (1cd3 i3 / 1cd5), Strix Evolve (185b). Core: DPI params `xy`,
+`colors`, `step`; LED `max_brightness`.
+
+### C: own dialect (overridden packets, code per variant; not for 0.12)
+
+Chakram (18e5 / 18e3), Chakram Core (1958), Gladius II family (1877, 1845, 18cd, 18b1, 18a0, 18dd), Keris (1960,
+195c, 195e, 1a59, 1a57), Pugio (1846), Pugio II (1908 / 1906), Strix Carry (18b4), Strix Impact (1847), Strix Impact
+II (18e1, 1956, 19d2, wireless 1949 / 1947), TUF M3 (1910, Gen II 1a9b), TUF M5 (1898), Balteus (1891 / Qi),
+Bulwark Dock (1c7f), Strix Arion. Battery-only might be possible for some (battery parser variants), later.
+
+### Keyboards: battery first, settings later
+
+Same `12 01` / `12 00` reads; battery at our [5] (original Falchion: [10], already in our `percent` list).
+
+| Model | Wired | Own dongle | Omni slot PID | Battery |
+|---|---|---|---|---|
+| Azoth | 1a83 i1 | 1a85 i1 | 1a85 | yes |
+| Azoth Extreme / SE | 1b3f / 1cef i1 | - | 1b42 / 1cf1 | yes |
+| Azoth X | 1c24 i1 | 1c25 | - | yes |
+| Strix Scope II 96 (RX) | 1aae (1b78) i1 | - | 1ab0 (1b7a) | yes |
+| Strix Scope RX TKL Wireless | 1a05 | 1a07 | - | yes |
+| Falchion (original) | 193c i1 | 193e i1 | - | yes, [10] |
+| Falchion Ace / Ace HFX / Ace 75 HE | 1a64 / 1b7e / 1c7d | - | - | no |
+| Strix Flare (II), Strix Scope (II, RX), Claymore II, TUF K1/K3, TX 98 | various | - | - | no (wired lighting only) |
+
+For 0.12: battery (tray + low-battery warning) and the profile read. Sleep / warning / lighting writes stay
+unconfirmed until a user captures Armoury Crate or confirms them; the keyboard drawing and per-key layout are the
+Falchion's (other keyboards get the plain stage).
+
+## Safety net: tested status per feature
+
+Today a command is `confirmed` (sent) or `unconfirmed` (dry-run only). Proposal: a third status.
+
+- `confirmed`: checked on the device (by the owner or by a user's report). Sent.
+- `untested` (new): same bytes as a confirmed command of another model, from a source (G-Helper). **Reads** are sent
+  (battery in the tray, settings shown). **Writes** are sent only after the user accepted the untested-device
+  notice for that model.
+- `unconfirmed`: dry-run only, as today.
+
+A command keeps `"source": "g-helper"` and, once confirmed by a user, `"confirmed_by": "#<issue>"`. The status is per
+command, so a device can be tested for battery and DPI and untested for lighting; each capability shows the status
+of its commands.
+
+What the user sees:
+
+- Device page: a banner "Untested device. Squire knows this model from G-Helper's data, but nobody has checked it
+  with Squire yet. Reading is safe; changing settings is at your own risk." plus a "Report…" button. Features that are
+  tested on this model are marked as such.
+- First Apply that contains an untested write: a dialog ("This setting was never tested on <model>. Squire checks
+  every write by reading it back, but an untested write could leave the device in a wrong state until you reset
+  it.") with "Write anyway" / "Cancel" and "Don't ask again for this device", stored per model id in
+  state_dir()/untested.json (every platform, the Mac too).
+- CLI: a write with an untested command is refused unless `--untested` is given; `--list` / `--debug` print the
+  status per feature.
+- Saves (`50 03`, `50 55`) of an untested model need the same acceptance.
+
+## Report back
+
+Squire already verifies each write by reading it back, so it can collect evidence without the user doing anything:
+
+1. **Local log** (no network): per model id and capability, the last read (ok / asleep / failed) and per write
+   "read back matched" / "did not match", with Squire version and firmware. state_dir()/device-report.json.
+2. **"Report this device…"** (window: device page and sidebar context; CLI `squire --report [model]`): builds a
+   report from that log plus `--debug`-style facts (model id, route, PID, firmware, OS, Squire version; no serials, no
+   key presses), shows it, and opens a prefilled GitHub issue form in the browser. Squire itself sends nothing; the
+   user reviews and submits on github.com.
+3. **Issue form** `.github/ISSUE_TEMPLATE/device-report.yml`: model, connection, OS, the generated report, and a
+   checkbox row per feature: works / does not work / not tried (battery, charging, DPI, polling, lighting per zone,
+   lift-off, power, angle snapping, ...). The window prefills what the log proved; the user adds what they saw (did
+   the logo really turn red?).
+4. **Promotion**: the owner reads the report, sets the confirmed commands to `confirmed` with `confirmed_by`, adds
+   captures from the report to protocol.json (`user_reports`). A generated table in the README (from devices.json):
+   model, connections, and per feature tested / untested.
+
+## Steps
+
+1. Owner decisions (below).
+2. Omni lookup (branch `omni-pair-list`, 2026-12-23): `01 a0` captured, protocol.json vector; devices.json
+   `pair_list` + `paired_pid`, the receiver gate, sessions skip a receiver path whose list lacks the model. Tested
+   on Linux with both devices; Windows (COL01 sibling lookup) and macOS still to run.
+3. Status `untested` (branch `untested-status`, 2026-12-23): registry + checker (`source` required,
+   `confirmed_by`), sendable = confirmed or untested, the acceptance check in `Sessions::exchange`, API
+   (`devices` lists `untested` capabilities, `needs_acceptance`, `accept_untested`), state_dir()/untested.json on
+   every platform (simpler than UserDefaults on the Mac), CLI `--untested` and an "Untested:" line in `--settings`,
+   banner + question in the Linux and Windows windows. Asked once per model ("Squire will not ask again"), no
+   checkbox. Still open: the Mac window (SwiftUI banner + question on `Core.needsAcceptance` /
+   `acceptUntested`).
+4. Tier A mice + battery-only keyboards into devices.json (source note per device), `squire --list` for them;
+   golden ui.json.
+5. Report log, `--report`, issue form, README table.
+6. Tier B core changes (DPI xy / colours / step, brightness range).
+
+## Owner decisions (2026-12-23)
+
+- G-Helper's facts are used without waiting for Serge's answer (facts only, credited per device and in the README).
+- The `untested` status is approved: reads of an untested model are sent without the owner seeing each command
+  first ("we have enough proof that reads do not break a device"); writes only after the user's acceptance.
+- `a0 00 00` to the Omni (report ID 01) approved and captured.
+- 0.12 scope: tier A mice + keyboard battery first.

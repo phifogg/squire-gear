@@ -16,8 +16,13 @@
 //! model are sent like confirmed ones.
 //!
 //! "Asleep" holds for one path only: the unused one of two receivers answers `ff aa`, and the search goes on.
+//!
+//! On a receiver with a pair list, a path is used for a model only if the list read there holds the model's
+//! `paired_pid`: several models share a report ID on the Omni. The list is read once per receiver and call; a list
+//! that cannot be read leaves the path to be tried as before.
 
-use std::collections::HashSet;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -28,6 +33,7 @@ use crate::battery::Battery;
 use crate::capabilities::{Change, DeviceCapabilities, Refused};
 use crate::hex;
 use crate::protocol::{self, Exchange, Status};
+use crate::receiver::{parse_pair_list, receiver_instance, Paired, PAIR_LIST_ECHO};
 use crate::registry::{Connection, Device, Registry};
 use crate::routes::{build_targets, Target};
 use crate::settings::Settings;
@@ -88,6 +94,9 @@ fn route_label(connection: Connection) -> &'static str {
         other => other.as_str(),
     }
 }
+
+/// The pair lists read during one call, per physical receiver (`receiver_instance`); `None` = not readable there.
+type PairLists = RefCell<HashMap<String, Option<Vec<Paired>>>>;
 
 /// One try on an open device.
 enum Attempt {
@@ -282,6 +291,106 @@ impl Sessions {
         enumerate_paths(transport, self.registry.vendor_id(), target.pid, target.interface)
     }
 
+    // --- receivers ---------------------------------------------------------------------------------------------
+
+    /// Whether `path` may be used for `target`: not when it is a receiver path whose pair list does not hold the
+    /// model. Off a receiver, without a paired pid or without a confirmed pair list, and when the list cannot be
+    /// read: yes, as before pair lists.
+    fn paired_here(&self, transport: &dyn Transport, path: &str, target: &Target, lists: &PairLists) -> bool {
+        let (Some(receiver), Some(pid)) = (target.receiver.as_deref(), target.paired_pid) else {
+            return true;
+        };
+        if self.allowlist.pair_list(receiver).is_none() {
+            return true;
+        }
+        let key = receiver_instance(path);
+        let cached = lists.borrow().get(&key).cloned();
+        let list = match cached {
+            Some(list) => list,
+            None => {
+                let list = self.read_pair_list(transport, receiver, &key, path);
+                lists.borrow_mut().insert(key, list.clone());
+                list
+            }
+        };
+        let log = |line: String| (self.log)(&format!("[{}] {line}", target.device));
+        match list {
+            None => {
+                log(format!("pair list of {} not read: trying it", path_repr(path)));
+                true
+            }
+            Some(list) => match list.iter().find(|p| p.pid == pid) {
+                Some(p) => {
+                    if Some(p.report_id) != target.report_id {
+                        log(format!(
+                            "paired as {pid:04x} with report id {:02x}, devices.json says {}",
+                            p.report_id,
+                            text::opt(target.report_id)
+                        ));
+                    }
+                    true
+                }
+                None => {
+                    log(format!("{pid:04x} is not paired to {}: skipped", path_repr(path)));
+                    false
+                }
+            },
+        }
+    }
+
+    /// The devices paired to the receiver behind `path`, read on the first of its paths that answers (`path`
+    /// first; on Windows the list's own collection is another path of the same receiver), or `None`.
+    fn read_pair_list(&self, transport: &dyn Transport, receiver: &str, key: &str, path: &str) -> Option<Vec<Paired>> {
+        let (command, report_id) = self.allowlist.pair_list(receiver)?;
+        let model = self.registry.receiver(receiver)?;
+        let mut paths: Vec<String> = enumerate_paths(
+            transport,
+            self.registry.vendor_id(),
+            model.pid(),
+            Some(model.interface()),
+        )
+        .into_iter()
+        .filter(|p| receiver_instance(p) == key)
+        .collect();
+        paths.sort_by_key(|p| p != path); // stable: the path in use first
+        let log = |line: &str| (self.log)(&format!("[{receiver}] {line}"));
+        let build = |length: usize| {
+            self.allowlist
+                .receiver_packet(receiver, Some(report_id), command, length)
+        };
+        let echo = &command[..PAIR_LIST_ECHO.min(command.len())];
+        for p in paths {
+            let Ok(mut dev) = transport.open(&p) else {
+                continue;
+            };
+            log(&format!("pair list on {}", path_repr(&p)));
+            match protocol::exchange(
+                dev.as_mut(),
+                Some(report_id),
+                model.report_lengths(),
+                echo,
+                &build,
+                &log,
+            ) {
+                Ok(ex) if ex.status == Status::Ok => {
+                    let list = parse_pair_list(ex.payload());
+                    let shown: Vec<String> = list
+                        .iter()
+                        .map(|p| format!("{:04x} (report id {:02x})", p.pid, p.report_id))
+                        .collect();
+                    log(&format!("paired: {}", shown.join(", ")));
+                    return Some(list);
+                }
+                Ok(_) => continue,
+                Err(refused) => {
+                    log(&format!("pair list refused: {}", refused.0));
+                    return None;
+                }
+            }
+        }
+        None
+    }
+
     // --- battery -----------------------------------------------------------------------------------------------
 
     fn empty_battery(target: &Target, status: &str) -> Battery {
@@ -347,12 +456,16 @@ impl Sessions {
     /// The battery of every device over HID, in devices.json's order; the first route with a value wins.
     pub fn read_batteries(&self, transport: &dyn Transport) -> Result<Vec<Battery>, Refused> {
         let _lock = transport.lock();
+        let lists = PairLists::default();
         let mut found: Vec<Battery> = Vec::new();
         for target in &self.targets {
             if found.iter().any(|b| b.device == target.device && b.percent.is_some()) {
                 continue; // already have a value (e.g. via the receiver): skip the other route
             }
             for path in self.paths(transport, target) {
+                if !self.paired_here(transport, &path, target, &lists) {
+                    continue;
+                }
                 (self.log)(&format!(
                     "[{}] open {} (report id {})",
                     target.device,
@@ -430,8 +543,12 @@ impl Sessions {
         let _lock = transport.lock();
         let mut result = Settings::new(model.kind(), model.name(), "");
         result.set_status("not-found");
+        let lists = PairLists::default();
         for target in self.targets_of(device) {
             for path in self.paths(transport, target) {
+                if !self.paired_here(transport, &path, target, &lists) {
+                    continue;
+                }
                 let mut dev = match self.open(transport, &path, target) {
                     Ok(dev) => dev,
                     Err(OpenError::PermissionDenied(_)) => {
@@ -525,8 +642,12 @@ impl Sessions {
 
         let _lock = transport.lock();
         let mut result = WriteResult::new("not-found", Vec::new());
+        let lists = PairLists::default();
         for target in self.targets_of(device) {
             for path in self.paths(transport, target) {
+                if !self.paired_here(transport, &path, target, &lists) {
+                    continue;
+                }
                 let mut dev = match self.open(transport, &path, target) {
                     Ok(dev) => dev,
                     Err(OpenError::PermissionDenied(_)) => {

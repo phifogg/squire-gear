@@ -114,8 +114,8 @@ Squire has no Dock icon; look for it in the menu bar. Click it for the popover w
 **Settings…**, **Notify when low**, **Show percentages in menu bar**, **Launch at login**,
 **Refresh now**, **About** and **Quit**. It reads the devices every 60 seconds.
 
-You can verify the download against the `.sha256` file on the release page:
-`shasum -a 256 -c Squire-<version>.zip.sha256`.
+You can verify the download against `SHA256SUMS` on the release page (in the same folder):
+`shasum -a 256 -c SHA256SUMS --ignore-missing`. Releases up to 0.11.0 have a `.sha256` file per download instead.
 
 ### Build from source
 
@@ -234,7 +234,7 @@ If it is missing, the installer and the window say so and offer Microsoft's
 
 **The files are not signed**, so SmartScreen may say "Windows protected your PC" on the first start:
 click **More info**, then **Run anyway**. No driver or admin rights are needed, and Armoury Crate can
-keep running. You can compare `Get-FileHash <file>` (PowerShell) with the `.sha256` file on the release page.
+keep running. You can compare `Get-FileHash <file>` (PowerShell) with its line in `SHA256SUMS` on the release page.
 
 `squire.exe` in the installed folder is the command line tool. The installer does not add it to `PATH`:
 

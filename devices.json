@@ -5,6 +5,7 @@
     "kind (keyboard / mouse) is only for icons and wording; code that keeps state keys on id.",
     "commands: every request Squire may send to the device. Reads are exact bytes, writes are prefixes (the capability code checks the rest). Status 'confirmed' = checked on the device, sent (approved: the date). 'untested' = taken from a source for a model nobody checked with Squire (source: where from, e.g. 'g-helper'): reads are sent, writes only after the user accepted untested writes for the model (the windows ask once, the CLI needs --untested). Anything else is --dry-run only. confirmed_by (optional): the report that confirmed it, '#123'.",
     "echo (optional): how many leading bytes of a command its reply echoes and is matched on. Default: the whole read (the sub-command too, e.g. 12 03 01), the first 2 bytes of a write.",
+    "receivers[].pair_list (optional): the receiver's own read of the devices paired to it, sent with its report_id (not a device's): reply slots of LE16 pid + the report ID the device is reached on. With it, every route through the receiver names its paired_pid (the pid the device shows in that list, not its USB pid), and a session uses a receiver path for a model only when the list there holds it (a list that cannot be read: the path is tried as before).",
     "firmware_updates (optional): where ASUS publishes the newest firmware. source 'gearlink' = gearlink.asus.com's update-tool manifest, asked for the route pid (cable pid, sent as a decimal number); receiver = the receiver whose firmware the same tool carries (dongleFWVersion). Only fetched on an explicit request; sends nothing but the pid.",
     "Sources: CLAUDE.md (Rules, Protocol), protocol.json captures, G-Helper (GPL-3.0, facts only), Armoury Crate captures."
   ],
@@ -16,7 +17,8 @@
       "name": "ROG Omni receiver",
       "pid": "1ace",
       "interface": 2,
-      "report_lengths": [64]
+      "report_lengths": [64],
+      "pair_list": {"bytes": "a0 00 00", "report_id": "01", "status": "confirmed", "approved": "2026-12-23"}
     }
   ],
   "devices": [
@@ -25,7 +27,7 @@
       "name": "ROG Falchion RX LP",
       "kind": "keyboard",
       "routes": [
-        {"connection": "omni", "receiver": "rog-omni", "report_id": "02"},
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "02", "paired_pid": "1b06"},
         {"connection": "wired", "pid": "1b04", "interface": 1, "report_lengths": [65]},
         {"connection": "bluetooth", "pid": "1b08", "gatt_name": "FALCHION RX LOW PROFILE"}
       ],
@@ -145,7 +147,7 @@
       "kind": "mouse",
       "firmware_updates": {"source": "gearlink", "pid": "1c0c", "receiver": "rog-omni"},
       "routes": [
-        {"connection": "omni", "receiver": "rog-omni", "report_id": "03"},
+        {"connection": "omni", "receiver": "rog-omni", "report_id": "03", "paired_pid": "1c0e"},
         {"connection": "wired", "pid": "1c0c", "interface": 0, "report_lengths": [65, 64]},
         {"connection": "bluetooth", "pid": "1c0f", "gatt_name": "KERIS II ORIGIN"}
       ],
