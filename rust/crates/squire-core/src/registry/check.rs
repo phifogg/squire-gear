@@ -14,7 +14,7 @@ const KINDS: &[&str] = &["keyboard", "mouse"];
 const CONNECTIONS: &[&str] = &["omni", "wired", "bluetooth"];
 const FIRMWARE_SOURCES: &[&str] = &["gearlink"];
 /// Only "confirmed" is ever sent; the rest is `--dry-run` only.
-const STATUSES: &[&str] = &["confirmed", "unconfirmed"];
+const STATUSES: &[&str] = &["confirmed", "untested", "unconfirmed"];
 
 /// Reply offsets a capability's parser reads, with how many bytes each covers (DPI: 4 stages).
 const OFFSETS: &[(&str, &[(&str, i64)])] = &[
@@ -263,6 +263,14 @@ fn check_commands<'a>(c: &mut Checker, d: &'a Value, w: &str, empty: &'a Value) 
             Spec::OPTIONAL
         };
         c.field(cmd, "approved", &cw, Type::Str, approval.pattern(date));
+        // an untested command names where it comes from; a confirmed one may name the report that confirmed it
+        let source = if status.as_deref() == Some("untested") {
+            Spec::REQUIRED
+        } else {
+            Spec::OPTIONAL
+        };
+        c.field(cmd, "source", &cw, Type::Str, source);
+        c.field(cmd, "confirmed_by", &cw, Type::Str, Spec::OPTIONAL.pattern(issue));
         if commands.contains(&name) {
             c.fail(&cw, format!("duplicate command {}", repr_opt_str(&name)));
         }
@@ -983,6 +991,11 @@ fn model_id(s: &str) -> bool {
 }
 
 /// YYYY-MM-DD (digits only; the calendar is not checked).
+/// A GitHub issue or pull request of this repository: `#123`.
+fn issue(s: &str) -> bool {
+    s.len() > 1 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_digit())
+}
+
 fn date(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 10

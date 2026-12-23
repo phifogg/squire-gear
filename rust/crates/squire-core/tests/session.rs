@@ -1685,3 +1685,86 @@ fn gatt_battery_levels() {
     assert_eq!(status(&[]), "error");
     assert!(squire_core::bluez::gatt_battery(&registry, "no-such-model", &[50]).is_none());
 }
+
+// --- untested models ----------------------------------------------------------------------------------------------
+
+/// devices.json with the mouse's commands untested; `names` = only these (all when empty).
+fn untested_mouse(names: &[&str]) -> Sessions {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../devices.json");
+    let mut data: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let mouse = data["devices"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|d| d["id"] == MS)
+        .unwrap();
+    for c in mouse["commands"].as_array_mut().unwrap() {
+        if names.is_empty() || names.contains(&c["name"].as_str().unwrap()) {
+            c["status"] = json!("untested");
+            c["source"] = json!("g-helper");
+            c.as_object_mut().unwrap().remove("approved");
+        }
+    }
+    Sessions::new(Registry::from_value(data).unwrap())
+        .unwrap()
+        .with_clock(Box::new(NoWait::default()))
+}
+
+/// Reads of an untested model are sent without asking.
+#[test]
+fn untested_reads_are_sent() {
+    let s = untested_mouse(&[]);
+    let fake = Fake::omni(Keris::default());
+    let settings = s.read_settings(&fake, MS).unwrap();
+    assert_eq!(settings.status(), "ok");
+    assert!(fake.sent.borrow().iter().all(|p| p[1] == 0x12), "reads only");
+    assert!(fake.sent.borrow().len() > 5, "every read, battery included");
+}
+
+/// An untested write is refused until the user accepts untested writes for the model; nothing is written. A dry
+/// run needs no acceptance; after it, the write and the save go out.
+#[test]
+fn untested_writes_wait_for_acceptance() {
+    let s = untested_mouse(&[]);
+    let fake = Fake::omni(Keris::default());
+    let error = s.write_verified(&fake, &led_change(&s), MS, true, false).unwrap_err();
+    assert!(error.0.contains("untested on the ROG Keris II Origin"), "{}", error.0);
+    assert!(fake.sent.borrow().iter().all(|p| p[1] == 0x12), "no write, no save");
+    let polling = mouse_caps(&s).polling().unwrap().change(1000).unwrap();
+    assert_eq!(
+        s.write_verified(&NoTransport, &polling, MS, false, true)
+            .unwrap()
+            .status,
+        "dry-run"
+    );
+
+    assert!(s.needs_acceptance(MS, "led_zones", false));
+    assert!(
+        !s.needs_acceptance(KB, "kb_lighting", true),
+        "the keyboard stays tested"
+    );
+    s.accept_untested(MS);
+    assert!(s.is_accepted(MS) && !s.is_accepted(KB));
+    assert!(!s.needs_acceptance(MS, "led_zones", true));
+    let result = s.write_verified(&fake, &led_change(&s), MS, true, false).unwrap();
+    assert_eq!((result.status.as_str(), result.saved), ("ok", true));
+}
+
+/// Which capabilities are untested: their own writes, or every writing one when the save is untested. A save that
+/// is untested asks only when the edit saves.
+#[test]
+fn untested_capabilities_and_the_save() {
+    let all = ["led_zones", "dpi", "polling", "sensor", "surface", "power"];
+    assert_eq!(untested_mouse(&[]).untested_capabilities(MS), all);
+    assert_eq!(untested_mouse(&["led"]).untested_capabilities(MS), ["led_zones"]);
+    assert!(
+        untested_mouse(&["led_logo"]).untested_capabilities(MS).is_empty(),
+        "a read alone"
+    );
+    assert!(sessions().untested_capabilities(MS).is_empty());
+    let s = untested_mouse(&["save"]);
+    assert_eq!(s.untested_capabilities(MS), all);
+    assert!(s.needs_acceptance(MS, "polling", true));
+    assert!(!s.needs_acceptance(MS, "polling", false));
+    assert!(!untested_mouse(&["led"]).needs_acceptance(MS, "polling", true));
+}

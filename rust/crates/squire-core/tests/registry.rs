@@ -294,7 +294,7 @@ fn confirmed_commands_need_an_approval_date() {
     );
     broken(
         |d| command(d, "mouse", "led")["status"] = json!("maybe"),
-        "'maybe' is not one of ('confirmed', 'unconfirmed')",
+        "'maybe' is not one of ('confirmed', 'untested', 'unconfirmed')",
     );
 }
 
@@ -372,7 +372,7 @@ fn allowlist_is_the_capabilities() {
     let registry = Registry::bundled().unwrap();
     for device in registry.devices() {
         let caps = DeviceCapabilities::new(device).unwrap();
-        for prefix in caps.confirmed_prefixes() {
+        for prefix in caps.sendable_prefixes() {
             assert!(
                 caps.owner_of(prefix).is_some(),
                 "{} {}",
@@ -404,7 +404,7 @@ fn never_switch_profile_or_debounce() {
         let caps = DeviceCapabilities::new(device).unwrap();
         let switch = h("50 02");
         assert!(!caps
-            .confirmed_prefixes()
+            .sendable_prefixes()
             .iter()
             .any(|p| switch.starts_with(p) || p.starts_with(&switch)));
         assert!(!caps.is_allowed_write(&switch));
@@ -570,4 +570,51 @@ fn capabilities_in_file_order() {
         positions.sort();
         assert_eq!(in_text, positions, "{}: {names:?}", device.id());
     }
+}
+
+// --- untested commands -------------------------------------------------------------------------------------------
+
+/// An untested command names its source; confirmed_by is an issue number.
+#[test]
+fn untested_commands_name_their_source() {
+    broken(
+        |d| command(d, "mouse", "led")["status"] = json!("untested"),
+        "missing 'source'",
+    );
+    let mut d = data();
+    let led = command(&mut d, "mouse", "led");
+    led["status"] = json!("untested");
+    led["source"] = json!("g-helper");
+    assert_eq!(check(&d), Vec::<String>::new());
+    broken(
+        |d| command(d, "mouse", "led")["confirmed_by"] = json!("123"),
+        "confirmed_by",
+    );
+    let mut d = data();
+    command(&mut d, "mouse", "led")["confirmed_by"] = json!("#123");
+    assert_eq!(check(&d), Vec::<String>::new());
+}
+
+/// Untested reads and writes are sendable: the capabilities build them; confirmed stays confirmed.
+#[test]
+fn untested_commands_are_sendable() {
+    let mut d = data();
+    for name in ["led", "led_logo"] {
+        let c = command(&mut d, "mouse", name);
+        c["status"] = json!("untested");
+        c["source"] = json!("g-helper");
+    }
+    let registry = Registry::from_value(d).unwrap();
+    let mouse = registry.by_id(MS).unwrap();
+    assert!(mouse.reads(true).iter().any(|(name, _)| *name == "led_logo"));
+    assert!(mouse.sendable_write_prefixes().contains(&h("51 28")));
+    assert!(!mouse.confirmed_write_prefixes().contains(&h("51 28")));
+    assert!(mouse.is_untested(&h("51 28 00 00 00 64 ff 00 00 00 00 00")));
+    assert!(mouse.is_untested(&h("12 03 00")));
+    assert!(!mouse.is_untested(&h("12 03 01")));
+    assert!(!mouse.is_untested(&h("51 31 04 00 03")));
+    assert!(mouse.has_untested());
+    assert!(!registry.by_id(KB).unwrap().has_untested());
+    let caps = DeviceCapabilities::new(mouse).unwrap();
+    assert!(caps.is_allowed_write(&h("51 28 00 00 00 64 ff 00 00 00 00 00")));
 }

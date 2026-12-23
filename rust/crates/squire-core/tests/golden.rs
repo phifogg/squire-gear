@@ -57,7 +57,7 @@ fn allowlist() {
 
     for (model, prefixes) in snapshot["confirmed_write_prefixes"].as_object().unwrap() {
         let caps = allowlist.capabilities(model).unwrap();
-        let ours: Vec<String> = caps.confirmed_prefixes().iter().map(|p| hex::format(p)).collect();
+        let ours: Vec<String> = caps.sendable_prefixes().iter().map(|p| hex::format(p)).collect();
         assert_eq!(ours, strings(Some(prefixes)), "{model}: confirmed prefixes");
         let save = caps.save_command().map(hex::format).unwrap_or_default();
         assert_eq!(save, snapshot["save_command"][model].as_str().unwrap(), "{model}: save");

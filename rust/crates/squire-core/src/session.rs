@@ -11,9 +11,14 @@
 //!   before the next), read back, and save only when asked, only if the read-back matched, and counted only when
 //!   the save is echoed.
 //!
+//! A write devices.json marks untested (a model nobody checked with Squire) is sent only after the user accepted
+//! untested writes for that model (`accept_untested`: the window's dialog, the CLI's `--untested`); reads of such a
+//! model are sent like confirmed ones.
+//!
 //! "Asleep" holds for one path only: the unused one of two receivers answers `ff aa`, and the search goes on.
 
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -99,6 +104,8 @@ pub struct Sessions {
     allowlist: Allowlist,
     clock: Box<dyn Clock>,
     log: Arc<dyn Fn(&str) + Send + Sync>,
+    /// The models whose untested writes the user accepted.
+    accepted: RwLock<HashSet<String>>,
 }
 
 impl Sessions {
@@ -112,6 +119,7 @@ impl Sessions {
             allowlist,
             clock: Box::new(SystemClock),
             log: Arc::new(|_| {}),
+            accepted: RwLock::new(HashSet::new()),
         })
     }
 
@@ -125,6 +133,61 @@ impl Sessions {
     pub fn with_log(mut self, log: Arc<dyn Fn(&str) + Send + Sync>) -> Self {
         self.log = log;
         self
+    }
+
+    /// The user accepted untested writes for model `device` (the window's dialog, `--untested`); until then they
+    /// are refused when they would be sent.
+    pub fn accept_untested(&self, device: &str) {
+        self.accepted
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(device.to_owned());
+    }
+
+    /// Whether the user accepted untested writes for model `device`.
+    pub fn is_accepted(&self, device: &str) -> bool {
+        self.accepted
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(device)
+    }
+
+    /// The capabilities of model `device` with an untested write, in devices.json's order; an untested save makes
+    /// every capability that writes untested (what the window marks).
+    pub fn untested_capabilities(&self, device: &str) -> Vec<&str> {
+        let Some(caps) = self.allowlist.capabilities(device) else {
+            return Vec::new();
+        };
+        let save = self.save_untested(device);
+        caps.iter()
+            .filter(|cap| self.writes_untested(device, cap.name()) || (save && !cap.prefixes().is_empty()))
+            .map(|cap| cap.name())
+            .collect()
+    }
+
+    /// Whether a write of `capability` to model `device` (and saving, if `save`) would send an untested write the
+    /// user has not accepted: the window asks first.
+    pub fn needs_acceptance(&self, device: &str, capability: &str, save: bool) -> bool {
+        !self.is_accepted(device) && (self.writes_untested(device, capability) || (save && self.save_untested(device)))
+    }
+
+    /// Whether one of the capability's own write prefixes is untested on the model.
+    fn writes_untested(&self, device: &str, capability: &str) -> bool {
+        let (Some(model), Some(cap)) = (
+            self.registry.by_id(device),
+            self.allowlist.capabilities(device).and_then(|c| c.get(capability)),
+        ) else {
+            return false;
+        };
+        cap.prefixes().iter().any(|p| model.is_untested(p))
+    }
+
+    /// Whether the model's save command is untested.
+    fn save_untested(&self, device: &str) -> bool {
+        let (Some(model), Some(caps)) = (self.registry.by_id(device), self.allowlist.capabilities(device)) else {
+            return false;
+        };
+        caps.save_command().is_some_and(|c| model.is_untested(c))
     }
 
     /// The models.
@@ -188,6 +251,13 @@ impl Sessions {
         write: bool,
     ) -> Result<Exchange, Refused> {
         let model = self.model(&target.device)?;
+        if write && model.is_untested(command) && !self.is_accepted(&target.device) {
+            return Err(Refused(format!(
+                "{} is untested on the {}: accept untested writes for it first",
+                hex::format(command),
+                model.name()
+            )));
+        }
         let echo = match self.caps(&target.device)?.reply_expected(command) {
             Some(ack) => ack,
             None => command[..model.echo_length(command).min(command.len())].to_vec(),

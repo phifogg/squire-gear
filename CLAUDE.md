@@ -66,7 +66,7 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    hid-spike (spike B: battery reads via own IOKit or the hidapi crate, `--backend --repeat N`; spike
                    W-B: hidapi on Windows, `--list`),
                    squire-io (phase 4, the OS: hidraw, hidapi on macOS and Windows, device lock, busctl, DMI, state_dir +
-                   state files (their names: state::NOTIFIED, FIRMWARE, KEYBOARD_LIGHTING, KEY_PRESETS), notify
+                   state files (their names: state::NOTIFIED, FIRMWARE, KEYBOARD_LIGHTING, KEY_PRESETS, UNTESTED), notify
                    (low_battery = rule + notified.json; notify_low_battery also shows them), net = the firmware request via ureq + rustls/ring,
                    firmware = one check recorded in firmware.json; CLI and squire-gtk share these);
                    squire-win (Windows tray, binary squire-tray.exe: tray-icon + own Win32 message loop, icon drawn
@@ -86,7 +86,8 @@ rust/              Cargo workspace (docs/rust-core.md), crates/squire-core (phas
                    only, `--window` = window only; window/ (generic), pages/ (one per kind), editors/ (one per
                    capability), widgets.rs, tray.rs, notifier.rs; not in
                    default-members, needs libgtk-4-dev + libadwaita-1-dev), squire-cli (binary `squire`, the only CLI
-                   since phase 8: reads, writes, presets, --list, --debug, --swiftbar, --check-firmware, --repeat N;
+                   since phase 8: reads, writes (--untested for an untested model), presets, --list, --debug, --swiftbar,
+                   --check-firmware, --repeat N;
                    its output against tests/golden/cli.json; feature `gui` (Linux) builds squire-gtk in and hands
                    --app / --tray / --window to it: the one binary /usr/bin/squire of the per-architecture Linux
                    packages; without it Squire.app/Contents/Helpers/squire, built by scripts/build-macos-cli.sh;
@@ -138,8 +139,9 @@ capability. The layers live in Rust (squire-core + squire-io); squire-gtk and Sq
    match. Multi-chunk writes (each chunk echoed before the next), non-echo acks (`c0 81` -> `c0 82`), reads a write
    depends on made in the same session right before it (`12 06`, `12 04 03`). Echo match length per command:
    devices.json `"echo"` (default: the whole read incl. sub-command, 2 bytes of a write; lighting 4).
-4. **Model = data**: devices.json (built into the Rust core, which checks it). Commands without "confirmed"
-   only run as --dry-run. The model id (`keris-ii-origin`) keys all state and UI (targets, batteries, sessions,
+4. **Model = data**: devices.json (built into the Rust core, which checks it). "confirmed" commands are sent;
+   "untested" ones (from a source, `"source": "g-helper"`) too, writes only once the user accepted untested writes
+   for that model (`Sessions::accept_untested`, checked in `Sessions::exchange`); the rest only run as --dry-run. The model id (`keris-ii-origin`) keys all state and UI (targets, batteries, sessions,
    capability maps, readers, SettingsStore); `kind` is only for icons and wording.
 5. **Capabilities = code**: one module per capability (battery, profile, led_zones, dpi, polling, sensor, surface,
    power, kb_profile, kb_layout, kb_lighting, kb_sleep, kb_warning, per_key) with reads, parser, builders, byte
@@ -188,10 +190,16 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
 - Icon: shield with a blade (`swift scripts/make-icon.swift` in `macos/`). No ASUS/ROG marks, fonts or artwork.
 
 ## Rules
-- **Read-only by default, allowlist per device.** Only commands from devices.json marked confirmed are sent;
+- **Read-only by default, allowlist per device.** Only commands from devices.json marked confirmed (or untested,
+  see below) are sent;
   the sessions' `packet(..., device)` (Rust) check the device's own reads and writes, and the report ID
   must be the device's (02 keyboard, 03 mouse, none wired). A mouse command never reaches the keyboard and vice versa.
   Writes need `write=True` and `is_allowed_write(command, device)`; tests assert exact bytes; `--dry-run` prints them.
+- **Untested models** (devices.json status "untested", facts from G-Helper, docs/more-devices.md; owner
+  2026-12-23): their reads are sent without the owner seeing each one; their writes only after the user accepted
+  them for the model: the windows show a banner and ask once before Apply ("Write anyway", kept in
+  state_dir()/untested.json on every platform), the CLI needs `--untested` per call. A user's report promotes
+  commands to confirmed (`confirmed_by`).
 - **Any new command, read or write, is shown to the owner before it is sent**, and only once its bytes are known from
   a source or a capture. Writes only on an explicit click / CLI call, never in the background. Never send `50 02`
   (switch profile). Saves (`50 03` mouse, `50 55` keyboard) only with --save / Apply, and count only when echoed.

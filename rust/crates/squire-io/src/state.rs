@@ -1,5 +1,5 @@
-//! Where Squire keeps its own files (notification state, remembered lighting, key presets, the device lock
-//! fallback): the same folder as the Python and Swift apps.
+//! Where Squire keeps its own files (notification state, remembered lighting, key presets, accepted untested
+//! models, the device lock fallback): the same folder as the Python and Swift apps.
 
 use std::path::PathBuf;
 
@@ -47,3 +47,19 @@ pub const FIRMWARE: &str = "firmware.json";
 pub const KEYBOARD_LIGHTING: &str = "keyboard-lighting.json";
 /// The key presets people saved.
 pub const KEY_PRESETS: &str = "keyboard-keys.json";
+/// The models whose untested writes the user accepted (squire_core::acceptance).
+pub const UNTESTED: &str = "untested.json";
+
+/// Accept, in `sessions`, every model the state folder's `untested.json` accepts.
+pub fn load_accepted(sessions: &squire_core::session::Sessions) {
+    for id in squire_core::acceptance::accepted(read_state_file(UNTESTED).as_deref()) {
+        sessions.accept_untested(&id);
+    }
+}
+
+/// The user accepted untested writes for `device`: in `sessions` now, and in `untested.json` for the next runs.
+pub fn remember_accepted(sessions: &squire_core::session::Sessions, device: &str) -> std::io::Result<()> {
+    sessions.accept_untested(device);
+    let text = squire_core::acceptance::accept(read_state_file(UNTESTED).as_deref(), device);
+    write_state_file(UNTESTED, &text)
+}

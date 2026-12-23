@@ -154,7 +154,8 @@ pub fn options_with(sessions: &Sessions, device: &str) -> Result<String, Error> 
 }
 
 /// The device models of the sessions, in devices.json's order: JSON `[{id, name, kind, capabilities,
-/// firmware_source}, ...]` (`capabilities`: their names; `firmware_source`: whether Squire can check its firmware).
+/// firmware_source, untested}, ...]` (`capabilities`: their names; `firmware_source`: whether Squire can check its
+/// firmware; `untested`: the capabilities whose writes nobody checked on this model, empty for a tested one).
 pub fn devices_with(sessions: &Sessions) -> Result<String, Error> {
     let models: Vec<Value> = sessions
         .registry()
@@ -170,10 +171,25 @@ pub fn devices_with(sessions: &Sessions) -> Result<String, Error> {
                 "kind": d.kind().as_str(),
                 "capabilities": caps,
                 "firmware_source": d.firmware_updates().is_some(),
+                "untested": sessions.untested_capabilities(d.id()),
             })
         })
         .collect();
     to_json(&models)
+}
+
+/// Whether Apply of `edit` (and the save, if `save`) on `device` would send an untested write the user has not
+/// accepted yet: the window asks first, then calls `accept_untested_with`.
+pub fn needs_acceptance_with(sessions: &Sessions, device: &str, edit: &str, save: bool) -> Result<bool, Error> {
+    caps_of(sessions, device)?;
+    Ok(sessions.needs_acceptance(device, edit_of(edit)?.capability(), save))
+}
+
+/// The user accepted untested writes for `device` (until the sessions end; the windows keep the choice).
+pub fn accept_untested_with(sessions: &Sessions, device: &str) -> Result<(), Error> {
+    caps_of(sessions, device)?;
+    sessions.accept_untested(device);
+    Ok(())
 }
 
 /// The packets `edit` sends to `device` (hex, without report ID) when the device holds `settings` (JSON with the

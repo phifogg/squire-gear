@@ -29,6 +29,17 @@ pub fn run(work: &[Work], mut write: impl FnMut(&Edit, bool) -> WriteResult) -> 
     results
 }
 
+/// Whether Apply of `work` (from `ordered`) on `device` would send an untested write the user has not accepted:
+/// the window asks first (and calls `core::accept_untested`). Never in the demo.
+pub fn needs_acceptance(device: &str, work: &[Work], demo: bool) -> bool {
+    let last_saved = work.iter().rposition(|w| w.saved);
+    !demo
+        && work
+            .iter()
+            .enumerate()
+            .any(|(i, w)| crate::core::sessions().needs_acceptance(device, w.edit.capability(), Some(i) == last_saved))
+}
+
 /// `run` against the device, or in the demo against nothing.
 pub fn write_all(device: &str, work: &[Work], demo: bool) -> Vec<WriteResult> {
     run(work, |edit, save| {

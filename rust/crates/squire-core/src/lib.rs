@@ -7,6 +7,7 @@
 //! `presets` and `lighting_memory` (Squire's own files, as text) and `text` (how values are spelled in messages).
 #![warn(missing_docs)]
 
+pub mod acceptance;
 pub mod allowlist;
 pub mod api;
 pub mod battery;
