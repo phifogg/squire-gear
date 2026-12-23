@@ -1,7 +1,7 @@
 # Windows app: plan
 
 Status (2026-12-22): plan accepted by the owner, tray library decided, spikes W-A, W-B and W-C done (W-C: one
-recheck open), steps 1-3 done; next: step 4, then the settings window (step 5). Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
+recheck open), steps 1-4 done; next: the settings window (step 5). Each step needs the owner's go, like the phases of [rust-core.md](rust-core.md).
 
 ## Goal
 A Windows tray app for ROG peripherals on desktops and non-ASUS machines (CLAUDE.md, Direction): battery level and
@@ -188,6 +188,16 @@ PowerShell's name). Decided in step 3.
    non-release builds (tools/build-id.sh), tools/check-version.sh unchanged (the exes inherit the crate version).
    README: install = unzip, start squire-tray.exe; SmartScreen warns about an unsigned exe ("More info", "Run
    anyway"). CLAUDE.md: layout, commands, rules for Windows.
+
+   Done 2026-12-22 (branch windows-step4): `windows/build-zip.ps1` (PowerShell 5.1 and 7) builds both exes with
+   the build id (BUILD_SUFFIX, else tools/build-id.sh via Git for Windows' sh), checks `squire --version`, and zips
+   one folder `Squire/` (squire.exe, squire-tray.exe, LICENSE.txt, README.txt from `windows/`) with entries named
+   `Squire/<file>` (Windows PowerShell 5.1's Compress-Archive writes backslashes, which unzip elsewhere reads as part
+   of the name) plus a sha256sum-style `.sha256`. Version resource + icon via `winresource` in both build.rs
+   (rust/build/windows_resource.rs; the .ico assembled from the Mac app's PNGs, ProductVersion with the build id).
+   release.yml: job `windows` on windows-latest (zip, then the unzipped squire.exe runs `--version` and
+   `--list-surfaces`), the draft expects 12 files. Release notes and README have a Windows section. Checked locally:
+   Explorer shows the icon and Details, `sha256sum -c` passes, the unzipped CLI runs.
 
 5. **Settings window** (owner, 2026-12-22, after the tray): the window of Linux and macOS (devices left, drawing
    with zones, editors, apply bar), opened from the tray's "Settings…". First decision: the UI toolkit (egui, Slint,

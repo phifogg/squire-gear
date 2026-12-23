@@ -1,0 +1,35 @@
+Squire for Windows
+==================
+
+Battery level of ASUS ROG keyboards and mice in the Windows tray: the ROG Falchion RX Low Profile and the
+ROG Keris II Origin, via the ROG Omni receiver, the cable or Bluetooth.
+https://github.com/phifogg/squire-gear
+
+Files
+-----
+squire-tray.exe   the tray: battery levels in the tooltip and the menu, a notification when a battery is low
+squire.exe        the command line tool (battery levels, settings reads, --list, --debug; squire --help)
+
+Start
+-----
+1. Unzip the folder somewhere it can stay, for example %LOCALAPPDATA%\Programs\Squire.
+2. Start squire-tray.exe. Windows 11 first puts new tray icons in the hidden area (the ^ next to the
+   clock); drag the shield onto the taskbar to keep it visible.
+3. In its menu, "Launch at login" starts it with Windows. Move the folder later and Squire updates that entry
+   the next time it runs.
+
+These files are not signed. On the first start Windows SmartScreen may say "Windows protected your PC":
+click "More info", then "Run anyway".
+
+Armoury Crate can stay installed and running next to Squire.
+
+Bluetooth: pair the keyboard or mouse with Windows as usual. Squire shows the level Windows already holds for a
+connected device (no charging state over Bluetooth) and never sends anything to it.
+
+Remove
+------
+Turn off "Launch at login" in the menu, choose Quit, delete the folder. Squire's own files are in
+%LOCALAPPDATA%\squire-gear and %APPDATA%\squire-gear; its notification name in
+HKEY_CURRENT_USER\Software\Classes\AppUserModelId\io.github.phifogg.Squire.
+
+Not affiliated with ASUS. MIT licence (LICENSE).
