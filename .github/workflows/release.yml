@@ -30,6 +30,7 @@ on:
       - windows/**
       - rust/rust-toolchain.toml
       - rust/crates/squire-win/**       # the Windows tray (its build.rs; build-zip.ps1)
+      - rust/crates/squire-winui/**     # the Windows settings window
       - rust/scripts/**
       - tools/bump-version.sh
       - tools/build-id.sh
@@ -141,7 +142,7 @@ jobs:
         with:
           name: linux
           path: linux/dist/*
-          retention-days: ${{ github.event_name == 'pull_request' && 7 || 90 }}
+          retention-days: ${{ github.ref_type == 'tag' && 90 || 7 }}
           if-no-files-found: error
 
   # Each package installed the way users do (apt / dnf with the dependencies) on a runner of its architecture; then
@@ -200,7 +201,7 @@ jobs:
         with:
           name: macos
           path: macos/dist/*
-          retention-days: ${{ github.event_name == 'workflow_dispatch' && 7 || 90 }}
+          retention-days: ${{ github.ref_type == 'tag' && 90 || 7 }}
           if-no-files-found: error
 
   # squire.exe, squire-tray.exe and squire-settings.exe with their version resource and icon, zipped
@@ -244,7 +245,7 @@ jobs:
         with:
           name: windows
           path: windows/dist/*
-          retention-days: ${{ github.event_name == 'pull_request' && 7 || 90 }}
+          retention-days: ${{ github.ref_type == 'tag' && 90 || 7 }}
           if-no-files-found: error
 
   release:

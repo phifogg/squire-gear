@@ -429,7 +429,7 @@ git tag -a vX.Y.Z -m "Squire X.Y.Z" && git push origin vX.Y.Z
   2026-12-23: Mac runners are scarce and often never start): `swift test`, the Rust checks on macOS and the app run
   in release.yml's macos job, for a tag or Actions > Release > Run workflow (any branch: everything incl. arm64,
   no release, `+<branch>.<date>.<sha7>`); run it before tagging when a change touches the Mac. A Rust update = new
-  channel in rust/rust-toolchain.toml + rust-version. PRs touching packaging, windows/, squire-win or build scripts
+  channel in rust/rust-toolchain.toml + rust-version. PRs touching packaging, windows/, squire-win / squire-winui or build scripts
   also build (amd64 only, Artifacts, 7 days, names with `+pr<N>.<YYYYMMDD>.<sha7>`).
 - GitHub deletes a PR's head branch on merge; locally `git branch -d` and `git fetch --prune`.
 - nfpm and Inno Setup are pinned in release.yml (version + sha256); update both values together.
