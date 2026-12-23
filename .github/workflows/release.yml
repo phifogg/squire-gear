@@ -123,10 +123,16 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/$deb" "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/$deb"
           echo "$NFPM_SHA256  $RUNNER_TEMP/$deb" | sha256sum -c -
           sudo apt-get install -y "$RUNNER_TEMP/$deb"
+      # One step per architecture: a pattern matching a single artifact would unpack it into bins/ itself
       - uses: actions/download-artifact@v8
         with:
-          pattern: cli-*
-          path: bins
+          name: cli-amd64
+          path: bins/cli-amd64
+      - if: contains(needs.version.outputs.arches, 'arm64')
+        uses: actions/download-artifact@v8
+        with:
+          name: cli-arm64
+          path: bins/cli-arm64
       - name: Packages per architecture
         run: |
           for arch in $ARCHES; do
