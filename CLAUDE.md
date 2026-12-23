@@ -158,7 +158,7 @@ Testing on the .deb: it carries every new file, squire --version / --list / --de
 --keyboard-settings, Squire from the app grid (tray + window) and Settings… with both devices; on the Mac swift test, Helpers/squire, the app. A refactoring
 keeps behaviour snapshots (tests/golden/, checked by the Rust tests) and --demo screenshots identical.
 Checklist for a new installed file: linux/install.sh, linux/packaging/nfpm.yaml (one entry per file;
-squire-cli/tests/packaging.rs checks the sources), `.github/workflows/release.yml` `paths:`. A change to devices.json or the options may change
+squire-cli/tests/packaging.rs checks the sources); then a Release run by hand on the branch. A change to devices.json or the options may change
 tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
 
 ## Direction
@@ -277,7 +277,7 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   tools/bump-version.sh.
   Pre-releases are semver (`0.7.0-alpha`): a `type="development"` metainfo release, replaced by the next bump.
 - **Every build that is not a release says which build it is** (owner, 2026-12-16): semver build metadata
-  `0.7.0+<branch>.<YYYYMMDD>.<sha7>[.dirty]` (tools/build-id.sh; CI pull requests `pr<N>.<date>.<sha7>`), in the
+  `0.7.0+<branch>.<YYYYMMDD>.<sha7>[.dirty]` (tools/build-id.sh, also in CI runs by hand), in the
   package version, `squire --version` and the Linux About window (SQUIRE_BUILD, the build.rs of squire-cli and
   squire-gtk). Only a clean checkout at tag v<version> builds without it.
   linux/build-packages.sh refuses a CLI whose version differs from the package's. Not yet on macOS (app, zip).
@@ -423,14 +423,14 @@ tools/bump-version.sh X.Y.Z [YYYY-MM-DD]   # rust/Cargo.toml + .lock, project.ym
 git tag -a vX.Y.Z -m "Squire X.Y.Z" && git push origin vX.Y.Z
 ```
 - Release notes template: `.github/release-notes.md` (`{{VERSION}}` replaced). Re-running replaces the files.
-- `ci.yml`: the Rust job (fmt, clippy, test incl. packaging checks, doc; Linux + Windows; Linux also
-  tools/check-version.sh, squire-gtk and the gui build) and cargo-deny, once per PR (pull_request; a newer push
-  cancels the running one) and on pushes to main. Required check: `rust (ubuntu-latest)`. No macOS in PRs (owner,
-  2026-12-23: Mac runners are scarce and often never start): `swift test`, the Rust checks on macOS and the app run
-  in release.yml's macos job, for a tag or Actions > Release > Run workflow (any branch: everything incl. arm64,
-  no release, `+<branch>.<date>.<sha7>`); run it before tagging when a change touches the Mac. A Rust update = new
-  channel in rust/rust-toolchain.toml + rust-version. PRs touching packaging, windows/, squire-win / squire-winui or build scripts
-  also build (amd64 only, Artifacts, 7 days, names with `+pr<N>.<YYYYMMDD>.<sha7>`).
+- `ci.yml` = what a PR needs (code quality, it builds, tests): the Rust job (fmt, clippy, test incl. packaging
+  checks, doc; Linux + Windows, which builds the Windows tray and window; Linux also tools/check-version.sh,
+  squire-gtk and the gui build) and cargo-deny, once per PR (pull_request; a newer push cancels the running one) and
+  on pushes to main. Required check: `rust (ubuntu-latest)`. No macOS and no release.yml in PRs (owner, 2026-12-23:
+  Mac runners are scarce; packaging and install tests are release work): `swift test`, the Rust checks on macOS, the
+  app, the packages and their install tests run for a tag or Actions > Release > Run workflow (any branch:
+  everything, no release, Artifacts 7 days, `+<branch>.<date>.<sha7>`); run it before merging a change to
+  packaging, windows/ or macos/. A Rust update = new channel in rust/rust-toolchain.toml + rust-version.
 - GitHub deletes a PR's head branch on merge; locally `git branch -d` and `git fetch --prune`.
 - nfpm and Inno Setup are pinned in release.yml (version + sha256); update both values together.
 - Local builds: `macos/scripts/build-release.sh` -> `macos/dist/`, `linux/build-packages.sh` -> `linux/dist/`,

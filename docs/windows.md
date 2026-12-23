@@ -17,7 +17,7 @@ controls (G-Helper covers ASUS laptops).
   on Linux, hidapi on macOS), the tray in a new crate `squire-win` (like squire-gtk on Linux).
 - Each step = its own branch + PR, merged with CI green on Linux, macOS and Windows.
 - Development on Linux: code, `cargo check` / `clippy` for the Windows target (cross), tests on fake devices.
-  Hardware tests by the owner on Windows with the build from CI's artifacts.
+  Hardware tests by the owner on Windows with the build from a Release run by hand (Artifacts).
 
 ## Open decisions
 1. **Tray library**: decided (owner, 2026-12-22): `tray-icon` (tauri-apps, MIT / Apache-2.0, menus via `muda`),

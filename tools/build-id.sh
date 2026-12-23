@@ -3,7 +3,7 @@
 # version a package, the CLI, the tray or the window shows always says which build is running:
 #   <branch>.<YYYYMMDD, UTC>.<commit, 7>[.dirty]     e.g. main.20261216.d377f95
 # Prints nothing for a release: a clean checkout at the tag v<version> (tools/version.sh). Outside a git checkout:
-# "nogit". Used by linux/build-packages.sh (unless BUILD_SUFFIX is given: pr<N>.<date>.<sha7> in CI) and both
+# "nogit". Used by linux/build-packages.sh (unless BUILD_SUFFIX is given: empty in CI for a release tag) and both
 # installers, which hand it to cargo as SQUIRE_BUILD (squire --version, the About window).
 set -eu
 cd "$(dirname "$0")/.."
