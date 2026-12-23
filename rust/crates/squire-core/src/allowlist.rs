@@ -4,6 +4,9 @@
 //! write *and* the device's capabilities accept it (confirmed prefix + byte check), so a read path can never send
 //! a write. The report ID must be one of the device's own routes, so a command for one device never goes out
 //! with another device's report ID on a shared receiver. Devices are named by model id.
+//!
+//! A receiver may be sent one read of its own, the confirmed pair list, and only with the report ID devices.json
+//! gives it.
 
 use crate::capabilities::{DeviceCapabilities, Refused};
 use crate::hex;
@@ -20,9 +23,17 @@ struct Entry {
     report_ids: Vec<Option<u8>>,
 }
 
+/// A receiver's confirmed pair list read: its bytes and report ID.
+struct ReceiverEntry {
+    id: String,
+    command: Vec<u8>,
+    report_id: u8,
+}
+
 /// The allowlist of every device model, built from devices.json and the HID routes.
 pub struct Allowlist {
     entries: Vec<Entry>,
+    receivers: Vec<ReceiverEntry>,
 }
 
 impl Allowlist {
@@ -47,7 +58,54 @@ impl Allowlist {
                 })
             })
             .collect::<Result<_, Refused>>()?;
-        Ok(Allowlist { entries })
+        let receivers = registry
+            .receivers()
+            .iter()
+            .filter_map(|r| {
+                let list = r.pair_list().filter(|l| l.is_confirmed())?;
+                Some(ReceiverEntry {
+                    id: r.id().to_owned(),
+                    command: list.bytes().to_vec(),
+                    report_id: list.report_id(),
+                })
+            })
+            .collect();
+        Ok(Allowlist { entries, receivers })
+    }
+
+    /// The receiver's confirmed pair list read and its report ID, if it has one.
+    pub fn pair_list(&self, receiver: &str) -> Option<(&[u8], u8)> {
+        self.receivers
+            .iter()
+            .find(|r| r.id == receiver)
+            .map(|r| (r.command.as_slice(), r.report_id))
+    }
+
+    /// The framed pair list read of a receiver, or why it is refused: only its confirmed read, only with its own
+    /// report ID.
+    pub fn receiver_packet(
+        &self,
+        receiver: &str,
+        report_id: Option<u8>,
+        command: &[u8],
+        length: usize,
+    ) -> Result<Vec<u8>, Refused> {
+        let entry = self
+            .receivers
+            .iter()
+            .find(|r| r.id == receiver)
+            .ok_or_else(|| Refused(format!("receiver '{receiver}' has no confirmed pair list")))?;
+        if report_id != Some(entry.report_id) {
+            let shown = report_id.map_or_else(|| "none".to_owned(), |id| format!("{id:02x}"));
+            return Err(Refused(format!("report ID {shown} is not the {receiver}'s")));
+        }
+        if command != entry.command.as_slice() {
+            return Err(Refused(format!(
+                "command {} is not on the {receiver} allowlist",
+                hex::format(command)
+            )));
+        }
+        Ok(protocol::frame(report_id, command, length))
     }
 
     fn entry(&self, device: &str) -> Option<&Entry> {

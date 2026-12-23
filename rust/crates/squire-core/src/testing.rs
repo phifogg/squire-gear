@@ -16,10 +16,21 @@ pub fn protocol() -> Value {
 }
 
 /// The Omni's vendor interface (pid 1ace, interface 2): a packet gets the first reply echoing its report ID and
-/// first three command bytes; a write (51) or save (50) without one is echoed. Every packet sent is kept.
+/// first three command bytes; a write (51) or save (50) without one is echoed. The receiver's pair list read
+/// (`01 a0`) gets the owner's capture (both devices paired). Every packet sent is kept.
 pub struct FakeOmni {
     replies: Vec<Vec<u8>>,
+    pair_list: Vec<u8>,
     sent: RefCell<Vec<Vec<u8>>>,
+}
+
+/// protocol.json's capture of the owner's Omni pair list (report ID first).
+pub fn pair_list_reply() -> Vec<u8> {
+    let protocol = protocol();
+    let reply = protocol["receiver"]["pair_list"][0]["reply"]
+        .as_str()
+        .expect("pair list reply");
+    hex::parse(reply).expect("pair list reply is hex")
 }
 
 impl FakeOmni {
@@ -27,6 +38,7 @@ impl FakeOmni {
     pub fn new(replies: Vec<Vec<u8>>) -> Self {
         FakeOmni {
             replies,
+            pair_list: pair_list_reply(),
             sent: RefCell::new(Vec::new()),
         }
     }
@@ -66,6 +78,10 @@ struct FakeOmniDevice<'a> {
 impl HidDevice for FakeOmniDevice<'_> {
     fn write(&mut self, data: &[u8]) -> Result<usize, String> {
         self.omni.sent.borrow_mut().push(data.to_vec());
+        if data.len() > 2 && data[..3] == [0x01, 0xa0, 0x00] {
+            self.pending = VecDeque::from([self.omni.pair_list.clone()]);
+            return Ok(data.len());
+        }
         self.pending = self
             .omni
             .replies

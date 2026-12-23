@@ -111,6 +111,39 @@ pub struct Receiver {
     interface: u8,
     /// Candidate total write sizes, report ID included, tried in order.
     report_lengths: Vec<usize>,
+    /// The receiver's own read of the devices paired to it.
+    pair_list: Option<PairList>,
+}
+
+/// A receiver's read of the devices paired to it (devices.json `receivers[].pair_list`), sent with the receiver's
+/// own report ID.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairList {
+    #[serde(deserialize_with = "hex::de_bytes")]
+    bytes: Vec<u8>,
+    #[serde(deserialize_with = "hex::de_byte")]
+    report_id: u8,
+    status: Status,
+    #[allow(dead_code)] // the approval date documents the file; nothing reads it
+    approved: Option<String>,
+}
+
+impl PairList {
+    /// The bytes of the read.
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    /// The receiver's report ID it is sent with.
+    pub fn report_id(&self) -> u8 {
+        self.report_id
+    }
+
+    /// Whether it may be sent.
+    pub fn is_confirmed(&self) -> bool {
+        self.status == Status::Confirmed
+    }
 }
 
 impl Receiver {
@@ -128,6 +161,21 @@ impl Receiver {
     pub fn pid(&self) -> u16 {
         self.pid
     }
+
+    /// USB interface of the vendor collection.
+    pub fn interface(&self) -> u8 {
+        self.interface
+    }
+
+    /// Candidate total write sizes, report ID included, tried in order.
+    pub fn report_lengths(&self) -> &[usize] {
+        &self.report_lengths
+    }
+
+    /// The read of the devices paired to it, if it has one.
+    pub fn pair_list(&self) -> Option<&PairList> {
+        self.pair_list.as_ref()
+    }
 }
 
 /// A route as written in devices.json; `Route` is the resolved form.
@@ -143,6 +191,8 @@ struct RawRoute {
     interface: Option<u8>,
     report_lengths: Option<Vec<usize>>,
     gatt_name: Option<String>,
+    #[serde(default, deserialize_with = "hex::de_opt_pid")]
+    paired_pid: Option<u16>,
 }
 
 /// One way to reach a device, with a receiver's pid, interface and lengths filled in.
@@ -162,6 +212,8 @@ pub struct Route {
     pub receiver: Option<String>,
     /// The name the device advertises over Bluetooth.
     pub gatt_name: Option<String>,
+    /// The pid the device shows in its receiver's pair list (receiver routes only).
+    pub paired_pid: Option<u16>,
 }
 
 /// One command of a device: a read with fixed bytes, or a write known by its prefixes.
@@ -517,6 +569,7 @@ fn resolve(raw: RawDevice, receivers: &[Receiver]) -> Result<Device, String> {
                     report_lengths: receiver.report_lengths.clone(),
                     receiver: Some(id.clone()),
                     gatt_name: None,
+                    paired_pid: r.paired_pid,
                 }
             }
             None => Route {
@@ -529,6 +582,7 @@ fn resolve(raw: RawDevice, receivers: &[Receiver]) -> Result<Device, String> {
                 report_lengths: r.report_lengths.unwrap_or_default(),
                 receiver: None,
                 gatt_name: r.gatt_name,
+                paired_pid: None,
             },
         };
         routes.push(route);

@@ -653,7 +653,13 @@ mod tests {
             assert_eq!(b.charging, expect["charging"].as_bool().unwrap());
             assert_eq!(b.low_warning.map(u64::from), expect["low_warning"].as_u64());
         }
-        assert_eq!(omni.sent.borrow().len(), 2, "one battery read per device, nothing else");
+        let sent = omni.sent.borrow();
+        assert_eq!(
+            &sent[0][..4],
+            &[0x01, 0xa0, 0x00, 0x00],
+            "the receiver's pair list first"
+        );
+        assert_eq!(sent.len(), 3, "then one battery read per device, nothing else");
     }
 
     /// No device listed: no readings.

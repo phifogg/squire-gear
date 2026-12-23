@@ -571,3 +571,107 @@ fn capabilities_in_file_order() {
         assert_eq!(in_text, positions, "{}: {names:?}", device.id());
     }
 }
+
+// --- receiver pair list -------------------------------------------------------------------------------------------
+
+/// A receiver's pair list: hex bytes, its report ID, a status with an approval date. With one, every route through
+/// the receiver names its paired pid, once per receiver; other routes have none.
+#[test]
+fn pair_list_and_paired_pids() {
+    broken(
+        |d| d["receivers"][0]["pair_list"]["bytes"] = json!("a0 0"),
+        "pair_list.bytes",
+    );
+    broken(
+        |d| d["receivers"][0]["pair_list"]["report_id"] = json!("1"),
+        "pair_list.report_id",
+    );
+    broken(
+        |d| d["receivers"][0]["pair_list"]["status"] = json!("maybe"),
+        "pair_list.status",
+    );
+    broken(
+        |d| {
+            d["receivers"][0]["pair_list"]
+                .as_object_mut()
+                .unwrap()
+                .remove("approved");
+        },
+        "pair_list: missing 'approved'",
+    );
+    broken(
+        |d| {
+            device(d, "mouse")["routes"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("paired_pid");
+        },
+        "paired_pid",
+    );
+    broken(
+        |d| device(d, "mouse")["routes"][0]["paired_pid"] = json!("1b06"),
+        "paired_pid of one receiver",
+    );
+    broken(
+        |d| device(d, "mouse")["routes"][1]["paired_pid"] = json!("1c0e"),
+        "belongs to a receiver route",
+    );
+    broken(
+        |d| {
+            d["receivers"][0].as_object_mut().unwrap().remove("pair_list");
+        },
+        "the receiver has no pair_list",
+    );
+}
+
+#[test]
+fn paired_pids_reach_the_targets() {
+    let registry = Registry::bundled().unwrap();
+    let omni: Vec<_> = build_targets(&registry)
+        .into_iter()
+        .filter(|t| t.connection == Connection::Omni)
+        .map(|t| (t.device, t.receiver, t.paired_pid))
+        .collect();
+    let omni_id = Some("rog-omni".to_owned());
+    assert_eq!(
+        omni,
+        [
+            (KB.to_owned(), omni_id.clone(), Some(0x1b06)),
+            (MS.to_owned(), omni_id, Some(0x1c0e))
+        ]
+    );
+    let list = registry.receiver("rog-omni").unwrap().pair_list().unwrap();
+    assert_eq!((list.bytes(), list.report_id()), (&h("a0 00 00")[..], 0x01));
+}
+
+/// The receiver's gate frames only its confirmed read, only with its report ID; devices cannot send it.
+#[test]
+fn receiver_gate() {
+    let registry = Registry::bundled().unwrap();
+    let gate = Allowlist::new(&registry, &build_targets(&registry)).unwrap();
+    let list = h("a0 00 00");
+    let packet = gate.receiver_packet("rog-omni", Some(1), &list, 64).unwrap();
+    assert_eq!(&packet[..4], &h("01 a0 00 00")[..]);
+    assert_eq!(packet.len(), 64);
+    assert!(
+        gate.receiver_packet("rog-omni", Some(3), &list, 64).is_err(),
+        "a device's report ID"
+    );
+    assert!(
+        gate.receiver_packet("rog-omni", Some(1), &h("a0 00 01"), 64).is_err(),
+        "other bytes"
+    );
+    assert!(
+        gate.receiver_packet("rog-omni", Some(1), &h("12 07"), 64).is_err(),
+        "a device read"
+    );
+    assert!(gate.receiver_packet("nope", Some(1), &list, 64).is_err());
+    assert!(gate.packet(MS, Some(3), &list, 64, false).is_err(), "not a mouse read");
+    // an unconfirmed pair list is never sent
+    let mut d = data();
+    d["receivers"][0]["pair_list"]["status"] = json!("unconfirmed");
+    let registry = Registry::from_value(d).unwrap();
+    let gate = Allowlist::new(&registry, &build_targets(&registry)).unwrap();
+    assert!(gate.pair_list("rog-omni").is_none());
+    assert!(gate.receiver_packet("rog-omni", Some(1), &list, 64).is_err());
+}

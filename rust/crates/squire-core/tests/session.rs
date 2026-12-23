@@ -50,6 +50,11 @@ struct Fake<A> {
     denied: Vec<String>,
     /// Windows: a path is one collection (`col<n>`) and refuses every report ID but its own.
     collections: bool,
+    /// What the receiver answers to its pair list read (`01 a0`, not passed to `device` and not in `sent`):
+    /// the owner's capture by default, `None` = silence.
+    pair_list: Option<Vec<u8>>,
+    /// Every path the pair list was read on.
+    pair_reads: RefCell<Vec<String>>,
 }
 
 impl<A: Answer> Fake<A> {
@@ -61,7 +66,23 @@ impl<A: Answer> Fake<A> {
             opened: RefCell::new(Vec::new()),
             denied: Vec::new(),
             collections: false,
+            pair_list: Some(pair_list_capture()),
+            pair_reads: RefCell::new(Vec::new()),
         }
+    }
+
+    /// The same transport whose receiver answers its pair list with these slots (pid, report ID).
+    fn paired(mut self, slots: &[(u16, u8)]) -> Self {
+        let mut payload = vec![0xa0, 0x00, slots.len() as u8, 0x00];
+        for (pid, rid) in slots {
+            payload.extend(pid.to_le_bytes());
+            payload.extend([*rid, 0x00]);
+        }
+        let mut reply = vec![0x01];
+        reply.extend(payload);
+        reply.resize(64, 0);
+        self.pair_list = Some(reply);
+        self
     }
 
     /// The Omni's vendor interface only.
@@ -73,6 +94,11 @@ impl<A: Answer> Fake<A> {
     fn sent(&self, from: usize, to: usize) -> Vec<String> {
         self.sent.borrow().iter().map(|p| hex::format(&p[from..to])).collect()
     }
+}
+
+/// Whether a Windows collection path (`col<n>`, or a real one with `&COL0n#`) takes this report ID.
+fn collection_takes(path: &str, report_id: u8) -> bool {
+    path == format!("col{report_id}") || path.to_ascii_uppercase().contains(&format!("&COL{report_id:02}#"))
 }
 
 fn info(path: &str, pid: u16, usage_page: u16, interface: i32) -> DeviceInfo {
@@ -93,8 +119,14 @@ struct FakeDev<'f, A> {
 
 impl<A: Answer> HidDevice for FakeDev<'_, A> {
     fn write(&mut self, data: &[u8]) -> Result<usize, String> {
-        if self.fake.collections && self.path != format!("col{}", data[0]) {
+        if self.fake.collections && !collection_takes(&self.path, data[0]) {
             return Err("WriteFile: Incorrect function.".into());
+        }
+        if data[..2] == [0x01, 0xa0] {
+            // the receiver's own read: the receiver answers, not a device
+            self.fake.pair_reads.borrow_mut().push(self.path.clone());
+            self.replies = self.fake.pair_list.clone().into_iter().collect();
+            return Ok(data.len());
         }
         self.fake.sent.borrow_mut().push(data.to_vec());
         self.replies = self.fake.device.borrow_mut().answer(&self.path, data).into();
@@ -1632,6 +1664,11 @@ fn mouse_command_is_refused_on_the_keyboard_path() {
 
 // --- batteries without a device ---------------------------------------------------------------------------------
 
+/// protocol.json's capture of the owner's Omni pair list (Falchion 1b06 on 02, Keris 1c0e on 03).
+fn pair_list_capture() -> Vec<u8> {
+    hex::parse(protocol_json()["receiver"]["pair_list"][0]["reply"].as_str().unwrap()).unwrap()
+}
+
 fn protocol_json() -> Value {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../protocol.json");
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
@@ -1684,4 +1721,102 @@ fn gatt_battery_levels() {
     assert_eq!(status(&[101]), "error");
     assert_eq!(status(&[]), "error");
     assert!(squire_core::bluez::gatt_battery(&registry, "no-such-model", &[50]).is_none());
+}
+
+// --- receiver pair list -------------------------------------------------------------------------------------------
+
+/// A model the receiver does not list is not asked on it: no battery, settings or write for the mouse when only the
+/// keyboard is paired. The list is read once per call.
+#[test]
+fn a_model_not_paired_to_the_receiver_is_not_asked() {
+    let fake = Fake::new(omni_collections(), both()).paired(&[(0x1b06, 0x02)]);
+    let s = sessions();
+    let results = s.read_batteries(&fake).unwrap();
+    let got: Vec<_> = results.iter().map(|b| (b.device.as_str(), b.percent)).collect();
+    assert_eq!(got, [(KB, Some(90))]);
+    assert_eq!(fake.pair_reads.borrow().len(), 1, "once per call, not per model");
+    assert_eq!(s.read_settings(&fake, MS).unwrap().status(), "not-found");
+    let snapping = s
+        .allowlist()
+        .capabilities(MS)
+        .unwrap()
+        .sensor()
+        .unwrap()
+        .snapping_change(true)
+        .unwrap();
+    assert_eq!(
+        s.write_verified(&fake, &snapping, MS, false, false).unwrap().status,
+        "not-found"
+    );
+    assert!(fake.sent.borrow().iter().all(|p| p[0] == 0x02), "nothing for the mouse");
+}
+
+/// The owner's capture lists both devices: both are read, as before pair lists.
+#[test]
+fn both_paired_are_both_read() {
+    let fake = Fake::new(omni_collections(), both());
+    let results = sessions().read_all(&fake, None).unwrap();
+    let got: Vec<_> = results.iter().map(|b| (b.device.as_str(), b.percent)).collect();
+    assert_eq!(got, [(KB, Some(90)), (MS, Some(12))]);
+    assert_eq!(*fake.pair_reads.borrow(), ["omni-if2"]);
+}
+
+/// A receiver that does not answer its pair list: every model is tried, as before pair lists.
+#[test]
+fn an_unreadable_pair_list_tries_every_model() {
+    let mut fake = Fake::new(omni_collections(), both());
+    fake.pair_list = None;
+    let results = sessions().read_all(&fake, None).unwrap();
+    let got: Vec<_> = results.iter().map(|b| (b.device.as_str(), b.percent)).collect();
+    assert_eq!(got, [(KB, Some(90)), (MS, Some(12))]);
+}
+
+/// Windows: the list goes to the receiver's own collection (COL01), a sibling of the device's path; a second
+/// receiver gets its own read.
+#[test]
+fn windows_reads_the_pair_list_on_the_receivers_collection() {
+    let path = |instance: &str, col: u8| {
+        format!(
+            r"\\?\HID#VID_0B05&PID_1ACE&MI_02&COL{col:02}#8&{instance}&0&000{}#{{4d1e55b2-f16f-11cf-88cb-001111000030}}",
+            col - 1
+        )
+    };
+    let mut infos = Vec::new();
+    for instance in ["aaaa1111", "bbbb2222"] {
+        for (col, page) in [(3, 0xff02), (2, 0xff01), (1, 0xff00)] {
+            infos.push(info(&path(instance, col), OMNI, page, 2));
+        }
+    }
+    let mut fake = Fake::new(infos, both());
+    fake.collections = true;
+    let results = sessions().read_batteries(&fake).unwrap();
+    let got: Vec<_> = results.iter().map(|b| (b.device.as_str(), b.percent)).collect();
+    assert_eq!(got, [(KB, Some(90)), (MS, Some(12))]);
+    assert_eq!(*fake.pair_reads.borrow(), [path("aaaa1111", 1)]);
+}
+
+/// protocol.json's capture parses to its `expect`.
+#[test]
+fn pair_list_capture_parses() {
+    let p = protocol_json();
+    let v = &p["receiver"]["pair_list"][0];
+    let reply = hex::parse(v["reply"].as_str().unwrap()).unwrap();
+    let paired = squire_core::receiver::parse_pair_list(&reply[1..]);
+    let expect: Vec<(String, String)> = v["expect"]["slots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["pid"].as_str().unwrap().to_owned(),
+                s["report_id"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let got: Vec<(String, String)> = paired
+        .iter()
+        .map(|p| (format!("{:04x}", p.pid), format!("{:02x}", p.report_id)))
+        .collect();
+    assert_eq!(got, expect);
+    assert_eq!(v["expect"]["count"], reply[3]);
 }

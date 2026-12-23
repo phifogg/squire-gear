@@ -1671,6 +1671,25 @@
       "rule": "Squire repeats a multi-chunk echoed write once in full, 300 ms after a chunk was answered with ff aa alone (squirelib.session.CHUNK_REPEAT_PAUSE_S, SquireProtocol.repeatsRefusedChunk). Approved by the owner 2026-11-29. Not seen over the cable."
     }
   },
+  "receiver": {
+    "_comment": "The ROG Omni receiver itself (interface 2, report ID 01 = its own vendor collection ff00, col01 on Windows). Not a device route: these say which devices are paired to it. Offsets in notes relative to the echo.",
+    "pair_list": [
+      {
+        "command": "a0 00 00",
+        "route": "omni",
+        "report_id": "01",
+        "reply": "01 a0 00 02 00 06 1b 02 04 0e 1c 03 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+        "expect": {
+          "count": 2,
+          "slots": [
+            {"pid": "1b06", "report_id": "02", "unknown": "04"},
+            {"pid": "1c0e", "report_id": "03", "unknown": "05"}
+          ]
+        },
+        "notes": "Captured 2026-12-23 on Linux (hidraw, owner's Omni with the Falchion RX LP and the Keris II Origin paired, both on), owner approved. Source: G-Helper PeripheralsProvider (writes 01 a0 00 00, reads LE16 PIDs in 4-byte slots). Reply 2 ms after the write. [0..1] a0 00 echo, [2] 02 = number of paired devices (assumed), [3] 00, slots from [4]: LE16 logical PID (1b06 = Falchion RX LP via the Omni, the PID Armoury Crate uses; 1c0e = Keris II Origin via the Omni), the report ID the device is reached on (02 keyboard, 03 mouse), then a byte of unknown meaning (04, 05). End = 00 00. Tells Squire which model sits behind an Omni report ID."
+      }
+    ]
+  },
   "bluetooth": {
     "_comment": "Bluetooth LE, both devices paired directly with the Mac (no Omni), macOS, 2026-11-26. HID-over-GATT carries only the normal input collections (usage pages 01/07/08/09/0c, no vendor page), so no 12 xx query is possible. Squire reads only the standard Battery Level (180F / 2A19, approved by the owner 2026-11-26). The vendor service FFF0 is listed but never used (bytes unknown). No charging flag, no warning level.",
     "devices": {

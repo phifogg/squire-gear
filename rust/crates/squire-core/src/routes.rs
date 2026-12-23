@@ -31,6 +31,11 @@ pub struct Target {
     pub interface: Option<u8>,
     /// Icons and wording only.
     pub kind: Kind,
+    /// The receiver's id on a receiver route.
+    pub receiver: Option<String>,
+    /// The pid the device shows in its receiver's pair list: a receiver path is used for it only when that list
+    /// holds it (see `receiver`).
+    pub paired_pid: Option<u16>,
 }
 
 /// One target per HID route: every device via the receiver first, then every device on the cable.
@@ -55,6 +60,8 @@ pub fn build_targets(registry: &Registry) -> Vec<Target> {
                 connection,
                 interface: route.interface,
                 kind: device.kind(),
+                receiver: route.receiver.clone(),
+                paired_pid: route.paired_pid,
             });
         }
     }
