@@ -61,7 +61,7 @@ Per-key colours, mouse lights / DPI / sensor / power, and keyboard lighting effe
 
 ## Status
 
-Version 0.10.0, tested on macOS and on Ubuntu 26.04 with GNOME with a Falchion RX Low Profile and a
+Version 0.11.0, tested on macOS, on Ubuntu 26.04 with GNOME and on Windows 11 with a Falchion RX Low Profile and a
 Keris II Origin, through the Omni receiver and over the USB cable. Every setting the window offers is
 confirmed on both devices: written, read back and saved. Over Bluetooth, the battery level of both
 devices is confirmed on macOS, Linux and Windows.
@@ -77,7 +77,7 @@ The warning level for the low-battery notification is read from the device, so i
 made in Squire or Armoury Crate. If a reply carries no plausible level, 20 % is used; a level of
 "never" turns the notification off.
 
-**Windows is new** and comes with the first release after 0.10.0: a tray app with the battery levels, the
+**Windows is new in 0.11**: a tray app with the battery levels, the
 low-battery notification and Bluetooth battery, the settings window (Windows 11), the `squire` command line
 tool and an installer. Tested on Windows 11 with both devices through the Omni receiver, over the USB cable and
 over Bluetooth, with Armoury Crate running next to it.
@@ -214,7 +214,7 @@ sudo rm /etc/udev/rules.d/70-squire-gear.rules
 ### Windows
 
 Windows 11, x64: battery levels in the tray and the settings window. On Windows 10 the tray and the command
-line tool only (not tested). Releases up to 0.10.0 have no Windows files.
+line tool only (not tested). Windows files come with every release since 0.11.0.
 
 1. Download `Squire-<version>-windows-x64-setup.exe` from the
    [latest release](https://github.com/phifogg/squire-gear/releases/latest) and run it. It installs for your
