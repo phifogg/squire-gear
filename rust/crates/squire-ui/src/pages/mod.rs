@@ -236,6 +236,17 @@ pub fn untested_question(model: &Model) -> (String, String) {
     )
 }
 
+/// The button on an untested model's banner that shows its device report.
+pub const REPORT_BUTTON: &str = "Report…";
+
+/// Title and text of the device report dialog (the report itself below them).
+pub const REPORT_DIALOG: (&str, &str) = (
+    "Report this device",
+    "Squire filled in what it read and how its writes read back on this computer. \"Open on GitHub\" opens an issue \
+     form with it in your browser: check the feature lines, correct what you saw differently, and submit it there. \
+     Squire sends nothing itself.",
+);
+
 /// The answer that sends untested writes (and accepts them for the model from now on).
 pub const UNTESTED_ACCEPT: &str = "Write anyway";
 

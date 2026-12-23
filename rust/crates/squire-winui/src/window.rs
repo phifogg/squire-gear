@@ -95,6 +95,8 @@ pub enum Message {
     FirmwareChecked(Option<String>),
     /// The dialog was answered.
     Answered(ContentDialogResult),
+    /// "Report…" on an untested model's banner.
+    Report,
     /// Ask for the native window (again, until it is there).
     Opening,
     /// The native window exists.
@@ -114,6 +116,8 @@ enum Dialog {
     DeletePreset(String),
     /// Send untested writes to this model (id)?
     Untested(String),
+    /// The device report: its text and the link to the prefilled issue.
+    Report(String, String),
 }
 
 /// The state behind the window.
@@ -258,6 +262,12 @@ impl SettingsWindow {
     fn answered(&mut self, cx: &ComponentContext<Self>, answer: ContentDialogResult) {
         let dialog = self.dialog.take();
         if answer != ContentDialogResult::Primary {
+            return;
+        }
+        if let Some(Dialog::Report(_, url)) = &dialog {
+            if let Err(e) = win::open_url(url) {
+                eprintln!("squire-settings: could not open the browser: {e}");
+            }
             return;
         }
         if let Some(Dialog::Untested(device)) = &dialog {
@@ -466,6 +476,14 @@ impl Component for SettingsWindow {
                 }
             }
             Message::Answered(answer) => self.answered(cx, answer),
+            Message::Report => {
+                if let Some(device) = self.device.clone() {
+                    let settings = self.reading.settings.get(&device);
+                    if let Some((text, url)) = core::report(&device, settings, env!("SQUIRE_VERSION")) {
+                        self.dialog = Some(Dialog::Report(text, url));
+                    }
+                }
+            }
             // a request made before the window exists is dropped without a word: ask until the answer comes
             Message::Opening if self.window == 0 => {
                 let _ = cx.run_window(|w| Message::Opened(w.as_raw() as isize));
@@ -594,8 +612,10 @@ impl SettingsWindow {
         let model = self.models.iter().find(|m| m.id == *device);
         if let Some(model) = model.filter(|_| !page.has_settings()) {
             let (title, text) = pages::battery_only_text(model);
-            let banner = pages::untested_banner(model).unwrap_or_else(|| page.banner().to_owned());
-            return with_banner(&banner, status(&title, &text, false));
+            return match pages::untested_banner(model) {
+                Some(banner) => report_bar(cx, &banner, status(&title, &text, false)),
+                None => with_banner(page.banner(), status(&title, &text, false)),
+            };
         }
         let (stage, inspector) = match (page, settings) {
             (Page::Mouse(p), Settings::Mouse(s)) => (
@@ -624,14 +644,16 @@ impl SettingsWindow {
                     .grid_column(0),
                 editor.grid_column(1),
             ));
-        // an untested model says so instead of the page's own banner
-        let banner = self
+        // an untested model says so instead of the page's own banner, with a button for the device report
+        match self
             .models
             .iter()
             .find(|m| m.id == *device)
             .and_then(pages::untested_banner)
-            .unwrap_or_else(|| page.banner().to_owned());
-        self.with_toast(cx, &banner, body.into())
+        {
+            Some(banner) if self.toast.is_none() => report_bar(cx, &banner, body.into()),
+            banner => self.with_toast(cx, &banner.unwrap_or_else(|| page.banner().to_owned()), body.into()),
+        }
     }
 
     /// The daily switch (off by default), the last result with the button to check now, and the versions.
@@ -817,6 +839,26 @@ impl SettingsWindow {
                 .is_primary_button_enabled(true)
                 .close_button_text("Cancel")
                 .default_button(ContentDialogButton::Close),
+            Some(Dialog::Report(text, _)) => dialog
+                .title(pages::REPORT_DIALOG.0)
+                .content(
+                    StackPanel::new().spacing(12.0).children((
+                        TextBlock::new()
+                            .text(pages::REPORT_DIALOG.1)
+                            .text_wrapping(TextWrapping::Wrap),
+                        ScrollViewer::new().max_height(320.0).content(
+                            TextBlock::new()
+                                .text(text)
+                                .font_family("Cascadia Mono, Consolas")
+                                .is_text_selection_enabled(true)
+                                .text_wrapping(TextWrapping::Wrap),
+                        ),
+                    )),
+                )
+                .primary_button_text("Open on GitHub")
+                .is_primary_button_enabled(true)
+                .close_button_text("Close")
+                .default_button(ContentDialogButton::Primary),
             Some(Dialog::Untested(device)) => {
                 let (title, text) = self
                     .models
@@ -1209,6 +1251,31 @@ fn with_banner(text: &str, content: View) -> View {
         .is_closable(false)
         .message(text);
     below_bar(bar, content)
+}
+
+/// An untested model's banner with "Report…" beside it, above `content`.
+fn report_bar(cx: &ViewContext<SettingsWindow>, text: &str, content: View) -> View {
+    let bar = InfoBar::new()
+        .severity(InfoBarSeverity::Informational)
+        .is_closable(false)
+        .is_open(true)
+        .message(text);
+    let button = Button::new()
+        .content(pages::REPORT_BUTTON)
+        .on_click(cx.message(Message::Report))
+        .vertical_alignment(VerticalAlignment::Center)
+        .margin(Thickness::new(12.0, 0.0, 0.0, 0.0));
+    Grid::new()
+        .rows([GridLength::Auto, GridLength::STAR])
+        .children((
+            Grid::new()
+                .columns([GridLength::STAR, GridLength::Auto])
+                .children((bar.grid_column(0), button.grid_column(1)))
+                .margin(Thickness::new(20.0, 16.0, 20.0, 0.0))
+                .grid_row(0),
+            Border::new().content(content).grid_row(1),
+        ))
+        .into()
 }
 
 fn below_bar(bar: InfoBar, content: View) -> View {

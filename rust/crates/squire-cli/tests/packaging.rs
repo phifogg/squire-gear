@@ -363,3 +363,32 @@ fn build_id_of_this_checkout() {
     );
     assert!(parts.len() == 3 || parts[3] == "dirty", "{id}");
 }
+
+/// README's Devices section follows devices.json: one row per tested model in its first table, and every untested
+/// model, by its name, in the second (a report that confirms a model moves its row).
+#[test]
+fn readme_lists_every_model_by_status() {
+    let readme = read("README.md");
+    let section = readme
+        .split("\n## Devices\n")
+        .nth(1)
+        .and_then(|s| s.split("\n## ").next())
+        .expect("README has a Devices section");
+    let tables: Vec<Vec<String>> = section
+        .split("\n\n")
+        .filter(|block| block.starts_with("| Device |"))
+        .map(|table| {
+            table
+                .lines()
+                .skip(2)
+                .filter_map(|row| row.split('|').nth(1).map(|cell| cell.trim().to_owned()))
+                .collect()
+        })
+        .collect();
+    assert_eq!(tables.len(), 2, "a tested and an untested table");
+    let registry = squire_core::registry::Registry::bundled().unwrap();
+    let (untested, tested): (Vec<_>, Vec<_>) = registry.devices().iter().partition(|d| d.has_untested());
+    assert_eq!(tables[0].len(), tested.len(), "tested rows: {:?}", tables[0]);
+    let names: Vec<String> = untested.iter().map(|d| d.name().to_owned()).collect();
+    assert_eq!(tables[1], names, "untested rows in devices.json's order");
+}

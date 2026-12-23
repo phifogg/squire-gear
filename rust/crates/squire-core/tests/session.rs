@@ -16,7 +16,7 @@ use squire_core::hex;
 use squire_core::protocol::Status;
 use squire_core::registry::{Connection, Registry};
 use squire_core::routes::Target;
-use squire_core::session::{best_reading, Sessions, CHUNK_REPEAT_PAUSE};
+use squire_core::session::{best_reading, Sessions, WriteResult, CHUNK_REPEAT_PAUSE};
 use squire_core::settings::Settings;
 use squire_core::transport::{Clock, DeviceInfo, HidDevice, OpenError, Transport, DRAIN_TIMEOUT_MS};
 
@@ -1785,6 +1785,37 @@ fn untested_writes_wait_for_acceptance() {
     assert!(!s.needs_acceptance(MS, "led_zones", true));
     let result = s.write_verified(&fake, &led_change(&s), MS, true, false).unwrap();
     assert_eq!((result.status.as_str(), result.saved), ("ok", true));
+}
+
+/// The device report's log hears of each write sent to an untested model, with its feature; not of a refused
+/// write, a dry run, or a write to a tested model.
+#[test]
+fn writes_to_an_untested_model_are_noted() {
+    let heard: Arc<Mutex<Vec<(String, String, String)>>> = Arc::default();
+    let note = {
+        let heard = Arc::clone(&heard);
+        Arc::new(move |device: &str, r: &WriteResult| {
+            let feature = r.feature.clone().unwrap_or_default();
+            heard.lock().unwrap().push((device.into(), feature, r.status.clone()));
+        })
+    };
+    let s = untested_mouse(&[]).with_write_note(note.clone());
+    let fake = Fake::omni(Keris::default());
+    assert!(s.write_verified(&fake, &led_change(&s), MS, false, false).is_err());
+    let polling = mouse_caps(&s).polling().unwrap().change(1000).unwrap();
+    s.write_verified(&NoTransport, &polling, MS, false, true).unwrap();
+    s.accept_untested(MS);
+    s.write_verified(&fake, &led_change(&s), MS, false, false).unwrap();
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [(MS.to_owned(), "led_zones".to_owned(), "ok".to_owned())]
+    );
+
+    let tested = sessions().with_write_note(note);
+    tested
+        .write_verified(&fake, &led_change(&tested), MS, false, false)
+        .unwrap();
+    assert_eq!(heard.lock().unwrap().len(), 1, "the tested model is not logged");
 }
 
 /// Which capabilities are untested: their own writes, or every writing one when the save is untested. A save that

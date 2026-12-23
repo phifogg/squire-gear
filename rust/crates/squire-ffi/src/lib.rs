@@ -213,7 +213,9 @@ impl Core {
     #[uniffi::constructor]
     pub fn new() -> Result<Arc<Self>, CoreError> {
         let registry = Registry::bundled().map_err(failed)?;
-        let sessions = Sessions::new(registry).map_err(failed)?;
+        let sessions = Sessions::new(registry)
+            .map_err(failed)?
+            .with_write_note(squire_io::state::write_note());
         // the models whose untested writes the user accepted in an earlier run
         squire_io::state::load_accepted(&sessions);
         Ok(Arc::new(Core { sessions }))

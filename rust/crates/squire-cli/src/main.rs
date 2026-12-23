@@ -14,6 +14,7 @@ use squire_core::battery::Battery;
 use squire_core::bluez::parse_bluez_objects;
 use squire_core::firmware;
 use squire_core::registry::{Connection, Kind, Registry};
+use squire_core::report;
 use squire_core::session::{path_repr, Sessions};
 use squire_core::text;
 use squire_core::transport::Transport;
@@ -59,6 +60,11 @@ pub struct Args {
     /// List the models Squire knows (id, kind, tested or untested); sends nothing
     #[arg(long, group = "output")]
     pub models: bool,
+    /// Report how an untested model works: reads it (get requests only), adds this computer's write log and prints
+    /// a link to a prefilled GitHub issue; Squire itself sends nothing to GitHub. ID: the model (see --models),
+    /// else the untested model connected
+    #[arg(long, value_name = "ID", num_args = 0..=1, default_missing_value = "")]
+    pub report: Option<String>,
     /// The model a read or write is for, by id (see --models); needed only when two models of a kind are connected
     #[arg(long, value_name = "ID")]
     pub device: Option<String>,
@@ -286,7 +292,8 @@ fn run(args: &Args) -> Result<u8, String> {
     });
     let sessions = Sessions::new(Registry::bundled().map_err(|e| format!("devices.json: {e:?}"))?)
         .map_err(|e| e.to_string())?
-        .with_log(log.clone());
+        .with_log(log.clone())
+        .with_write_note(squire_io::state::write_note());
     if args.untested {
         // this call only; the windows keep their own choice
         for d in registry.devices().iter().filter(|d| d.has_untested()) {
@@ -303,6 +310,30 @@ fn run(args: &Args) -> Result<u8, String> {
         Ok(found.into_iter().map(|b| b.device).collect())
     };
     let device_of = |kind: Kind| model_of(&sessions, args.device.as_deref(), kind, &|_| true, &connected);
+    if let Some(id) = &args.report {
+        let chosen = Some(id.as_str()).filter(|id| !id.is_empty()).or(args.device.as_deref());
+        let device = report_model(&sessions, chosen, &connected)?;
+        let transport = squire_io::system()?;
+        let settings = sessions
+            .read_settings(transport.as_ref(), &device)
+            .map_err(|e| e.to_string())?;
+        let log = squire_io::state::read_state_file(squire_io::state::DEVICE_REPORT);
+        let facts = report::Facts {
+            version: env!("SQUIRE_VERSION"),
+            os: std::env::consts::OS,
+            settings: Some(&settings),
+            log: log.as_deref(),
+        };
+        let model = registry.by_id(&device).ok_or("unknown model")?;
+        print!("{}", report::text(model, &facts));
+        println!("\n{}", report::features(model, &facts));
+        println!(
+            "\nTo send this report, open the link below: it fills in a GitHub issue that you check, correct and \
+             submit yourself (Squire sends nothing):\n{}",
+            report::issue_url(model, &facts)
+        );
+        return Ok(0);
+    }
 
     let has_keys = |id: &str| {
         sessions
@@ -410,6 +441,28 @@ fn model_of(
             kind.as_str(),
             found.join(", ")
         )),
+    }
+}
+
+/// The model `--report` is for: the one named, else the one connected model that has untested commands.
+fn report_model(
+    sessions: &Sessions,
+    chosen: Option<&str>,
+    connected: &dyn Fn() -> Result<Vec<String>, String>,
+) -> Result<String, String> {
+    let registry = sessions.registry();
+    if let Some(id) = chosen {
+        return registry
+            .by_id(id)
+            .map(|d| d.id().to_owned())
+            .ok_or_else(|| format!("no model '{id}' (see --models)"));
+    }
+    let untested = |id: &str| registry.by_id(id).is_some_and(|d| d.has_untested());
+    let found: Vec<String> = connected()?.into_iter().filter(|id| untested(id)).collect();
+    match found.as_slice() {
+        [one] => Ok(one.clone()),
+        [] => Err("no untested model found; --report ID reports a model by id (see --models)".into()),
+        _ => Err(format!("found {}; pick one with --report ID", found.join(", "))),
     }
 }
 
