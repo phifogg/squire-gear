@@ -423,9 +423,14 @@ tools/bump-version.sh X.Y.Z [YYYY-MM-DD]   # rust/Cargo.toml + .lock, project.ym
 git tag -a vX.Y.Z -m "Squire X.Y.Z" && git push origin vX.Y.Z
 ```
 - Release notes template: `.github/release-notes.md` (`{{VERSION}}` replaced). Re-running replaces the files.
-- `ci.yml`: tools/check-version.sh, `swift test`, the Rust job (fmt, clippy, test incl. packaging checks, doc;
-  Linux + macOS; Linux also squire-gtk and the gui build) and cargo-deny on every push and PR. A Rust update = new channel in rust/rust-toolchain.toml + rust-version. PRs touching build files also build
-  (Artifacts, 7 days, names with `+pr<N>.<YYYYMMDD>.<sha7>`).
+- `ci.yml`: the Rust job (fmt, clippy, test incl. packaging checks, doc; Linux, macOS, Windows; Linux also
+  tools/check-version.sh, squire-gtk and the gui build; macOS also `swift test`: one Mac runner per run, they are
+  scarce) and cargo-deny, once per PR (pull_request; a newer push cancels the running one) and on pushes to main.
+  Required checks: `rust (ubuntu-latest)`, `rust (macos-latest)`. A Rust update = new channel in
+  rust/rust-toolchain.toml + rust-version. PRs touching what only release.yml builds (packaging, macos/App, windows/,
+  squire-ffi / squire-win, build scripts) also build, amd64 only (Artifacts, 7 days, names with
+  `+pr<N>.<YYYYMMDD>.<sha7>`); Actions > Release > Run workflow builds and installs everything for any branch
+  (`+<branch>.<date>.<sha7>`), without a release.
 - GitHub deletes a PR's head branch on merge; locally `git branch -d` and `git fetch --prune`.
 - nfpm and Inno Setup are pinned in release.yml (version + sha256); update both values together.
 - Local builds: `macos/scripts/build-release.sh` -> `macos/dist/`, `linux/build-packages.sh` -> `linux/dist/`,

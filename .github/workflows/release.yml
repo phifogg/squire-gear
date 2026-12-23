@@ -7,9 +7,13 @@
 # window included (a --demo screenshot under Xvfb).
 # Review the draft on GitHub, fill in "What's new", then publish it.
 #
-# Pull requests that touch the build run the same builds without a release (files under the run's Artifacts,
-# kept 7 days). Their files carry a build suffix so they can be told apart: 0.2.1+pr4.20261112.d293e5d, in the
-# package version and in what the CLI, tray and window show (SQUIRE_BUILD); a release tag has none.
+# Pull requests that touch what only this workflow builds (packaging, the Mac and Windows apps, the build scripts)
+# run the same builds without a release (files under the run's Artifacts, kept 7 days), for amd64 only: arm64 is
+# built and installed for a tag, or by hand (Actions > Release > Run workflow, any branch: everything, no release).
+# The Rust crates themselves are tested by ci.yml on Linux, macOS and Windows.
+# Their files carry a build suffix so they can be told apart: 0.2.1+pr4.20261112.d293e5d (by hand:
+# tools/build-id.sh, <branch>.<date>.<sha7>), in the package version and in what the CLI, tray and window show
+# (SQUIRE_BUILD); a release tag has none.
 name: Release
 
 on:
@@ -25,18 +29,22 @@ on:
       - macos/App/**
       - linux/packaging/**
       - linux/build-packages.sh
-      - devices.json
       - linux/icons/**
       - windows/**
-      - rust/Cargo.toml
-      - rust/Cargo.lock
       - rust/rust-toolchain.toml
-      - rust/crates/**
+      - rust/crates/squire-ffi/**       # the Mac app's binding (Swift side built only here)
+      - rust/crates/uniffi-bindgen/**
+      - rust/crates/squire-win/**       # the Windows tray (its build.rs; build-zip.ps1)
       - rust/scripts/**
       - tools/bump-version.sh
       - tools/build-id.sh
-      - tools/check-version.sh
       - tools/version.sh
+  workflow_dispatch:
+
+# A newer push to the same pull request cancels the run still going (never a tag's).
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -55,6 +63,7 @@ jobs:
     outputs:
       version: ${{ steps.check.outputs.version }}
       suffix: ${{ steps.check.outputs.suffix }}
+      arches: ${{ steps.check.outputs.arches }}
     steps:
       - uses: actions/checkout@v7
       - id: check
@@ -69,6 +78,10 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             echo "suffix=pr$PR.$(date -u +%Y%m%d).${HEAD_SHA:0:7}" >> "$GITHUB_OUTPUT"
+            echo 'arches=["amd64"]' >> "$GITHUB_OUTPUT"
+          else
+            [ "$GITHUB_REF_TYPE" = tag ] || echo "suffix=$(tools/build-id.sh)" >> "$GITHUB_OUTPUT"
+            echo 'arches=["amd64","arm64"]' >> "$GITHUB_OUTPUT"
           fi
         env:
           PR: ${{ github.event.pull_request.number }}
@@ -81,10 +94,8 @@ jobs:
     needs: version
     strategy:
       matrix:
-        include:
-          - { arch: amd64, runner: ubuntu-24.04 }
-          - { arch: arm64, runner: ubuntu-24.04-arm }
-    runs-on: ${{ matrix.runner }}
+        arch: ${{ fromJSON(needs.version.outputs.arches) }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v7
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-4-dev libadwaita-1-dev >/dev/null
@@ -118,12 +129,13 @@ jobs:
           path: bins
       - name: Packages per architecture
         run: |
-          for arch in amd64 arm64; do
+          for arch in $ARCHES; do
             chmod +x "bins/cli-$arch/squire"   # artifacts drop the mode
             SQUIRE_BIN="bins/cli-$arch/squire" ARCH="$arch" KEEP_DIST=1 linux/build-packages.sh
           done
         env:
           BUILD_SUFFIX: ${{ needs.version.outputs.suffix }}
+          ARCHES: ${{ join(fromJSON(needs.version.outputs.arches), ' ') }}
       - uses: actions/upload-artifact@v7
         with:
           name: linux
@@ -134,11 +146,11 @@ jobs:
   # Each package installed the way users do (apt / dnf with the dependencies) on a runner of its architecture; then
   # the CLI runs and the window takes a --demo screenshot under Xvfb (sends nothing, no devices in the container).
   install:
-    needs: linux
+    needs: [version, linux]
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64, arm64]
+        arch: ${{ fromJSON(needs.version.outputs.arches) }}
         image: ["debian:13", "ubuntu:24.04", "ubuntu:26.04", "fedora:latest"]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     steps:
@@ -168,7 +180,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
-      - run: swift test
+      - if: github.event_name != 'pull_request'   # a pull request's ran in ci.yml already
+        run: swift test
         working-directory: macos
       - run: brew install xcodegen
       - run: rustup toolchain install        # the Rust core inside the app (Xcode's "Build Rust core" phase)
