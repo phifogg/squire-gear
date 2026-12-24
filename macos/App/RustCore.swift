@@ -79,11 +79,15 @@ enum RustCore {
         }
     }
 
-    /// One menu bar poll: HID first; Bluetooth only for a device without a value from the Omni or the cable.
-    /// Blocks: call it from one background queue at a time (BluetoothReader's rule).
+    /// The models with a Bluetooth route (Squire reads their GATT level).
+    static let bluetoothIds: [String] = core?.bluetoothModels().map(\.device) ?? []
+
+    /// One menu bar poll: HID first; Bluetooth only for a model with a Bluetooth route and no value from a
+    /// receiver or the cable (the core's rule in read_all). Blocks: call it from one background queue at a time
+    /// (BluetoothReader's rule).
     static func poll(bluetooth: BluetoothReader) -> [Battery] {
         let hid = readBatteries()
-        let missing = models.ids.filter { device in hid.first { $0.device == device }?.percent == nil }
+        let missing = bluetoothIds.filter { device in hid.first { $0.device == device }?.percent == nil }
         let ble = missing.isEmpty ? [] : bluetooth.read().batteries
         return merge(hid: hid, bluetooth: ble)
     }
