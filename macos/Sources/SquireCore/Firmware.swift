@@ -88,11 +88,13 @@ public enum Firmware {
         public var text: String
     }
 
-    /// Rows in devices.json order, from the last successful check; installed = [model id: version the window read]
-    /// for the models without a source (and before the first check). Same as the Linux window's page rows.
-    public static func pageRows(_ models: DeviceModels, state: State, installed: [String: String], rules: Rules) -> [Row] {
+    /// Rows in devices.json order for the models the window found (`found`, model ids): a model not found has no
+    /// row. From the last successful check; installed = [model id: version the window read] for the models without
+    /// a source (and before the first check). Same as the Linux window's page rows.
+    public static func pageRows(_ models: DeviceModels, found: [String], state: State, installed: [String: String],
+                                rules: Rules) -> [Row] {
         var rows: [Row] = []
-        for model in models.devices {
+        for model in models.devices where found.contains(model.id) {
             guard model.firmwareSource else {
                 rows.append(Row(name: model.name, installed: rules.shown(installed[model.id], "–"), published: "–",
                                 status: .unknown, text: "No source known yet"))

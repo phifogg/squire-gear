@@ -40,14 +40,20 @@ import Testing
         #expect(state.checked == nil && state.attempted == 1000 && state.checks.isEmpty)
     }
 
+    /// Only the models the window found have rows (owner, 2026-12-24): not every model Squire knows.
     @Test func pageRows() {
-        let before = Firmware.pageRows(UI.models, state: Firmware.State(), installed: [KB: "05.00.13"], rules: Self.rules)
+        let found = [KB, MS]
+        #expect(Firmware.pageRows(UI.models, found: [], state: Firmware.State(), installed: [:], rules: Self.rules).isEmpty)
+        let before = Firmware.pageRows(UI.models, found: found, state: Firmware.State(), installed: [KB: "05.00.13"],
+                                       rules: Self.rules)
         #expect(before.map { [$0.name, $0.installed, $0.published, $0.status.rawValue, $0.text] } == [
             ["ROG Falchion RX LP", "05.00.13", "–", "unknown", "No source known yet"],
             ["ROG Keris II Origin", "–", "–", "unknown", "Not checked yet"]])
         var state = Firmware.State()
         _ = Firmware.record(checks(mouse: "01.00.09"), in: &state, now: 1000, rules: Self.rules)
-        let after = Firmware.pageRows(UI.models, state: state, installed: [:], rules: Self.rules)
+        let after = Firmware.pageRows(UI.models, found: found, state: state, installed: [:], rules: Self.rules)
+        #expect(Firmware.pageRows(UI.models, found: [KB], state: state, installed: [:], rules: Self.rules).map(\.name)
+                    == ["ROG Falchion RX LP"])
         #expect(after.dropFirst().map { [$0.name, $0.installed, $0.published, $0.status.rawValue] } == [
             ["ROG Keris II Origin", "01.00.09", "01.00.10", "update"],
             ["ROG Omni receiver", "07.00.08", "07.00.07", "ok"]])

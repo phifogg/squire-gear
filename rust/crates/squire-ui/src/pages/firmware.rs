@@ -84,6 +84,12 @@ pub fn status_line(state: &Map<String, Value>, stamp: impl Fn(f64) -> String) ->
     }
 }
 
+/// The page's rows for the devices `reading` found (incl. asleep, no access, Bluetooth only): a model the read did
+/// not find has no row.
+pub fn found_rows(models: &[Model], reading: &Reading, state: &Map<String, Value>) -> Vec<Row> {
+    page_rows(&reading.listed(models), state, &installed(reading))
+}
+
 /// The rows in devices.json's order, from the last successful check; `installed` (model id -> the version the
 /// window read) fills in for a model without a source and before the first check.
 pub fn page_rows(models: &[Model], state: &Map<String, Value>, installed: &HashMap<String, String>) -> Vec<Row> {
@@ -211,6 +217,31 @@ mod tests {
         );
         let rows = page_rows(&models(), &state(true), &installed);
         assert_eq!(rows[1].status, Status::Update);
+    }
+
+    #[test]
+    fn only_the_devices_found_have_rows() {
+        let battery = |device: &str| squire_core::battery::Battery {
+            device: device.into(),
+            name: String::new(),
+            connection: "omni".into(),
+            percent: Some(80),
+            charging: false,
+            status: "ok".into(),
+            low_warning: None,
+            raw: String::new(),
+            kind: "mouse".into(),
+        };
+        let mut reading = Reading::default();
+        assert!(found_rows(&models(), &reading, &state(false)).is_empty());
+        reading
+            .batteries
+            .insert("keris-ii-origin".into(), battery("keris-ii-origin"));
+        let names: Vec<String> = found_rows(&models(), &reading, &state(false))
+            .into_iter()
+            .map(|r| r.name)
+            .collect();
+        assert_eq!(names, ["ROG Keris II Origin", "ROG Omni receiver"]);
     }
 
     #[test]

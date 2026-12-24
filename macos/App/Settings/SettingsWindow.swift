@@ -117,6 +117,21 @@ struct SettingsView: View {
         } message: {
             Text(store.failure ?? "")
         }
+        // before the first untested write to a model: asked once per model
+        .alert(store.question?.title ?? "", isPresented: Binding(get: { store.question != nil },
+                                                                set: { if !$0 { store.question = nil } }),
+               presenting: store.question) { question in
+            // Return answers Cancel, as on Linux: only a click on "Write anyway" sends an untested write
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button(DeviceNotes.untestedAccept, role: .destructive) { question.write() }
+        } message: { question in
+            Text(question.text)
+        }
+        .sheet(isPresented: Binding(get: { store.report != nil }, set: { if !$0 { store.report = nil } })) {
+            if let report = store.report {
+                ReportSheet(report: report) { store.report = nil }
+            }
+        }
     }
 
     private var header: some View {
@@ -147,14 +162,24 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             if let page = store.page {   // nothing to apply without a device
-                Text(bluetoothOnly ? "Connected over Bluetooth: battery level only, no settings."
-                     : page.kind == .keyboard
-                     ? "Lighting, sleep and the low-battery warning can be changed. Nothing is sent until you click Apply."
-                     : "Lights, DPI, sensor and power settings can be changed. Nothing is sent until you click Apply.")
-                    .font(.callout)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6).padding(.horizontal, 12)
-                    .background(Color.accentColor.opacity(0.15))
+                // an untested model says so instead of the page's own banner, with a button for the device report
+                let untested = bluetoothOnly ? nil : DeviceNotes.untestedBanner(page.model)
+                HStack(spacing: 12) {
+                    Text(bluetoothOnly ? "Connected over Bluetooth: battery level only, no settings."
+                         : untested ?? (page.kind == .keyboard
+                         ? "Lighting, sleep and the low-battery warning can be changed. Nothing is sent until you click Apply."
+                         : "Lights, DPI, sensor and power settings can be changed. Nothing is sent until you click Apply."))
+                        .font(.callout)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                    if untested != nil {
+                        Button(DeviceNotes.reportButton) { store.showReport() }
+                            .help("A report of what Squire read and how its writes read back, for a GitHub issue")
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6).padding(.horizontal, 12)
+                .background((untested != nil ? Color.orange : Color.accentColor).opacity(0.15))
             }
         }
     }
@@ -199,6 +224,14 @@ struct SettingsView: View {
                 StatusPage(systemImage: nil, title: "Reading the mouse…",
                            text: "Squire reads the current settings. This takes about a second.")
             }
+        case .batteryOnly(let model):
+            if let page = bluetoothPage() {
+                page
+            } else {
+                let (title, text) = DeviceNotes.batteryOnly(model)
+                StatusPage(systemImage: model.batteryKind == .mouse ? "computermouse" : "keyboard", title: title,
+                           text: text + "\n\n" + SettingsSidebar.subtitle(store.batteries[model.id]))
+            }
         }
     }
 
@@ -212,6 +245,7 @@ struct SettingsView: View {
 
     /// The selected device has no settings read (HID) but a Bluetooth battery level.
     private var bluetoothOnly: Bool {
+        if case .batteryOnly = store.page { return bluetoothPage() != nil }
         guard let status = store.page?.status, status != .ok else { return false }
         return bluetoothPage() != nil
     }
@@ -340,5 +374,47 @@ struct ApplyBar: View {
             }
         }
         .padding(12)
+    }
+}
+
+// MARK: - device report
+
+/// The device report of an untested model: the text to check, Copy, and "Open on GitHub" (the browser opens the
+/// prefilled issue form; Squire sends nothing).
+struct ReportSheet: View {
+    let report: DeviceReport
+    let close: () -> Void
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(DeviceNotes.reportDialog.title).font(.title2).bold()
+            Text(DeviceNotes.reportDialog.text).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                Text(report.text)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+            }
+            .frame(minHeight: 280)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
+            HStack {
+                Button("Close", action: close).keyboardShortcut(.cancelAction)
+                Spacer()
+                Button(copied ? "Copied" : "Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(report.text, forType: .string)
+                    copied = true
+                }
+                Button("Open on GitHub") {
+                    if let url = URL(string: report.url) { NSWorkspace.shared.open(url) }
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 620, height: 520)
     }
 }

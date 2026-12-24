@@ -678,7 +678,7 @@ impl SettingsWindow {
         let mut table = vec![table_row(
             ["Device", "Installed", "Published", "Status"].map(|t| small(t).into()),
         )];
-        for r in firmware::page_rows(&self.models, &self.firmware, &firmware::installed(&self.reading)) {
+        for r in firmware::found_rows(&self.models, &self.reading, &self.firmware) {
             let text = |t: &str| TextBlock::new().text(t).text_wrapping(TextWrapping::Wrap);
             let status = match r.status {
                 Status::Update => text(&r.text).font_weight(FontWeight::SEMI_BOLD),

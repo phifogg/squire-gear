@@ -14,18 +14,39 @@ public struct DeviceModel: Decodable, Equatable, Sendable {
     public let capabilities: [String]
     /// Squire can check its firmware (Gear Link).
     public let firmwareSource: Bool
+    /// The capabilities whose writes nobody checked on this model with Squire; empty for a tested model.
+    public let untested: [String]
+    /// Where the model's untested commands come from (devices.json `source`, "g-helper"); nil when none is.
+    public let source: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, kind, capabilities, firmwareSource = "firmware_source"
+        case id, name, kind, capabilities, firmwareSource = "firmware_source", untested, source
     }
 
-    public init(id: String, name: String, kind: String, capabilities: [String], firmwareSource: Bool = false) {
+    public init(id: String, name: String, kind: String, capabilities: [String], firmwareSource: Bool = false,
+                untested: [String] = [], source: String? = nil) {
         self.id = id
         self.name = name
         self.kind = kind
         self.capabilities = capabilities
         self.firmwareSource = firmwareSource
+        self.untested = untested
+        self.source = source
     }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        kind = try c.decode(String.self, forKey: .kind)
+        capabilities = try c.decode([String].self, forKey: .capabilities)
+        firmwareSource = try c.decode(Bool.self, forKey: .firmwareSource)
+        untested = try c.decodeIfPresent([String].self, forKey: .untested) ?? []
+        source = try c.decodeIfPresent(String.self, forKey: .source)
+    }
+
+    /// Any of the model's commands is untested (reads included: a battery-only model too).
+    public var isUntested: Bool { source != nil || !untested.isEmpty }
 
     public var batteryKind: Battery.Kind? { Battery.Kind(rawValue: kind) }
 
@@ -65,6 +86,8 @@ public struct MouseCapabilities: Sendable {
         public let stages: Int
         public let range: ClosedRange<Int>
         public let step: Int
+        /// The model can change how many stages its DPI button cycles through (else it cycles through all).
+        public let stageCount: Bool
     }
     public struct Polling: Sendable {
         /// Hz -> the code in the low 3 bits of the polling byte read.
@@ -103,25 +126,28 @@ public struct MouseCapabilities: Sendable {
     public let dpi: DPI
     public let polling: Polling
     public let sensor: Sensor
-    public let surface: Surface
+    /// Surface and lift-off; nil for a model without them.
+    public let surface: Surface?
     public let power: Power
 
     /// From the core's options for `model` (JSON); nil if the model is not a mouse with these capabilities.
     public init?(model: DeviceModel, options: Data) {
         guard let o = try? JSONDecoder().decode(MouseOptions.self, from: options),
               let led = o.ledZones, let dpi = o.dpi, let polling = o.polling, let sensor = o.sensor,
-              let surface = o.surface, let power = o.power else { return nil }
+              let power = o.power else { return nil }
         self.model = model
         ledZones = LEDZones(zones: led.zones, writable: led.writeModes.map { LEDMode(name: $0) ?? .off })
-        self.dpi = DPI(stages: dpi.stages, range: dpi.min...dpi.max, step: dpi.step)
+        self.dpi = DPI(stages: dpi.stages, range: dpi.min...dpi.max, step: dpi.step, stageCount: dpi.stageCount ?? true)
         self.polling = Polling(writeHz: Dictionary(uniqueKeysWithValues: zip(polling.writeHz, polling.writeCodes)))
         self.sensor = Sensor(tuningDegrees: sensor.tuningDegrees)
-        var params: [UInt8: [UInt8]?] = [surface.noSurface: nil]
-        for s in surface.surfaces { params[s.id] = s.params.map(hexBytes) }
-        self.surface = Surface(noSurface: surface.noSurface, noSurfaceName: surface.noSurfaceName,
-                               surfaces: Dictionary(uniqueKeysWithValues: surface.surfaces.map { ($0.id, $0.name) }),
-                               surfaceParams: params, choices: [surface.noSurface] + surface.surfaces.map(\.id),
-                               liftoffs: surface.liftoff)
+        self.surface = o.surface.map { surface in
+            var params: [UInt8: [UInt8]?] = [surface.noSurface: nil]
+            for s in surface.surfaces { params[s.id] = s.params.map(hexBytes) }
+            return Surface(noSurface: surface.noSurface, noSurfaceName: surface.noSurfaceName,
+                           surfaces: Dictionary(uniqueKeysWithValues: surface.surfaces.map { ($0.id, $0.name) }),
+                           surfaceParams: params, choices: [surface.noSurface] + surface.surfaces.map(\.id),
+                           liftoffs: surface.liftoff)
+        }
         self.power = Power(offMinutes: power.powerOffMinutes, warningLevels: power.warningLevels)
     }
 }
@@ -132,7 +158,11 @@ struct MouseOptions: Decodable {
         let writeModes: [String]
         enum CodingKeys: String, CodingKey { case zones, writeModes = "write_modes" }
     }
-    struct DPI: Decodable { let stages: Int, min: Int, max: Int, step: Int }
+    struct DPI: Decodable {
+        let stages: Int, min: Int, max: Int, step: Int
+        let stageCount: Bool?
+        enum CodingKeys: String, CodingKey { case stages, min, max, step, stageCount = "stage_count" }
+    }
     struct Polling: Decodable {
         let writeHz: [Int]
         let writeCodes: [UInt8]

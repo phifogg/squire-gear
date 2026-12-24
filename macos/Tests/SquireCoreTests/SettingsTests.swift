@@ -73,7 +73,7 @@ private func planned(_ s: MouseSettings, pending: [LEDZone: LEDState], other: Ot
         var s = UI.mouseSettings
         s = SettingChange.surface(0x0B).applied(to: s, caps: caps)
         #expect(s.surfaceID == 0x0B && s.surfaceParams == [0x1A, 0x32, 0x20])
-        #expect(caps.surface.name(0x01) == "ROG Sheath" && caps.surface.name(0x02) == "unknown (0x02)")
+        #expect(caps.surface?.name(0x01) == "ROG Sheath" && caps.surface?.name(0x02) == "unknown (0x02)")
     }
 }
 

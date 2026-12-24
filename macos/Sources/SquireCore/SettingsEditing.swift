@@ -83,7 +83,7 @@ public struct OtherEdits: Equatable, Sendable {
 
 public enum SettingsEditing {
     /// Short value under a callout or chip.
-    public static func summary(_ s: MouseSettings, _ zone: SettingsZone) -> String {
+    public static func summary(_ s: MouseSettings, _ zone: SettingsZone, caps: MouseCapabilities? = nil) -> String {
         if let led = zone.ledZone {
             guard let state = s.leds[led] else { return "not read" }
             return state.mode == .off ? "Off" : "\(state.mode.title) · \(state.brightness) %"
@@ -94,6 +94,8 @@ public enum SettingsEditing {
             return stages.isEmpty ? "not read" : stages.map(String.init).joined(separator: " / ") + " DPI"
         case .sensor:
             guard let hz = s.pollingHz else { return "not read" }
+            // a model without surface settings has no lift-off to show
+            if let caps, caps.surface == nil { return "\(hz) Hz" }
             return "\(hz) Hz · lift-off \(s.liftoff ?? "?")"
         case .power:
             let off = s.powerOffMinutes.map { "off after \($0) min" } ?? "never off"
@@ -125,7 +127,7 @@ public enum SettingsEditing {
         if let count = other.stageCount { p.dpiStageCount = count }
         if let id = other.surface {
             p.surfaceID = id
-            p.surfaceParams = caps.surface.surfaceParams[id] ?? nil
+            p.surfaceParams = caps.surface?.surfaceParams[id] ?? nil
         }
         return p
     }
@@ -166,6 +168,10 @@ public enum SettingsEditing {
     public static func editDPIStages(_ other: OtherEdits, _ s: MouseSettings, active: Int? = nil, count: Int? = nil,
                                      caps: MouseCapabilities) -> OtherEdits {
         let p = preview(s, pending: [:], other: other, caps: caps)
+        // a model without the stage count write cycles through every stage: only the active stage changes
+        guard caps.dpi.stageCount else {
+            return edit(other, s, caps: caps) { $0.activeStage = active ?? p.dpiStage ?? 1 }
+        }
         var newActive = active ?? p.dpiStage ?? 1
         var newCount = count ?? p.dpiStageCount ?? caps.dpi.stages
         if active != nil, newActive > newCount { newCount = newActive }
@@ -175,8 +181,9 @@ public enum SettingsEditing {
 
     /// Surface can be changed only from one Squire knows (or none): an unknown one may be a calibration.
     public static func canEditSurface(_ s: MouseSettings, caps: MouseCapabilities) -> Bool {
-        guard let id = s.surfaceID, caps.surface.surfaceParams[id] != nil, let l = s.liftoff else { return false }
-        return caps.surface.liftoffs.contains(l)
+        guard let surface = caps.surface, let id = s.surfaceID, surface.surfaceParams[id] != nil,
+              let l = s.liftoff else { return false }
+        return surface.liftoffs.contains(l)
     }
 
     public static func canEditPolling(_ s: MouseSettings, caps: MouseCapabilities) -> Bool {
@@ -186,9 +193,10 @@ public enum SettingsEditing {
     /// Lift-off can be edited only with a surface Squire knows (or none) and its parameters as read: a lift-off
     /// write carries the surface back, and an unknown one may be a calibration.
     public static func canEditLiftoff(_ s: MouseSettings, caps: MouseCapabilities) -> Bool {
-        guard let value = s.liftoff, caps.surface.liftoffs.contains(value), let id = s.surfaceID else { return false }
-        if id == caps.surface.noSurface { return true }
-        return caps.surface.surfaces[id] != nil && s.surfaceParams?.count == 3
+        guard let surface = caps.surface, let value = s.liftoff, surface.liftoffs.contains(value),
+              let id = s.surfaceID else { return false }
+        if id == surface.noSurface { return true }
+        return surface.surfaces[id] != nil && s.surfaceParams?.count == 3
     }
 
     /// Power can be edited only when the warning level read from the mouse is one Squire can write back.

@@ -253,7 +253,7 @@ public enum SettingChange: Equatable, Hashable, Sendable {
         case .angleSnapping(let on): return s.angleSnapping == on
         case .angleTuning(let degrees): return s.angleTuning == degrees
         case .liftoff(let value): return s.liftoff == value
-        case .surface(let id): return s.surfaceID == id && s.surfaceParams == caps.surface.surfaceParams[id] ?? nil
+        case .surface(let id): return s.surfaceID == id && s.surfaceParams == caps.surface?.surfaceParams[id] ?? nil
         case .polling(let hz): return s.pollingHz == hz
         case .dpi(let stage, let value):
             let i = stage - 1
@@ -277,7 +277,7 @@ public enum SettingChange: Equatable, Hashable, Sendable {
         case .liftoff(let value): s.liftoff = value
         case .surface(let id):
             s.surfaceID = id
-            s.surfaceParams = caps.surface.surfaceParams[id] ?? nil
+            s.surfaceParams = caps.surface?.surfaceParams[id] ?? nil
         case .polling(let hz): s.pollingHz = hz
         case .dpi(let stage, let value):
             let i = stage - 1

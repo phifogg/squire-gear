@@ -170,6 +170,30 @@ enum RustCore {
         }
     }
 
+    /// Whether Apply's `edits` (each with whether it saves) would send an untested write to `device` that the user
+    /// has not accepted: the window asks first. An edit the core refuses counts as asking (Apply reports it).
+    static func needsAcceptance(device: String, edits: [(Edit, Bool)]) -> Bool {
+        guard let core else { return false }
+        return edits.contains { edit, save in (try? core.needsAcceptance(device: device, edit: edit, save: save)) ?? true }
+    }
+
+    /// The user accepted untested writes for `device`: now and in later runs (the state folder's untested.json,
+    /// shared with the CLI). Accepted for this run even if it could not be kept.
+    static func acceptUntested(device: String) {
+        do {
+            try core?.acceptUntested(device: device)
+        } catch {
+            NSLog("Squire: could not remember the choice: \(message(error))")
+        }
+    }
+
+    /// The device report of `device`: the window's last read (`settings`, the core's JSON) and the write log.
+    static func report(device: String, settings: Data?, version: String) throws -> DeviceReport {
+        guard let core else { throw Refused("Rust core unavailable") }
+        return try core.report(device: device, settings: settings.map { String(decoding: $0, as: UTF8.self) },
+                               version: version)
+    }
+
     /// A change's packets as they go out to `device` (report ID + command, the padding left out), for Show bytes.
     /// One built on a read is built on `settings`.
     static func packets(_ edit: Edit, device: String, settings: Data?, connection: Battery.Connection?) throws -> [String] {

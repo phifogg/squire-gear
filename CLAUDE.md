@@ -211,7 +211,7 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   them for the model: the windows show a banner and ask once before Apply ("Write anyway", kept in
   state_dir()/untested.json on every platform), the CLI needs `--untested` per call. Every write sent to an
   untested model is logged per feature (read back matched / not / failed / saved) in state_dir()/device-report.json
-  (squire-core report.rs, the sessions' write note); "Report…" on the banner (Linux, Windows) and `squire --report`
+  (squire-core report.rs, the sessions' write note); "Report…" on the banner (Linux, Windows, macOS) and `squire --report`
   show a report (fresh read with raw replies, firmware, that log, feature lines) and open a prefilled GitHub issue
   (.github/ISSUE_TEMPLATE/device-report.yml) in the browser: Squire sends nothing itself. A user's report promotes
   commands to confirmed (`confirmed_by`).

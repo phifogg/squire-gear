@@ -8,7 +8,7 @@ struct DPIEditor: View {
 
     var body: some View {
         let preview = page.preview ?? settings
-        let count = preview.dpiStageCount ?? preview.dpi.count
+        let count = page.caps.dpi.stageCount ? preview.dpiStageCount ?? preview.dpi.count : preview.dpi.count
         ForEach(0..<min(page.caps.dpi.stages, preview.dpi.count), id: \.self) { i in
             let stage = i + 1
             let note = preview.dpiStage == stage ? "active" : stage > count ? "not on the DPI button" : ""
@@ -47,11 +47,13 @@ struct DPIEditor: View {
             Text("Active stage")
             Text("The stage in use now")
         }
-        Picker(selection: Binding(get: { count }, set: { page.editDPIStages(count: $0) })) {
-            ForEach(1...page.caps.dpi.stages, id: \.self) { Text("\($0)").tag($0) }
-        } label: {
-            Text("Stages on the DPI button")
-            Text("The button cycles through these")
+        if page.caps.dpi.stageCount {   // else the model cycles through every stage
+            Picker(selection: Binding(get: { count }, set: { page.editDPIStages(count: $0) })) {
+                ForEach(1...page.caps.dpi.stages, id: \.self) { Text("\($0)").tag($0) }
+            } label: {
+                Text("Stages on the DPI button")
+                Text("The button cycles through these")
+            }
         }
     }
 

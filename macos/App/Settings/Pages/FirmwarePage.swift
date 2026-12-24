@@ -40,6 +40,10 @@ struct FirmwarePage: View {
                         }
                     }
                     Divider().gridCellUnsizedAxes(.horizontal)
+                    if rows.isEmpty {
+                        Text(store.hasRead ? SettingsSidebar.noDevices.title : "Reading your devices…")
+                            .foregroundStyle(.secondary)
+                    }
                     ForEach(rows, id: \.name) { row in
                         GridRow {
                             Text(row.name).frame(maxWidth: .infinity, alignment: .leading)
@@ -86,7 +90,7 @@ struct FirmwarePage: View {
         let installed = Dictionary(uniqueKeysWithValues: RustCore.models.ids.compactMap { id in
             store.firmware(of: id).map { (id, $0) }
         })
-        return Firmware.pageRows(RustCore.models, state: updates.firmwareState, installed: installed,
-                                  rules: RustCore.firmwareRules)
+        return Firmware.pageRows(RustCore.models, found: store.listed, state: updates.firmwareState,
+                                  installed: installed, rules: RustCore.firmwareRules)
     }
 }
