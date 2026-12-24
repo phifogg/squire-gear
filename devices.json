@@ -616,17 +616,17 @@
         {"name": "led_wheel", "bytes": "12 03 00", "status": "confirmed", "approved": "2026-12-24", "source": "g-helper", "confirmed_by": "#99"},
         {"name": "save", "write": true, "prefixes": ["50 03"], "status": "untested", "source": "g-helper"},
         {"name": "led", "write": true, "prefixes": ["51 28"], "status": "untested", "source": "g-helper"},
-        {"name": "power", "write": true, "prefixes": ["51 37"], "status": "untested", "source": "g-helper"},
-        {"name": "angle_snapping", "write": true, "prefixes": ["51 31 06"], "status": "untested", "source": "g-helper"},
-        {"name": "angle_tuning", "write": true, "prefixes": ["51 31 0b"], "status": "untested", "source": "g-helper"},
-        {"name": "polling", "write": true, "prefixes": ["51 31 04"], "status": "untested", "source": "g-helper"},
-        {"name": "dpi", "write": true, "prefixes": ["51 31 00", "51 31 01", "51 31 02", "51 31 03"], "status": "untested", "source": "g-helper"},
-        {"name": "active_stage", "write": true, "prefixes": ["51 31 09"], "status": "untested", "source": "g-helper"},
-        {"name": "stage_count", "write": true, "prefixes": ["51 31 0a"], "status": "untested", "source": "g-helper"}
+        {"name": "power", "write": true, "prefixes": ["51 37"], "status": "confirmed", "approved": "2026-12-24", "source": "g-helper", "confirmed_by": "#99"},
+        {"name": "angle_snapping", "write": true, "prefixes": ["51 31 06"], "status": "confirmed", "approved": "2026-12-24", "source": "g-helper", "confirmed_by": "#99"},
+        {"name": "angle_tuning", "write": true, "prefixes": ["51 31 0b"], "status": "confirmed", "approved": "2026-12-24", "source": "g-helper", "confirmed_by": "#99"},
+        {"name": "polling", "write": true, "prefixes": ["51 31 04"], "status": "confirmed", "approved": "2026-12-24", "source": "g-helper", "confirmed_by": "#99"},
+        {"name": "dpi", "write": true, "prefixes": ["51 31 00", "51 31 01", "51 31 02", "51 31 03"], "status": "confirmed", "approved": "2026-12-24", "source": "g-helper", "confirmed_by": "#99"},
+        {"name": "active_stage", "write": true, "prefixes": ["51 31 09"], "status": "confirmed", "approved": "2026-12-24", "source": "g-helper", "confirmed_by": "#99"},
+        {"name": "stage_count", "write": true, "prefixes": ["51 31 0a"], "status": "confirmed", "approved": "2026-12-24", "source": "g-helper", "confirmed_by": "#99"}
       ],
       "capabilities": {
         "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
-        "profile": {"read": "profile", "profile": 10, "profile_base": 0, "firmware": {"dongle": 14}, "receiver_firmware": 4},
+        "profile": {"read": "profile", "profile": 10, "profile_base": 0, "firmware": {"dongle": 14, "wired": 4}, "receiver_firmware": 4},
         "led_zones": {
           "offsets": {"mode": 4, "brightness": 5, "color": 6, "speed": 12},
           "write": "led",

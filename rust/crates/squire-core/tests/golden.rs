@@ -461,7 +461,7 @@ fn user_reports_parse_as_reported() {
             checked += 1;
         }
     }
-    assert_eq!(checked, 7, "captures in user_reports");
+    assert_eq!(checked, 8, "captures in user_reports");
 }
 
 /// parses.json: the battery reading of every vector, every settings reply into fresh settings, the full read.

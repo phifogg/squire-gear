@@ -1752,9 +1752,27 @@
           "after": {"mode": "color-cycle", "brightness": 50, "color": "#000000"},
           "result": "mismatch",
           "notes": "#99, 2026-12-24: the wheel as zone 01 (G-Helper's write index for a wheel-only mouse), read back with 12 03 00. The wheel turned red only briefly and the read-back was unchanged, so the wheel is taken as zone 00 for writes too (devices.json since then, to be confirmed with 51 28 00)."
+        },
+        {
+          "connection": "dongle",
+          "features": {"dpi": 15, "polling": 3, "angle_snapping_tuning": 4, "power": 2},
+          "result": "ok",
+          "notes": "#99, 2026-12-24, --report's write table: every write of the batch read back as written and Gear Link showed each change. DPI value + colour, active stage and stage count; polling 500, 8000 (06) and 1000 Hz; angle snapping on/off, tuning 3/0; power-off 5 min + 30 %, back to 3 min + 20 %. Confirmed in devices.json (confirmed_by #99); led and save stay untested."
         }
       ],
       "captures": [
+        {
+          "connection": "wired",
+          "read": "profile",
+          "reply": "12 00 00 00 17 00 08 00 05 07 00 03 ff ff 00 00 00 00 04",
+          "expect": {
+            "profile": 1,
+            "dpi_stage": 3,
+            "dpi_stage_count": 4,
+            "firmware": "08.00.17"
+          },
+          "notes": "--report on the cable (#99): [4..6]=17 00 08 the mouse's own firmware 08.00.17, [14..16] zero: the Keris' cable layout (firmware wired 4)."
+        },
         {
           "connection": "dongle",
           "read": "battery",
