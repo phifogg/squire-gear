@@ -1744,6 +1744,16 @@
       "reported": "2026-12-24",
       "system": "macOS 27.3, Squire 0.12.0+harpe-ii-ace (Release run 51598873914)",
       "notes": "The reporter: every value matches Gear Link, also after changing them there. Firmware matches Gear Link's published 8.00.17 (mouse) and 9.00.10 (dongle) for 7273. Bluetooth: pid 1c6c, HID input collections only (--list).",
+      "writes": [
+        {
+          "connection": "dongle",
+          "sent": "03 51 28 01 00 00 64 ff 00 00 00 00 00",
+          "before": {"mode": "color-cycle", "brightness": 50, "color": "#000000"},
+          "after": {"mode": "color-cycle", "brightness": 50, "color": "#000000"},
+          "result": "mismatch",
+          "notes": "#99, 2026-12-24: the wheel as zone 01 (G-Helper's write index for a wheel-only mouse), read back with 12 03 00. The wheel turned red only briefly and the read-back was unchanged, so the wheel is taken as zone 00 for writes too (devices.json since then, to be confirmed with 51 28 00)."
+        }
+      ],
       "captures": [
         {
           "connection": "dongle",

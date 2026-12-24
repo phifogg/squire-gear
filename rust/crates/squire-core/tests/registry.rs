@@ -897,6 +897,14 @@ fn own_dongle_routes() {
         (0x1ad0, Some(2), Some(0x03), Some("rog-speednova-8k"), vec![64])
     );
     assert!(registry.receiver("rog-speednova-8k").unwrap().pair_list().is_none());
+    // its wheel is zone 00 for reads and writes (#99: 51 28 01 did not stay), unlike G-Helper's 01
+    let gate = Allowlist::new(&registry, &build_targets(&registry)).unwrap();
+    let leds = gate.capabilities("harpe-ii-ace").unwrap().led_zones().unwrap();
+    let change = leds.change("wheel", "static", 100, "#ff0000").unwrap();
+    assert_eq!(
+        change.fixed_commands().unwrap(),
+        [h("51 28 00 00 00 64 ff 00 00 00 00 00")]
+    );
 
     broken(
         |d| {

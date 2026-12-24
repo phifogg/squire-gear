@@ -28,7 +28,9 @@ G-Helper quirks to keep in mind:
 - It reads a zone at its position in the model's zone list (`12 03 <i>`) but writes the enum value (`51 28
   <zone>`: 00 logo, 01 wheel, 02 underglow). Same for Logo/Wheel/Side in that order; different for a mouse with
   only a wheel zone (read `12 03 00`, write `51 28 01`). devices.json can express this (read command and write
-  index per zone), but which one is right needs a user with the device.
+  index per zone). The Harpe II Ace (#99, 2026-12-24): `51 28 01` flashed the wheel red only briefly and `12 03 00`
+  read back unchanged, so Squire writes its wheel as zone 00 (to be confirmed); the other wheel-only mice keep
+  G-Helper's 01 until someone with one checks.
 - Its keyboard lighting packet differs from Armoury Crate's for our Falchion (`[7]` colour mode, `[9]` 02 vs our
   `00 ff ff`), and its keyboard warning write `51 37` is wrong for the Falchion RX LP. Keyboard writes from
   G-Helper are not trustworthy without a capture.

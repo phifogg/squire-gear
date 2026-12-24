@@ -632,7 +632,7 @@
           "write": "led",
           "save": "save",
           "zones": [
-            {"name": "wheel", "index": "01", "read": "led_wheel"}
+            {"name": "wheel", "index": "00", "read": "led_wheel"}
           ],
           "modes": [
             {"name": "static", "value": "00", "writable": true},
