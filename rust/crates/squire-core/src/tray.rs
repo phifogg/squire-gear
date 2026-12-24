@@ -11,10 +11,11 @@ pub fn bolt() -> String {
     format!("\u{26a1}{TEXT_STYLE}")
 }
 
-/// A connection as people read it: "Omni receiver", "Wired", "Bluetooth".
+/// A connection as people read it: "Omni receiver", "USB receiver", "Wired", "Bluetooth".
 pub fn connection_label(connection: &str) -> &str {
     match connection {
         "omni" => "Omni receiver",
+        "dongle" => "USB receiver",
         "wired" => "Wired",
         "bluetooth" => "Bluetooth",
         other => other,

@@ -331,10 +331,10 @@ pub fn zone_summary(caps: &MouseCaps, s: &MouseSettings, zone: &str) -> String {
 
 /// The device facts: (title, value, subtitle).
 pub fn device_rows(s: &MouseSettings) -> Vec<(String, String, String)> {
-    let connection = if s.connection == "omni" {
-        "Omni receiver"
-    } else {
-        "Wired"
+    let connection = match s.connection.as_str() {
+        "omni" => "Omni receiver",
+        "dongle" => "USB receiver",
+        _ => "Wired",
     };
     let mut rows = vec![
         ("Connection".to_owned(), connection.to_owned(), String::new()),

@@ -10,8 +10,8 @@ use super::SCHEMA;
 use crate::text::{quote as repr_str, repr};
 
 const KINDS: &[&str] = &["keyboard", "mouse"];
-/// Also the route priority: receiver and cable first, Bluetooth last.
-const CONNECTIONS: &[&str] = &["omni", "wired", "bluetooth"];
+/// Also the route priority: receivers and cable first, Bluetooth last.
+const CONNECTIONS: &[&str] = &["omni", "dongle", "wired", "bluetooth"];
 const FIRMWARE_SOURCES: &[&str] = &["gearlink"];
 /// Only "confirmed" is ever sent; the rest is `--dry-run` only.
 const STATUSES: &[&str] = &["confirmed", "untested", "unconfirmed"];
@@ -148,6 +148,10 @@ fn check_routes<'a>(
         }
         if let Some(name) = connection.clone().filter(|n| !n.is_empty()) {
             connections.push(Value::String(name));
+        }
+        // the Omni is a receiver several models share; a dongle is the model's own and has its own pid
+        if (r.get("receiver").is_some()) != (connection.as_deref() == Some("omni")) {
+            c.fail(&rw, "an omni route, and only one, names its receiver");
         }
         if r.get("receiver").is_some() {
             let receiver = c.str_field(r, "receiver", &rw, Spec::REQUIRED);
@@ -609,7 +613,7 @@ fn check_profile(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>,
     let at = format!("{w}.firmware");
     if let Some(firmware) = c.field(cap, "firmware", w, Type::Dict, Spec::REQUIRED) {
         for connection in firmware.as_object().into_iter().flat_map(|m| m.keys()) {
-            if connection != "omni" && connection != "wired" {
+            if !["omni", "dongle", "wired"].contains(&connection.as_str()) {
                 c.fail(&at, format!("unknown connection {}", repr_str(connection)));
             }
             c.field(firmware, connection, &at, Type::Int, Spec::REQUIRED.range(0, 61));

@@ -949,6 +949,50 @@ fn asleep_on_one_receiver_does_not_end_the_search() {
     assert_eq!(keris.borrow().snap, 1);
 }
 
+// --- own dongles --------------------------------------------------------------------------------------------------
+
+/// A mouse on its own dongle (Spatha X, 1979): unnumbered like the cable, tried before the cable. With the mouse on
+/// the cable the dongle answers `ff aa`, and the cable's value counts.
+#[test]
+fn own_dongle_before_the_cable() {
+    const SPATHA: &str = "spatha-x";
+    let s = sessions();
+    assert_eq!(target(&s, SPATHA, Connection::Dongle).pid, 0x1979);
+    assert_eq!(target(&s, SPATHA, Connection::Dongle).report_id, None);
+    let order: Vec<Connection> = s
+        .targets()
+        .iter()
+        .filter(|t| t.device == SPATHA)
+        .map(|t| t.connection)
+        .collect();
+    assert_eq!(order, [Connection::Dongle, Connection::Wired]);
+
+    let on_dongle = Fake::new(
+        vec![info("dongle", 0x1979, 0xff01, 0)],
+        Script(|_: &str, packet: &[u8]| {
+            assert_eq!(packet[0], 0x00, "unnumbered on the dongle");
+            vec![mouse_reply(70, 0, None)]
+        }),
+    );
+    let b = s.read_batteries(&on_dongle).unwrap();
+    let spatha = b.iter().find(|b| b.device == SPATHA).unwrap();
+    assert_eq!((spatha.connection.as_str(), spatha.percent), ("dongle", Some(70)));
+
+    let on_cable = Fake::new(
+        vec![info("dongle", 0x1979, 0xff01, 0), info("cable", 0x1977, 0xff01, 0)],
+        Script(|path: &str, _: &[u8]| match path {
+            "dongle" => vec![reply(None, &[0xff, 0xaa], &[])],
+            _ => vec![mouse_reply(55, 1, None)],
+        }),
+    );
+    let b = s.read_batteries(&on_cable).unwrap();
+    let spatha = b.iter().find(|b| b.device == SPATHA).unwrap();
+    assert_eq!(
+        (spatha.connection.as_str(), spatha.percent, spatha.charging),
+        ("wired", Some(55), true)
+    );
+}
+
 /// The Omni on Windows: one path per collection, each taking its own report ID only. The refusals of the others, tried
 /// before (mouse) or after (keyboard) the right one, do not hide that the device is asleep.
 #[test]

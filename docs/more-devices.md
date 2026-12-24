@@ -176,22 +176,31 @@ Squire already verifies each write by reading it back, so it can collect evidenc
    `dpi_xy` it has one value per stage (from `12 04 00` [4..], X = Y in the settings), without `dpi_colors` a stage
    is written without its colour (`51 31 <stage> 00 <lo> <hi>`, 6 bytes); the value is (DPI - step) / step;
    angle tuning is optional (no command, offset or range). The options tell the windows `dpi.colors`; the
-   windows show no colour well then (Linux, Windows, Mac) and no angle tuning row. Three mice, cable only for now:
+   windows show no colour well then (Linux, Windows, Mac) and no angle tuning row. Three mice (cable, since step 7
+   also their dongles):
    Gladius III Wireless (197d; one value, no colours, max 26000), Spatha X (1977; one value, colours, max 19000,
    250-1000 Hz), TUF Gaming Mini Miku Edition (1c56; X/Y, no colours, logo light). Each has angle snapping, no
    tuning, power + warning; lift-off and debounce stay out (as in step 4).
    Left for later, each a step of its own:
-   - **Own dongles** (report ID 00 on interface 0 of the dongle's pid, like the cable): Gladius III 197f, Spatha X
-     1979, TX Gaming Mini 1af5, Miku 1c57, TUF M4 Wireless 19f4 / 1a8d, MD200 1a24 i2, MD301 1cd3 i3, and tier A's
-     (Aim Lab 1a94, Gladius III Aimpoint 1a72, Keris Aimpoint 1a68, EVA-02 1b0c, Chakram X 1a1a). A new connection
-     next to omni / wired / bluetooth (wording, route order, the windows' connection names); without it the
-     wireless mice above report their battery only while charging on the cable.
+   - Own dongles: step 7.
    - **Mice without a light**: TX Gaming Mini (1af3), MD301 (1cd5 i3; 3 stages, no warning level, no angle
      snapping). The windows' mouse page assumes LED zones (squire-ui `MouseCaps.led_zones`, Swift
      `MouseCapabilities`).
    - **Mice without a battery** (Gladius III 197b, Strix Impact III 1a88, TUF M4 Air 1a03 step 100, Strix Evolve
      185b brightness 0..4, Harpe Mini Core 1c8f): the battery read is every session's "awake" check and the
      checker requires it; they need another check (`12 00`?) and the LED brightness range (`max_brightness`).
+7. Own dongles (branch `own-dongles`, 2026-12-24): connection `dongle` = the model's own USB receiver, a route
+   with its own pid, interface and report lengths, unnumbered like the cable (G-Helper: report ID 00, `mi_00`).
+   Tried after the Omni and before the cable (a mouse on the cable is expected to answer `ff aa` on its dongle, as
+   on the Omni; asleep there does not end the search). Only an omni route names a `receiver`. Labels "USB receiver"
+   (tray, windows, Mac `Battery.Connection.dongle`); Show bytes frames it like the cable. udev rule + modalias per
+   dongle pid (packaging test covers dongle routes). Six dongles of models Squire has: Harpe Ace Aim Lab 1a94,
+   Gladius III Aimpoint 1a72, Keris Wireless Aimpoint 1a68, Gladius III Wireless 197f, Spatha X 1979, TUF Gaming
+   Mini Miku 1c57. Untested assumptions: interface 0 of a dongle holds vendor collections only (Linux opens a
+   hidraw node only then; `squire --list` on a user's machine shows it), and its 64/65-byte report length.
+   No dongle yet for models Squire does not have (TX Gaming Mini 1af5, TUF M4 Wireless 19f4 / 1a8d, MD200 1a24 i2,
+   MD301 1cd3 i3, EVA-02 1b0c, Chakram X 1a1a) and the Harpe II Ace receiver 1ad0 (report ID 03 on `mi_02&col03`,
+   a receiver of its own with a report ID: an omni-like route, later).
 
 ## Owner decisions (2026-12-23)
 

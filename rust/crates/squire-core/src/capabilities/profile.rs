@@ -28,6 +28,7 @@ pub struct ProfileParams {
 #[serde(deny_unknown_fields)]
 pub struct FirmwareOffsets {
     omni: Option<usize>,
+    dongle: Option<usize>,
     wired: Option<usize>,
 }
 
@@ -35,6 +36,7 @@ impl FirmwareOffsets {
     fn of(&self, connection: &str) -> Option<usize> {
         match connection {
             "omni" => self.omni,
+            "dongle" => self.dongle,
             "wired" => self.wired,
             _ => None,
         }

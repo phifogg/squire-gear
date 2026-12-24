@@ -393,8 +393,8 @@ fn readme_lists_every_model_by_status() {
     assert_eq!(tables[1], names, "untested rows in devices.json's order");
 }
 
-/// Every cable route in devices.json (tested or untested): a udev line for its pid and interface, so the cable works
-/// without root, and a modalias in the metainfo, so App Center offers Squire for that device.
+/// Every cable and dongle route in devices.json (tested or untested): a udev line for its pid and interface, so it
+/// works without root, and a modalias in the metainfo, so App Center offers Squire for that device.
 #[test]
 fn every_cable_route_has_a_udev_rule_and_a_modalias() {
     let devices: serde_json::Value = serde_json::from_str(&read("devices.json")).expect("devices.json");
@@ -403,7 +403,7 @@ fn every_cable_route_has_a_udev_rule_and_a_modalias() {
     let mut checked = 0;
     for model in devices["devices"].as_array().expect("devices") {
         for route in model["routes"].as_array().expect("routes") {
-            if route["connection"] != "wired" {
+            if route["connection"] != "wired" && route["connection"] != "dongle" {
                 continue;
             }
             let pid = route["pid"].as_str().expect("pid");
@@ -420,5 +420,5 @@ fn every_cable_route_has_a_udev_rule_and_a_modalias() {
             checked += 1;
         }
     }
-    assert_eq!(checked, 17, "cable routes in devices.json");
+    assert_eq!(checked, 23, "cable and dongle routes in devices.json");
 }

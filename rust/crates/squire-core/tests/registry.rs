@@ -858,6 +858,45 @@ fn dpi_with_one_value_and_without_colours() {
     );
 }
 
+/// A model's own dongle: a route with its own pid, interface and lengths (no receiver, no report ID), tried after the
+/// Omni and before the cable. Only an omni route names a receiver.
+#[test]
+fn own_dongle_routes() {
+    let registry = Registry::bundled().unwrap();
+    let gladius = registry.by_id("gladius-iii-wireless").unwrap();
+    let order: Vec<Connection> = gladius.routes().iter().map(|r| r.connection).collect();
+    assert_eq!(order, [Connection::Dongle, Connection::Wired]);
+    let dongle = gladius.route(Connection::Dongle).unwrap();
+    assert_eq!(
+        (
+            dongle.pid,
+            dongle.interface,
+            dongle.report_id,
+            dongle.receiver.as_deref()
+        ),
+        (0x197f, Some(0), None, None)
+    );
+    let aimpoint = registry.by_id("gladius-iii-aimpoint").unwrap();
+    let order: Vec<Connection> = aimpoint.routes().iter().map(|r| r.connection).collect();
+    assert_eq!(order, [Connection::Omni, Connection::Dongle, Connection::Wired]);
+    assert_eq!(Connection::Dongle.as_str(), "dongle");
+
+    broken(
+        |d| {
+            device(d, "mouse")["routes"][1]["connection"] = json!("dongle"); // the Keris' cable route
+            device(d, "mouse")["routes"][1]["receiver"] = json!("rog-omni");
+        },
+        "an omni route, and only one, names its receiver",
+    );
+    broken(
+        |d| {
+            let route = &mut device(d, "mouse")["routes"][0];
+            route.as_object_mut().unwrap().remove("receiver");
+        },
+        "an omni route, and only one, names its receiver",
+    );
+}
+
 /// The DPI value is (DPI - step) / step: G-Helper's TUF mice count in steps of 100.
 #[test]
 fn dpi_step_encodes_the_value() {

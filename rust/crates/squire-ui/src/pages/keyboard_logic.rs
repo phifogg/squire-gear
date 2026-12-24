@@ -590,6 +590,7 @@ pub fn read_only_rows(k: &KeyboardSettings, zone: &str) -> Vec<(String, String, 
 pub fn device_rows(k: &KeyboardSettings) -> Vec<(String, String)> {
     let connection = match k.connection.as_str() {
         "omni" => "Omni receiver",
+        "dongle" => "USB receiver",
         "wired" => "USB cable",
         other => other,
     };
