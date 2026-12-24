@@ -857,9 +857,26 @@ fn read_all_asks_bluetooth_only_for_a_missing_device() {
     assert_eq!(got, [(KB, "bluetooth", Some(58))]);
     assert_eq!(*calls.borrow(), 1);
 
-    let everything = Fake::new(omni_collections(), both());
-    assert_eq!(s.read_all(&everything, Some(&ble)).unwrap().len(), 2);
-    assert_eq!(*calls.borrow(), 1); // both have HID values: Bluetooth not asked
+    // the Harpe II Ace (also a Bluetooth route) answers on its SpeedNova 8K, numbered like the Omni
+    let mut collections = omni_collections();
+    collections.push(info("speednova-if2", 0x1ad0, 0xff01, 2));
+    let everything = Fake::new(collections, both());
+    let results = s.read_all(&everything, Some(&ble)).unwrap();
+    let got: Vec<_> = results
+        .iter()
+        .map(|b| (b.device.as_str(), b.connection.as_str()))
+        .collect();
+    assert_eq!(got, [(KB, "omni"), (MS, "omni"), ("harpe-ii-ace", "dongle")]);
+    assert_eq!(*calls.borrow(), 1); // every model with a Bluetooth route has an HID value: Bluetooth not asked
+
+    // one of them without an HID value: Bluetooth is asked
+    assert_eq!(
+        s.read_all(&Fake::new(omni_collections(), both()), Some(&ble))
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(*calls.borrow(), 2);
 }
 
 // --- ReadMouseSettingsTests ----------------------------------------------------------------------------------------

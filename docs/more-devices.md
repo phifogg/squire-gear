@@ -28,7 +28,9 @@ G-Helper quirks to keep in mind:
 - It reads a zone at its position in the model's zone list (`12 03 <i>`) but writes the enum value (`51 28
   <zone>`: 00 logo, 01 wheel, 02 underglow). Same for Logo/Wheel/Side in that order; different for a mouse with
   only a wheel zone (read `12 03 00`, write `51 28 01`). devices.json can express this (read command and write
-  index per zone), but which one is right needs a user with the device.
+  index per zone). The Harpe II Ace (#99, 2026-12-24): `51 28 01` flashed the wheel red only briefly and `12 03 00`
+  read back unchanged, so Squire writes its wheel as zone 00 (to be confirmed); the other wheel-only mice keep
+  G-Helper's 01 until someone with one checks.
 - Its keyboard lighting packet differs from Armoury Crate's for our Falchion (`[7]` colour mode, `[9]` 02 vs our
   `00 ff ff`), and its keyboard warning write `51 37` is wrong for the Falchion RX LP. Keyboard writes from
   G-Helper are not trustworthy without a capture.
@@ -89,6 +91,54 @@ Same `12 01` / `12 00` reads; battery at our [5] (original Falchion: [10], alrea
 For 0.12: battery (tray + low-battery warning) and the profile read. Sleep / warning / lighting writes stay
 unconfirmed until a user captures Armoury Crate or confirms them; the keyboard drawing and per-key layout are the
 Falchion's (other keyboards get the plain stage).
+
+### Gamepads: Raikiri II (issue #101)
+
+Owner, 2026-12-24: gamepads fit Squire (ROG gaming peripherals); battery level first. First model: ROG Raikiri II
+Xbox Wireless (ASUS GX501). Not in G-Helper (no controllers there).
+
+The reporter's answers (#101, macOS):
+
+| Switch | Connection | pid | Interface | Collections |
+|---|---|---|---|---|
+| PC | dongle | 1c92 | 4 | ff13, ff03, ffc3 |
+| PC | cable | 1c91 | 4 | ff13, ff03, ffc3 |
+| Xbox | cable | 1c92 | 0 | consumer (0c, report 0c: media keys) + ff13, ff03, ffc3 |
+| Xbox | dongle | - | - | not seen by macOS (Xbox protocol) |
+| any | Bluetooth | - | - | does not pair with macOS |
+
+Report descriptor (the same in every mode): ff13 = output report 06 / input report 07, 61 bytes each; ff03 =
+report b0, 63 bytes out and in; ffc3 = input report b3, 63 bytes (events). Gear Link shows battery, lights and
+buttons on his Mac in Chrome, over the dongle and the cable.
+
+Gear Link (gearlink.asus.com, bundle `view/7314` 1.00.34, read 2026-12-24; facts only, nothing sent to a device):
+
+- `view/7314/manifest.json`: deviceType 19 (gamepad), productNumber GX501, `hidPattern` "1", `hasPowerInfo`,
+  `connectionType` RF_MODE. Firmware manifest (`firmware-update-tools/manifests?pids[]=7314&os=Windows`): device
+  3.32.03.27, dongle 3.00.14.00. Its device table: GX501_USB 7313 = 1c91, GX501_WIRELESS 7314 = 1c92 (connection
+  "LegacyWireless"), control usage page 65283 = ff03, event usage page 65475 = ffc3. Raikiri II Pro PC (GC701):
+  1c64 cable, 1c65 wireless, 1c66 Bluetooth.
+- Two paths: on Windows the page talks JSON over a WebSocket to the local service "Gear Link GP Companion"
+  (`class_id` 10020000 = power info, ...; Windows only); on macOS it uses WebHID (chunk `D_3kKyXJ`). The WebHID
+  path is the same ASUS framing as our mice: `makeCommand(cmd, sub, arg LE16, 16 data bytes)`, padded to the
+  control collection's output report length, sent with the control collection's output report ID (b0 here), the
+  reply matched on its first 4 bytes (default) and read from [4] on.
+- Battery (GET_POWER_INFO 0x12, GAMEPAD_POWER_INFO 4): `b0 12 04 00 00 …` (64 bytes). Reply: [4] battery %, [5]
+  sleep mode, [6] low-power warning %, [7..8] LE mV (GC701 only), [9] charging (01), [11] full-charge light. The
+  same field layout as our mice' `12 07` (shifted sub-command).
+- Is the pad on its dongle (GET_DEVICE_INFO 0x12, DEVICE_INFO 0, GAMEPAD_EXIST 2): `b0 12 00 02 00 …`, reply [4]
+  == 01.
+- Device info (`12 00 00 00`): [4..7] LE32 version (wireless: the dongle's), [8] profiles, [9] effects, [10]
+  profile 0-based, [11..14] LE32 the pad's version over the dongle; shown as `a.bb.cc.dd` in hex (3.32.03.27).
+- Power write (SET_POWER 0x51, SET_GAMEPAD_POWER_CONFIG 5): `51 05 00 00 <sleep> <low %> <full-charge light>`,
+  then the page saves the profile. Polling: read `12 07 00 00` [4], write `51 0d 00 00 <index>`. Not for now.
+
+Squire side: `kind: "gamepad"` (icons on all three platforms, wording), battery + low-battery warning, a status
+page like the battery-only keyboards, the firmware check (Gear Link 7314). Routes: the dongle (1c92 interface 4)
+and the cable (1c91 interface 4), both numbered with report ID b0, 64 bytes: a dongle route through a receiver of
+its own (like the SpeedNova) and a numbered cable route (new: a wired route with a report ID). Xbox mode on the
+cable shares pid 1c92 with the PC-mode dongle (interface 0 instead of 4): later. The reads are new commands from a
+new source: shown to the owner before they are sent.
 
 ## Safety net: tested status per feature
 
@@ -201,6 +251,30 @@ Squire already verifies each write by reading it back, so it can collect evidenc
    No dongle yet for models Squire does not have (TX Gaming Mini 1af5, TUF M4 Wireless 19f4 / 1a8d, MD200 1a24 i2,
    MD301 1cd3 i3, EVA-02 1b0c, Chakram X 1a1a) and the Harpe II Ace receiver 1ad0 (report ID 03 on `mi_02&col03`,
    a receiver of its own with a report ID: an omni-like route, later).
+
+8. Harpe II Ace (branch `harpe-ii-ace`, 2026-12-24; issue #99): G-Helper's `HarpeIIAce.cs` (cable 1c69 i0, wireless
+   on 1ad0 `mi_02&col03` report ID 03, X/Y DPI with stage colours 100..42000 step 50, 4 stages and their count,
+   wheel light, 125..8000 Hz = polling values 00..06 in the same `51 31 04`, angle snapping, tuning -20..20 step 1,
+   power + warning). Its receiver, the ROG SpeedNova 8K (1ad0, "ROG SPEEDNOVA 8K RECEIVER"), has the Omni's layout
+   (interface 2: ff02 report 01, ff00 report 02, ff01 report 03; the reporter's `--list`), but ships with the
+   mouse: devices.json `receivers` entry `rog-speednova-8k` without a pair list, and the model's route is a
+   `dongle` that names it (a dongle may now name a receiver: numbered like the Omni, labelled "USB receiver").
+   G-Helper tells the Ace from the Harpe II Extreme Edition 20 (also on 1ad0, max 65000, step 1) by the product
+   string ("EXTREME"); Squire has only the Ace, so without a pair list it is the one model tried there. BatteryTray
+   (MIT, `src/providers/devices/asus.rs`, from HaloBattery and rogctl) shows real `12 07` replies of this mouse on
+   the SpeedNova in our layout: `03 12 07 00 00 35 02 14 fd 0e 00 00` = 53 %, power-off 02, warning 20 %, 3837 mV.
+   Left out: motion sync, zone mode, lift-off, the Extreme, the pair list on the SpeedNova (not known to answer
+   `a0 00 00`; a new read, shown to the owner first).
+   The reporter's answer (#99, macOS, the branch's Release build): every read works over the SpeedNova and the
+   cable and matches Gear Link, also after changing settings there; replies in protocol.json `user_reports` (test
+   `user_reports_parse_as_reported`). So the six reads are `confirmed` (`confirmed_by` #99), the writes stay
+   untested. The profile reply over the SpeedNova has the Keris-on-Omni layout: receiver 09.00.10 at [4..6], mouse
+   08.00.17 at [14..16], both Gear Link's published versions for 7273: `firmware.dongle` 14, the receiver's version
+   is now read on a dongle route too, and the firmware check covers the model (`gearlink`, pid 1c69, receiver
+   `rog-speednova-8k`; Gear Link's 7273 entry added to protocol.json). Cable offset still unknown (no raw profile
+   reply over the cable yet). Bluetooth: pid 1c6c, input collections only, a Bluetooth route (`HARPE II ACE`); with
+   a third Bluetooth model, Bluetooth is asked whenever one of them has no HID value (Linux: a `busctl` call per
+   tick while the Harpe is absent).
 
 ## Owner decisions (2026-12-23)
 

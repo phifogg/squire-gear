@@ -1737,13 +1737,165 @@
                  {"device": "mouse", "connection": "bluetooth", "percent": 51, "status": "ok"}]
     }
   },
+  "user_reports": {
+    "_comment": "Real replies of untested models, from users' reports (issue linked per model), read with the Squire build named. 'expect' = what the model's own capabilities must parse (squire-core tests/golden.rs user_reports_parse_as_reported): battery fields from the battery capability, the rest a subset of the settings' values_json. Replies as posted (the report trims trailing zeros); the test pads them to 64 bytes.",
+    "harpe-ii-ace": {
+      "issue": "#99",
+      "reported": "2026-12-24",
+      "system": "macOS 27.3, Squire 0.12.0+harpe-ii-ace (Release run 51598873914)",
+      "notes": "The reporter: every value matches Gear Link, also after changing them there. Firmware matches Gear Link's published 8.00.17 (mouse) and 9.00.10 (dongle) for 7273. Bluetooth: pid 1c6c, HID input collections only (--list).",
+      "writes": [
+        {
+          "connection": "dongle",
+          "sent": "03 51 28 01 00 00 64 ff 00 00 00 00 00",
+          "before": {"mode": "color-cycle", "brightness": 50, "color": "#000000"},
+          "after": {"mode": "color-cycle", "brightness": 50, "color": "#000000"},
+          "result": "mismatch",
+          "notes": "#99, 2026-12-24: the wheel as zone 01 (G-Helper's write index for a wheel-only mouse), read back with 12 03 00. The wheel turned red only briefly and the read-back was unchanged, so the wheel is taken as zone 00 for writes too (devices.json since then, to be confirmed with 51 28 00)."
+        },
+        {
+          "connection": "dongle",
+          "features": {"dpi": 15, "polling": 3, "angle_snapping_tuning": 4, "power": 2},
+          "result": "ok",
+          "notes": "#99, 2026-12-24, --report's write table: every write of the batch read back as written and Gear Link showed each change. DPI value + colour, active stage and stage count; polling 500, 8000 (06) and 1000 Hz; angle snapping on/off, tuning 3/0; power-off 5 min + 30 %, back to 3 min + 20 %. Confirmed in devices.json (confirmed_by #99); led and save stay untested."
+        },
+        {
+          "connection": "dongle",
+          "sent": "03 51 28 00 00 00 64 ff 00 00 00 00 00",
+          "before": {"mode": "color-cycle", "brightness": 50, "color": "#000000"},
+          "after": {"mode": "static", "brightness": 100, "color": "#ff0000"},
+          "result": "ok",
+          "notes": "#99, 2026-12-24, the zone-00 retest: the wheel turned red and stayed red. Then 51 28 00 00 02 32 00 00 00 back to colour cycle 50 % (ok), and the same with --save: 03 50 03 echoed, saved. The wheel is zone 00 for writes too; led and save confirmed (confirmed_by #99)."
+        }
+      ],
+      "captures": [
+        {
+          "connection": "wired",
+          "read": "profile",
+          "reply": "12 00 00 00 17 00 08 00 05 07 00 03 ff ff 00 00 00 00 04",
+          "expect": {
+            "profile": 1,
+            "dpi_stage": 3,
+            "dpi_stage_count": 4,
+            "firmware": "08.00.17"
+          },
+          "notes": "--report on the cable (#99): [4..6]=17 00 08 the mouse's own firmware 08.00.17, [14..16] zero: the Keris' cable layout (firmware wired 4)."
+        },
+        {
+          "connection": "dongle",
+          "read": "battery",
+          "reply": "03 12 07 00 00 64 02 14 a9 10 00 00 01",
+          "expect": {
+            "percent": 100,
+            "charging": false,
+            "low_warning": 20,
+            "power_off_minutes": 3
+          },
+          "notes": "SpeedNova 8K, report ID 03 (--debug). [4]=100 %, [5]=02 power-off 3 min, [6]=0x14 warning 20 %, [7..8]=0x10a9 4265 mV, [9]=00 not charging, [11]=01 unknown (as the Keris)."
+        },
+        {
+          "connection": "wired",
+          "read": "battery",
+          "reply": "12 07 00 00 64 02 14 01 11 00 00 01",
+          "expect": {
+            "percent": 100,
+            "charging": false,
+            "low_warning": 20,
+            "power_off_minutes": 3
+          },
+          "notes": "Cable, after the SpeedNova answered 03 ff aa (--debug). [7..8]=0x1101 4353 mV; [9]=00 at 100 % on the cable (full, not charging)."
+        },
+        {
+          "connection": "dongle",
+          "read": "profile",
+          "reply": "12 00 00 00 10 00 09 00 05 07 00 03 ff ff 17 00 08 00 04",
+          "expect": {
+            "profile": 1,
+            "dpi_stage": 3,
+            "dpi_stage_count": 4,
+            "firmware": "08.00.17",
+            "receiver_firmware": "09.00.10"
+          },
+          "notes": "--report over the SpeedNova. [4..6]=10 00 09 receiver 09.00.10, [10]=00 profile 1, [11]=03 stage 3, [14..16]=17 00 08 mouse 08.00.17, [18]=04 stages: the Keris-on-Omni layout. [8]=05, [9]=07 as on the Keris."
+        },
+        {
+          "connection": "dongle",
+          "read": "settings",
+          "reply": "12 04 00 00 ff ff ff ff ff ff ff ff 63 06 02",
+          "expect": {
+            "polling_hz": 1000,
+            "debounce_ms": 12,
+            "angle_snapping": false,
+            "angle_tuning": 0
+          },
+          "notes": "Same bytes as the owner's Keris: [12]=0x63 1000 Hz (Gear Link agrees), [14]=02 debounce 12 ms."
+        },
+        {
+          "connection": "dongle",
+          "read": "dpi_xy",
+          "reply": "12 04 02 00 07 00 07 00 0f 00 0f 00 1f 00 1f 00 3f 00 3f",
+          "expect": {
+            "dpi_xy": [
+              [
+                400,
+                400
+              ],
+              [
+                800,
+                800
+              ],
+              [
+                1600,
+                1600
+              ],
+              [
+                3200,
+                3200
+              ]
+            ]
+          },
+          "notes": "X/Y LE16 per stage, DPI = v * 50 + 50."
+        },
+        {
+          "connection": "dongle",
+          "read": "dpi_colors",
+          "reply": "12 04 03 00 ff 00 00 ff 00 ff 00 00 ff 00 ff",
+          "expect": {
+            "dpi_colors": [
+              "#ff0000",
+              "#ff00ff",
+              "#0000ff",
+              "#00ff00"
+            ]
+          },
+          "notes": "RGB per stage; the last colour's trailing 00 trimmed by the report."
+        },
+        {
+          "connection": "dongle",
+          "read": "led_wheel",
+          "reply": "12 03 00 00 02 32",
+          "expect": {
+            "leds": {
+              "wheel": {
+                "mode": "color-cycle",
+                "brightness": 50
+              }
+            }
+          },
+          "notes": "12 03 00 = the wheel (the model's only zone), [4]=02 colour cycle, [5]=50 %, colour 000000 in this mode."
+        }
+      ]
+    }
+  },
   "firmware": {
     "notes": "Firmware update check (squirelib/firmware.py, SquireCore Firmware.swift): Gear Link's manifest answer and the expected checks; versions = [published, installed, newer?]. Not device traffic: a web answer from gearlink.asus.com.",
     "gearlink": {
       "captured": "2026-12-04",
       "url": "https://gearlink.asus.com/api/v1/firmware-update-tools/manifests?pids%5B%5D=7180&os=Windows",
+    "notes": "The 7273 entry (Harpe II Ace, cable pid 1c69) was asked on its own on 2026-12-24 (pids%5B%5D=7273) and added here: one request for both pids answers one entry per pid. Its device / dongle versions are the ones the reporter's mouse and SpeedNova 8K show (issue #99).",
       "pids": [
-        "1c0c"
+        "1c0c",
+        "1c69"
       ],
       "answer": [
         {
@@ -1756,7 +1908,18 @@
           "toolPath": "./ROG KERIS II ORIGIN Firmware Update Tool v1.0.0.6.zip",
           "filename": "ROG KERIS II ORIGIN Firmware Update Tool v1.0.0.6.zip",
           "lastModified": "Mon, 15 Jun 2026 07:28:41 GMT"
-        }
+        },
+      {
+        "pid": "7273",
+        "toolVersion": "1.00.21",
+        "deviceFWVersion": "8.00.17",
+        "dongleFWVersion": "9.00.10",
+        "boosterFWVersion": "",
+        "firmwareUpdateMethod": "STANDALONE_TOOL",
+        "toolPath": "./ROG HARPE II ACE Firmware Update Tool v1.0.0.21.zip",
+        "filename": "ROG HARPE II ACE Firmware Update Tool v1.0.0.21.zip",
+        "lastModified": "Thu, 04 Jun 2026 10:46:46 GMT"
+      }
       ]
     },
     "versions": [

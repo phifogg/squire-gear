@@ -78,22 +78,21 @@ pub struct Facts<'a> {
     pub log: Option<&'a str>,
 }
 
-/// How a feature fared, as the report's "Works?" line prefills it: proved by the log (read back matched) or by
-/// the read, else left for the user.
+/// How a feature fared, as the report's "Works?" line prefills it: the last logged write of it (an earlier
+/// mismatch that a later write fixed stays in the table, not in the line; #99), or for a feature without writes
+/// the read just made, else left for the user.
 fn verdict(feature: &str, writes: &Map<String, Value>, settings: Option<&Settings>) -> &'static str {
-    let count = |key: &str| writes.get(feature).and_then(|w| w[key].as_u64()).unwrap_or(0);
-    if count("mismatch") > 0 {
-        "did not read back as written"
-    } else if count("matched") > 0 {
-        "works (read back matched)"
-    } else if count("failed") > 0 {
-        "write failed"
-    } else if feature == "battery" && settings.is_some_and(|s| s.status() == "ok") {
-        "works (read)"
-    } else {
-        "not tried"
+    match writes.get(feature).and_then(|w| w["last"].as_str()) {
+        Some("ok") => "works (read back matched)",
+        Some("mismatch") => "did not read back as written",
+        Some(_) => "write failed",
+        None if READ_ONLY.contains(&feature) && settings.is_some_and(|s| s.status() == "ok") => "works (read)",
+        None => "not tried",
     }
 }
+
+/// The features Squire only reads: a read that answered shows they work.
+const READ_ONLY: [&str; 4] = ["battery", "profile", "kb_profile", "kb_layout"];
 
 /// A feature as people read it.
 pub fn feature_name(capability: &str) -> &str {
@@ -311,8 +310,37 @@ mod tests {
         assert!(report.contains("| battery | `12 07 00 00 50 02 14` |"), "{report}");
         assert!(report.contains("| DPI | 1 | 0 | 0 | 1 | ok (2026-12-23) |"), "{report}");
         let lines = features(ace, &facts);
-        assert!(lines.starts_with("- Battery level: works (read)\n"));
+        assert!(lines.starts_with("- Battery level: works (read)\n- Profile and firmware: works (read)\n"));
         assert!(lines.contains("- DPI: works (read back matched)\n- Polling rate: not tried"));
+        // #99: four mismatches, then a write that matched: the line goes by the last one, the table keeps all
+        let mut later = log.clone();
+        for status in ["mismatch", "mismatch", "ok"] {
+            later = note_write(
+                Some(&later),
+                "keris-ii-ace",
+                "led_zones",
+                &result(status, false),
+                "2026-12-24",
+            );
+        }
+        let fixed = Facts {
+            log: Some(&later),
+            ..facts
+        };
+        assert!(features(ace, &fixed).contains("- Lights: works (read back matched)"));
+        assert!(text(ace, &fixed).contains("| Lights | 1 | 2 | 0 | 0 | ok (2026-12-24) |"));
+        let again = note_write(
+            Some(&later),
+            "keris-ii-ace",
+            "led_zones",
+            &result("mismatch", false),
+            "2026-12-24",
+        );
+        let broken = Facts {
+            log: Some(&again),
+            ..facts
+        };
+        assert!(features(ace, &broken).contains("- Lights: did not read back as written"));
         let url = issue_url(ace, &facts);
         assert!(url.starts_with(ISSUE_FORM));
         assert!(url.contains("&title=Device%20report%3A%20ROG%20Keris%20II%20Ace&model=ROG%20Keris%20II%20Ace"));

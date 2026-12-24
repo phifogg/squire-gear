@@ -56,6 +56,8 @@
     <modalias>usb:v0B05p197F*</modalias>
     <modalias>usb:v0B05p1979*</modalias>
     <modalias>usb:v0B05p1C57*</modalias>
+    <modalias>usb:v0B05p1C69*</modalias>
+    <modalias>usb:v0B05p1AD0*</modalias>
     <modalias>usb:v0B05p1A83*</modalias>
     <modalias>usb:v0B05p1B3F*</modalias>
     <modalias>usb:v0B05p1CEF*</modalias>
@@ -94,6 +96,7 @@
   </screenshots>
 
   <releases>
+    <release version="0.13.0" date="2026-12-24" />
     <release version="0.12.1" date="2026-12-24" />
     <release version="0.12.0" date="2026-12-24" />
     <release version="0.11.0" date="2026-12-23" />

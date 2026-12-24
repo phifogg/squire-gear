@@ -408,6 +408,62 @@ fn full_read(kind: &str, registry: &Registry, allowlist: &Allowlist) -> Settings
     settings
 }
 
+/// Whether `expect` is part of `actual`: every key of an object, recursively; anything else equal.
+fn contains(actual: &Value, expect: &Value) -> bool {
+    match (actual, expect) {
+        (Value::Object(a), Value::Object(e)) => e.iter().all(|(k, v)| a.get(k).is_some_and(|x| contains(x, v))),
+        _ => actual == expect,
+    }
+}
+
+/// protocol.json `user_reports`: each reply a user posted parses, with the reporting model's own capabilities and
+/// over the connection it came from, to what the user saw on the device.
+#[test]
+fn user_reports_parse_as_reported() {
+    let (registry, _, allowlist) = setup();
+    let p = protocol_json();
+    let mut checked = 0;
+    for (model, report) in p["user_reports"].as_object().unwrap() {
+        if model.starts_with('_') {
+            continue;
+        }
+        let c = allowlist.capabilities(model).unwrap();
+        let device = registry.by_id(model).unwrap();
+        for capture in report["captures"].as_array().unwrap() {
+            let (read, expect) = (s(&capture["read"]), capture["expect"].as_object().unwrap());
+            let mut reply = bytes(&capture["reply"]);
+            reply.resize(reply.len().max(64), 0);
+            let base = protocol::find_echo(&reply, device.read(read).unwrap()).expect(model);
+            let mut rest = expect.clone();
+            if read == "battery" {
+                let battery = c.battery().unwrap();
+                let (percent, charging) = battery.reading(&reply, base);
+                assert_eq!(
+                    percent.map(u64::from),
+                    rest.remove("percent").and_then(|v| v.as_u64()),
+                    "{model}"
+                );
+                assert_eq!(
+                    Some(charging),
+                    rest.remove("charging").and_then(|v| v.as_bool()),
+                    "{model}"
+                );
+                let warning = rest.remove("low_warning").and_then(|v| v.as_u64());
+                assert_eq!(battery.warning(&reply, base).map(u64::from), warning, "{model}");
+            }
+            let mut settings = Settings::new(device.kind(), "", s(&capture["connection"]));
+            c.parse(&mut settings, read, &reply[base..]);
+            let values = settings.values_json();
+            assert!(
+                contains(&values, &Value::Object(rest.clone())),
+                "{model} {read}: {values} lacks {rest:?}"
+            );
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 8, "captures in user_reports");
+}
+
 /// parses.json: the battery reading of every vector, every settings reply into fresh settings, the full read.
 #[test]
 fn parses() {

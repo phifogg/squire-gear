@@ -294,8 +294,10 @@ pub fn parse_settings_with(
 pub fn demo_with(sessions: &Sessions, protocol: &Value) -> Result<String, Error> {
     let mut batteries = Vec::new();
     let mut settings = serde_json::Map::new();
-    // the captures are the tested models' own: the models from other sources stay out of the demo
-    for model in sessions.registry().devices().iter().filter(|d| !d.has_untested()) {
+    // the captures are the owner's models' own (no command from a source): the models from other sources stay
+    // out of the demo, also once a user's report confirmed them (their captures are in user_reports)
+    let own = |d: &&crate::registry::Device| d.commands().iter().all(|c| c.source().is_none());
+    for model in sessions.registry().devices().iter().filter(own) {
         let kind = model.kind().as_str();
         let battery = protocol["vectors"]
             .as_array()

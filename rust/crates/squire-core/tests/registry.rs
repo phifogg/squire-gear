@@ -61,7 +61,7 @@ fn broken(edit: impl FnOnce(&mut Value), fragment: &str) {
 // --- checker ----------------------------------------------------------------------------------------------------
 
 /// The real file passes, and its models load in file order: the tested ones first, then the ones from G-Helper,
-/// whose every command is untested and names its source.
+/// whose every command names its source and is untested, or confirmed by a user's report.
 #[test]
 fn devices_json_is_valid() {
     assert_eq!(check(&data()), Vec::<String>::new());
@@ -70,9 +70,8 @@ fn devices_json_is_valid() {
     assert_eq!(ids[..2], [KB, MS]);
     for d in &registry.devices()[2..] {
         assert!(
-            d.commands()
-                .iter()
-                .all(|c| c.is_untested() && c.source() == Some("g-helper")),
+            d.commands().iter().all(|c| c.source() == Some("g-helper")
+                && (c.is_untested() || (c.is_confirmed() && c.confirmed_by().is_some()))),
             "{}",
             d.id()
         );
@@ -522,7 +521,7 @@ fn bluetooth_pids() {
         .iter()
         .filter_map(|d| Some((d.route(Connection::Bluetooth)?.pid, d.id())))
         .collect();
-    assert_eq!(pids, [(0x1b08, KB), (0x1c0f, MS)]);
+    assert_eq!(pids, [(0x1b08, KB), (0x1c0f, MS), (0x1c6c, "harpe-ii-ace")]);
 }
 
 // --- the gate ---------------------------------------------------------------------------------------------------
@@ -859,7 +858,8 @@ fn dpi_with_one_value_and_without_colours() {
 }
 
 /// A model's own dongle: a route with its own pid, interface and lengths (no receiver, no report ID), tried after the
-/// Omni and before the cable. Only an omni route names a receiver.
+/// Omni and before the cable; or a receiver of its own with report IDs (the Harpe II Ace's SpeedNova 8K). An omni
+/// route always names its receiver, a cable route never.
 #[test]
 fn own_dongle_routes() {
     let registry = Registry::bundled().unwrap();
@@ -881,19 +881,48 @@ fn own_dongle_routes() {
     assert_eq!(order, [Connection::Omni, Connection::Dongle, Connection::Wired]);
     assert_eq!(Connection::Dongle.as_str(), "dongle");
 
+    // the SpeedNova 8K: the Harpe II Ace's own receiver, numbered like the Omni, no pair list
+    let harpe = registry.by_id("harpe-ii-ace").unwrap();
+    let order: Vec<Connection> = harpe.routes().iter().map(|r| r.connection).collect();
+    assert_eq!(order, [Connection::Dongle, Connection::Wired, Connection::Bluetooth]);
+    let speednova = harpe.route(Connection::Dongle).unwrap();
+    assert_eq!(
+        (
+            speednova.pid,
+            speednova.interface,
+            speednova.report_id,
+            speednova.receiver.as_deref(),
+            speednova.report_lengths.clone()
+        ),
+        (0x1ad0, Some(2), Some(0x03), Some("rog-speednova-8k"), vec![64])
+    );
+    assert!(registry.receiver("rog-speednova-8k").unwrap().pair_list().is_none());
+    // its wheel is zone 00 for reads and writes (#99: 51 28 01 did not stay), unlike G-Helper's 01
+    let gate = Allowlist::new(&registry, &build_targets(&registry)).unwrap();
+    let leds = gate.capabilities("harpe-ii-ace").unwrap().led_zones().unwrap();
+    let change = leds.change("wheel", "static", 100, "#ff0000").unwrap();
+    assert_eq!(
+        change.fixed_commands().unwrap(),
+        [h("51 28 00 00 00 64 ff 00 00 00 00 00")]
+    );
+
     broken(
         |d| {
             device(d, "mouse")["routes"][1]["connection"] = json!("dongle"); // the Keris' cable route
             device(d, "mouse")["routes"][1]["receiver"] = json!("rog-omni");
         },
-        "an omni route, and only one, names its receiver",
+        "a receiver route has the receiver's pid, not its own",
+    );
+    broken(
+        |d| device(d, "mouse")["routes"][1]["receiver"] = json!("rog-omni"), // the Keris' cable route
+        "an omni route names its receiver, a dongle route may, no other route does",
     );
     broken(
         |d| {
             let route = &mut device(d, "mouse")["routes"][0];
             route.as_object_mut().unwrap().remove("receiver");
         },
-        "an omni route, and only one, names its receiver",
+        "an omni route names its receiver, a dongle route may, no other route does",
     );
 }
 

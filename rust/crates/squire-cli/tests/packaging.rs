@@ -406,8 +406,18 @@ fn every_cable_route_has_a_udev_rule_and_a_modalias() {
             if route["connection"] != "wired" && route["connection"] != "dongle" {
                 continue;
             }
-            let pid = route["pid"].as_str().expect("pid");
-            let interface = route["interface"].as_u64().expect("interface");
+            // a dongle with report IDs is a receiver of the model's own: its pid and interface are the receiver's
+            let at = match route["receiver"].as_str() {
+                Some(id) => devices["receivers"]
+                    .as_array()
+                    .expect("receivers")
+                    .iter()
+                    .find(|r| r["id"] == id)
+                    .expect("receiver"),
+                None => route,
+            };
+            let pid = at["pid"].as_str().expect("pid");
+            let interface = at["interface"].as_u64().expect("interface");
             let rule = format!(
                 "ENV{{ID_MODEL_ID}}==\"{pid}\", ENV{{ID_USB_INTERFACE_NUM}}==\"{interface:02}\", TAG+=\"uaccess\""
             );
@@ -420,5 +430,5 @@ fn every_cable_route_has_a_udev_rule_and_a_modalias() {
             checked += 1;
         }
     }
-    assert_eq!(checked, 23, "cable and dongle routes in devices.json");
+    assert_eq!(checked, 25, "cable and dongle routes in devices.json");
 }

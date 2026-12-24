@@ -71,7 +71,8 @@ pub(crate) fn parse_profile(
     if let Some(offset) = firmware.of(&connection) {
         *s_firmware = version(p, offset);
     }
-    if connection == "omni" {
+    // through a receiver (the Omni, or the model's own: the SpeedNova 8K answers with its version at [4..6] too)
+    if connection == "omni" || connection == "dongle" {
         *s_receiver = version(p, receiver);
     }
 }

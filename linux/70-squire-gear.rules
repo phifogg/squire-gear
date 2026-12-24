@@ -26,6 +26,10 @@ ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MOD
 ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1977", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
 # TUF Gaming Mini Miku Edition on the USB cable, interface 0 (untested)
 ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1c56", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
+# ROG Harpe II Ace on the USB cable, interface 0 (untested)
+ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1c69", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
+# ROG Harpe II Ace on its SpeedNova 8K receiver, interface 2 (vendor pages ff00-ff02, untested)
+ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1ad0", ENV{ID_USB_INTERFACE_NUM}=="02", TAG+="uaccess"
 # ROG Harpe Ace Aim Lab Edition on its own USB receiver, interface 0 (untested)
 ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1a94", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
 # ROG Gladius III Aimpoint on its own USB receiver, interface 0 (untested)

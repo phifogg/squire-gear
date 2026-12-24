@@ -151,6 +151,23 @@
       "source": "g-helper"
     },
     {
+      "id": "harpe-ii-ace",
+      "name": "ROG Harpe II Ace",
+      "kind": "mouse",
+      "capabilities": [
+        "battery",
+        "profile",
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ],
+      "firmware_source": true,
+      "untested": [],
+      "source": null
+    },
+    {
       "id": "gladius-iii-aimpoint",
       "name": "ROG Gladius III Aimpoint",
       "kind": "mouse",
@@ -1760,6 +1777,123 @@
           28,
           29,
           30
+        ]
+      },
+      "power": {
+        "power_off_minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "warning_levels": [
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
+    },
+    "harpe-ii-ace": {
+      "id": "harpe-ii-ace",
+      "save_command": "50 03",
+      "led_zones": {
+        "zones": [
+          "wheel"
+        ],
+        "modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "rainbow",
+          "react",
+          "comet",
+          "battery",
+          "off"
+        ],
+        "write_modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "react",
+          "battery",
+          "off"
+        ]
+      },
+      "dpi": {
+        "stages": 4,
+        "min": 100,
+        "max": 42000,
+        "step": 50,
+        "stage_count": true,
+        "colors": true
+      },
+      "polling": {
+        "write_hz": [
+          125,
+          250,
+          500,
+          1000,
+          2000,
+          4000,
+          8000
+        ],
+        "write_codes": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      },
+      "sensor": {
+        "tuning_degrees": [
+          -20,
+          -19,
+          -18,
+          -17,
+          -16,
+          -15,
+          -14,
+          -13,
+          -12,
+          -11,
+          -10,
+          -9,
+          -8,
+          -7,
+          -6,
+          -5,
+          -4,
+          -3,
+          -2,
+          -1,
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
         ]
       },
       "power": {
