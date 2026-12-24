@@ -459,6 +459,7 @@
       "name": "ROG Harpe Ace Aim Lab Edition",
       "kind": "mouse",
       "routes": [
+        {"connection": "dongle", "pid": "1a94", "interface": 0, "report_lengths": [65, 64]},
         {"connection": "omni", "receiver": "rog-omni", "report_id": "03", "paired_pids": ["1a94"]},
         {"connection": "wired", "pid": "1a92", "interface": 0, "report_lengths": [65, 64]}
       ],
@@ -593,6 +594,7 @@
       "name": "ROG Gladius III Aimpoint",
       "kind": "mouse",
       "routes": [
+        {"connection": "dongle", "pid": "1a72", "interface": 0, "report_lengths": [65, 64]},
         {"connection": "omni", "receiver": "rog-omni", "report_id": "03", "paired_pids": ["1a72"]},
         {"connection": "wired", "pid": "1a70", "interface": 0, "report_lengths": [65, 64]}
       ],
@@ -664,6 +666,7 @@
       "name": "ROG Keris Wireless Aimpoint",
       "kind": "mouse",
       "routes": [
+        {"connection": "dongle", "pid": "1a68", "interface": 0, "report_lengths": [65, 64]},
         {"connection": "omni", "receiver": "rog-omni", "report_id": "03", "paired_pids": ["1a68", "1a6a"]},
         {"connection": "wired", "pid": "1a66", "interface": 0, "report_lengths": [65, 64]}
       ],
@@ -797,6 +800,7 @@
       "name": "ROG Gladius III Wireless",
       "kind": "mouse",
       "routes": [
+        {"connection": "dongle", "pid": "197f", "interface": 0, "report_lengths": [65, 64]},
         {"connection": "wired", "pid": "197d", "interface": 0, "report_lengths": [65, 64]}
       ],
       "commands": [
@@ -866,6 +870,7 @@
       "name": "ROG Spatha X",
       "kind": "mouse",
       "routes": [
+        {"connection": "dongle", "pid": "1979", "interface": 0, "report_lengths": [65, 64]},
         {"connection": "wired", "pid": "1977", "interface": 0, "report_lengths": [65, 64]}
       ],
       "commands": [
@@ -936,6 +941,7 @@
       "name": "TUF Gaming Mini Miku Edition",
       "kind": "mouse",
       "routes": [
+        {"connection": "dongle", "pid": "1c57", "interface": 0, "report_lengths": [65, 64]},
         {"connection": "wired", "pid": "1c56", "interface": 0, "report_lengths": [65, 64]}
       ],
       "commands": [

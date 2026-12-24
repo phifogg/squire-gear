@@ -220,7 +220,9 @@ enum RustCore {
     /// `command` (hex) framed for the route, cut to the report ID and the command.
     private static func line(_ core: Core, _ device: String, _ command: String, _ connection: Battery.Connection?) throws
         -> String {
-        let packet = try core.packet(device: device, connection: connection == .wired ? "wired" : "omni", command: command)
+        // the cable and a dongle frame alike (no report ID); everything else goes as on the Omni
+        let route = connection == .wired || connection == .dongle ? connection!.rawValue : "omni"
+        let packet = try core.packet(device: device, connection: route, command: command)
         let count = command.split(separator: " ").count + 1
         return packet.split(separator: " ").prefix(count).joined(separator: " ")
     }

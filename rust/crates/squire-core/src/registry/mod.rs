@@ -66,13 +66,16 @@ impl Kind {
     }
 }
 
-/// How a route reaches a device. The order of the variants is the order routes are tried in: the receiver first,
-/// then the cable (a device on the cable answers `ff aa` on the receiver), Bluetooth last.
+/// How a route reaches a device. The order of the variants is the order routes are tried in: the receivers first
+/// (the shared Omni, then the model's own dongle), then the cable (a device on the cable answers `ff aa` on a
+/// receiver), Bluetooth last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Connection {
     /// Through a receiver several devices share (report ID per device).
     Omni,
+    /// Through the model's own USB dongle, which only it uses (unnumbered reports, like the cable).
+    Dongle,
     /// On the USB cable (unnumbered reports).
     Wired,
     /// Paired directly: standard input collections only, battery level from GATT.
@@ -84,6 +87,7 @@ impl Connection {
     pub fn as_str(self) -> &'static str {
         match self {
             Connection::Omni => "omni",
+            Connection::Dongle => "dongle",
             Connection::Wired => "wired",
             Connection::Bluetooth => "bluetooth",
         }

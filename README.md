@@ -71,7 +71,7 @@ Tested with Squire (every feature confirmed on the device):
 | ROG Keris II Origin | mouse | Omni receiver, USB cable, Bluetooth (battery only) |
 
 **Untested** (new in 0.12): taken from [G-Helper](https://github.com/seerge/g-helper)'s device data, through the
-Omni receiver and the USB cable. Nobody has checked them with Squire yet. Squire reads them like the tested ones;
+Omni receiver, the USB cable and, for some mice, their own USB receiver. Nobody has checked them with Squire yet. Squire reads them like the tested ones;
 before it changes a setting it says so and asks once per model (the command line tool needs `--untested`). The
 keyboards show their battery level only.
 
@@ -80,14 +80,14 @@ keyboards show their battery level only.
 | ROG Keris II Origin KJP | mouse | lights (logo, wheel, side), DPI, polling, angle snapping / tuning, power |
 | ROG Keris II Ace | mouse | logo light, DPI, polling, angle snapping / tuning, power |
 | ROG Harpe Ace Mini | mouse | wheel light, DPI, polling, angle snapping / tuning, power |
-| ROG Harpe Ace Aim Lab Edition | mouse | wheel light, DPI, polling, angle snapping / tuning, power |
+| ROG Harpe Ace Aim Lab Edition | mouse | wheel light, DPI, polling, angle snapping / tuning, power (also its own receiver) |
 | ROG Harpe Ace Extreme | mouse | wheel light, DPI, polling, angle snapping / tuning, power |
-| ROG Gladius III Aimpoint | mouse | lights (logo, wheel, side), DPI, polling, angle snapping / tuning, power |
-| ROG Keris Wireless Aimpoint | mouse | logo light, DPI, polling, angle snapping / tuning, power |
+| ROG Gladius III Aimpoint | mouse | lights (logo, wheel, side), DPI, polling, angle snapping / tuning, power (also its own receiver) |
+| ROG Keris Wireless Aimpoint | mouse | logo light, DPI, polling, angle snapping / tuning, power (also its own receiver) |
 | ROG Strix Impact III Wireless | mouse | wheel light, DPI, polling, angle snapping / tuning, power (Omni only) |
-| ROG Gladius III Wireless | mouse | lights (logo, wheel, side), DPI, polling, angle snapping, power (USB cable only) |
-| ROG Spatha X | mouse | lights (logo, wheel, side), DPI, polling, angle snapping, power (USB cable only) |
-| TUF Gaming Mini Miku Edition | mouse | logo light, DPI, polling, angle snapping, power (USB cable only) |
+| ROG Gladius III Wireless | mouse | lights (logo, wheel, side), DPI, polling, angle snapping, power (own receiver and cable, no Omni) |
+| ROG Spatha X | mouse | lights (logo, wheel, side), DPI, polling, angle snapping, power (own receiver and cable, no Omni) |
+| TUF Gaming Mini Miku Edition | mouse | logo light, DPI, polling, angle snapping, power (own receiver and cable, no Omni) |
 | ROG Azoth | keyboard | battery level |
 | ROG Azoth Extreme | keyboard | battery level |
 | ROG Azoth Extreme SE | keyboard | battery level |

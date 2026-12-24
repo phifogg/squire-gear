@@ -62,6 +62,14 @@ import Testing
         #expect(SettingsEditing.editDPIStages(OtherEdits(), s, active: 4, caps: UI.mouse).stageCount == 4)
     }
 
+    /// A mouse on its own USB dongle: the core says "dongle", the window says "USB receiver".
+    @Test func aBatteryOnItsOwnDongle() throws {
+        let json = #"{"device": "spatha-x", "kind": "mouse", "name": "ROG Spatha X", "connection": "dongle", "#
+            + #""percent": 70, "status": "ok"}"#
+        let b = try JSONDecoder().decode(Battery.self, from: Data(json.utf8))
+        #expect(b.connection == .dongle && b.connection.label == "USB receiver" && b.percent == 70)
+    }
+
     /// A mouse whose DPI stages have no colour (Gladius III Wireless): a stage is edited by its value alone, and
     /// the change carries no colour.
     @Test func aMouseWithoutStageColours() throws {

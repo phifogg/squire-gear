@@ -2,7 +2,8 @@
 public struct Battery: Equatable, Sendable {
     /// Keyboard or mouse: only for icons and wording. The identity is `device` (the model id).
     public enum Kind: String, Sendable { case keyboard, mouse }
-    public enum Connection: String, Sendable { case omni, wired, bluetooth }
+    /// dongle = the model's own USB receiver (unnumbered reports, like the cable)
+    public enum Connection: String, Sendable { case omni, dongle, wired, bluetooth }
     public enum Status: String, Sendable { case ok, asleep, noResponse = "no-response", error }
 
     /// Model id from devices.json ("keris-ii-origin"): the identity, so two models of one kind do not collide.
@@ -60,6 +61,7 @@ extension Battery.Connection {
     public var label: String {
         switch self {
         case .omni: return "Omni receiver"
+        case .dongle: return "USB receiver"
         case .wired: return "Wired"
         case .bluetooth: return "Bluetooth"
         }

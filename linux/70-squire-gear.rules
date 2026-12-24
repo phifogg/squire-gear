@@ -26,6 +26,18 @@ ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MOD
 ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1977", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
 # TUF Gaming Mini Miku Edition on the USB cable, interface 0 (untested)
 ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1c56", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
+# ROG Harpe Ace Aim Lab Edition on its own USB receiver, interface 0 (untested)
+ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1a94", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
+# ROG Gladius III Aimpoint on its own USB receiver, interface 0 (untested)
+ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1a72", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
+# ROG Keris Wireless Aimpoint on its own USB receiver, interface 0 (untested)
+ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1a68", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
+# ROG Gladius III Wireless on its own USB receiver, interface 0 (untested)
+ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="197f", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
+# ROG Spatha X on its own USB receiver, interface 0 (untested)
+ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1979", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
+# TUF Gaming Mini Miku Edition on its own USB receiver, interface 0 (untested)
+ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1c57", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
 # ROG Azoth on the USB cable, interface 1 (untested)
 ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1a83", ENV{ID_USB_INTERFACE_NUM}=="01", TAG+="uaccess"
 # ROG Azoth Extreme on the USB cable, interface 1 (untested)

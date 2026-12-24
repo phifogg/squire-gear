@@ -8,7 +8,7 @@
 use crate::registry::{Connection, Kind, Registry};
 
 /// The connections with a vendor collection, in the order they are tried.
-pub const HID_CONNECTIONS: [Connection; 2] = [Connection::Omni, Connection::Wired];
+pub const HID_CONNECTIONS: [Connection; 3] = [Connection::Omni, Connection::Dongle, Connection::Wired];
 
 /// One device on one HID route.
 #[derive(Debug, Clone, PartialEq, Eq)]
