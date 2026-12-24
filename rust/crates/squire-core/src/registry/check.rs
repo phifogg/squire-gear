@@ -149,9 +149,15 @@ fn check_routes<'a>(
         if let Some(name) = connection.clone().filter(|n| !n.is_empty()) {
             connections.push(Value::String(name));
         }
-        // the Omni is a receiver several models share; a dongle is the model's own and has its own pid
-        if (r.get("receiver").is_some()) != (connection.as_deref() == Some("omni")) {
-            c.fail(&rw, "an omni route, and only one, names its receiver");
+        // the Omni is a receiver several models share; a dongle is the model's own: its own pid (unnumbered, like
+        // the cable) or a receiver with report IDs of its own (the SpeedNova 8K)
+        let omni = connection.as_deref() == Some("omni");
+        let dongle = connection.as_deref() == Some("dongle");
+        if (omni && r.get("receiver").is_none()) || (!omni && !dongle && r.get("receiver").is_some()) {
+            c.fail(
+                &rw,
+                "an omni route names its receiver, a dongle route may, no other route does",
+            );
         }
         if r.get("receiver").is_some() {
             let receiver = c.str_field(r, "receiver", &rw, Spec::REQUIRED);

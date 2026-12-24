@@ -74,7 +74,8 @@ impl Kind {
 pub enum Connection {
     /// Through a receiver several devices share (report ID per device).
     Omni,
-    /// Through the model's own USB dongle, which only it uses (unnumbered reports, like the cable).
+    /// Through the model's own USB dongle, which only it uses: unnumbered reports like the cable, or a receiver of its
+    /// own with report IDs (the SpeedNova 8K).
     Dongle,
     /// On the USB cable (unnumbered reports).
     Wired,

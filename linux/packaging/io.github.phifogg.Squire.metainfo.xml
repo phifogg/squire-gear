@@ -56,6 +56,8 @@
     <modalias>usb:v0B05p197F*</modalias>
     <modalias>usb:v0B05p1979*</modalias>
     <modalias>usb:v0B05p1C57*</modalias>
+    <modalias>usb:v0B05p1C69*</modalias>
+    <modalias>usb:v0B05p1AD0*</modalias>
     <modalias>usb:v0B05p1A83*</modalias>
     <modalias>usb:v0B05p1B3F*</modalias>
     <modalias>usb:v0B05p1CEF*</modalias>

@@ -202,6 +202,20 @@ Squire already verifies each write by reading it back, so it can collect evidenc
    MD301 1cd3 i3, EVA-02 1b0c, Chakram X 1a1a) and the Harpe II Ace receiver 1ad0 (report ID 03 on `mi_02&col03`,
    a receiver of its own with a report ID: an omni-like route, later).
 
+8. Harpe II Ace (branch `harpe-ii-ace`, 2026-12-24; issue #99): G-Helper's `HarpeIIAce.cs` (cable 1c69 i0, wireless
+   on 1ad0 `mi_02&col03` report ID 03, X/Y DPI with stage colours 100..42000 step 50, 4 stages and their count,
+   wheel light, 125..8000 Hz = polling values 00..06 in the same `51 31 04`, angle snapping, tuning -20..20 step 1,
+   power + warning). Its receiver, the ROG SpeedNova 8K (1ad0, "ROG SPEEDNOVA 8K RECEIVER"), has the Omni's layout
+   (interface 2: ff02 report 01, ff00 report 02, ff01 report 03; the reporter's `--list`), but ships with the
+   mouse: devices.json `receivers` entry `rog-speednova-8k` without a pair list, and the model's route is a
+   `dongle` that names it (a dongle may now name a receiver: numbered like the Omni, labelled "USB receiver").
+   G-Helper tells the Ace from the Harpe II Extreme Edition 20 (also on 1ad0, max 65000, step 1) by the product
+   string ("EXTREME"); Squire has only the Ace, so without a pair list it is the one model tried there. BatteryTray
+   (MIT, `src/providers/devices/asus.rs`, from HaloBattery and rogctl) shows real `12 07` replies of this mouse on
+   the SpeedNova in our layout: `03 12 07 00 00 35 02 14 fd 0e 00 00` = 53 %, power-off 02, warning 20 %, 3837 mV.
+   Left out: motion sync, zone mode, lift-off, the Extreme, the pair list on the SpeedNova (not known to answer
+   `a0 00 00`; a new read, shown to the owner first), Bluetooth (pid unknown).
+
 ## Owner decisions (2026-12-23)
 
 - G-Helper's facts are used without waiting for Serge's answer (facts only, credited per device and in the README).

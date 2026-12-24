@@ -17,6 +17,7 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
   tier B 3 more mice, no Omni (Gladius III Wireless, Spatha X, TUF Gaming Mini Miku Edition: one DPI value per stage
   and / or no stage colours, no angle tuning). Six mice also via their own USB dongle (connection `dongle`: Aim Lab
   1a94, Gladius III Aimpoint 1a72, Keris Aimpoint 1a68, Gladius III Wireless 197f, Spatha X 1979, Miku 1c57).
+  Harpe II Ace (issue #99): cable 1c69 and its own SpeedNova 8K receiver 1ad0 (Omni-like, report ID 03; no Omni).
 
 ## Layout
 ```
@@ -141,7 +142,8 @@ capability. The layers live in Rust (squire-core + squire-io); squire-gtk and Sq
    The "vendor collections only" and timeout rules live here.
 2. **Route**: how one device is reached (transport, PID, interface, report ID). Tried in the order Omni, dongle
    (the model's own receiver: own pid, unnumbered like the cable), cable, Bluetooth; the Omni is a receiver several
-   routes go through (only an omni route names a `receiver`). Report IDs and packet lengths come only from the `Target`.
+   routes go through (an omni route names its `receiver`; a dongle route may, when the model's own receiver has
+   report IDs like the Omni: the SpeedNova 8K). Report IDs and packet lengths come only from the `Target`.
    Several models can share a report ID on one receiver: a receiver path is used for a model only if the
    receiver's pair list (devices.json `receivers[].pair_list`, read once per call, squire-core receiver.rs) holds
    one of its `paired_pids`; an unreadable list = only the first model per report ID (a tested one) is tried. On

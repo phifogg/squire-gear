@@ -859,7 +859,8 @@ fn dpi_with_one_value_and_without_colours() {
 }
 
 /// A model's own dongle: a route with its own pid, interface and lengths (no receiver, no report ID), tried after the
-/// Omni and before the cable. Only an omni route names a receiver.
+/// Omni and before the cable; or a receiver of its own with report IDs (the Harpe II Ace's SpeedNova 8K). An omni
+/// route always names its receiver, a cable route never.
 #[test]
 fn own_dongle_routes() {
     let registry = Registry::bundled().unwrap();
@@ -881,19 +882,40 @@ fn own_dongle_routes() {
     assert_eq!(order, [Connection::Omni, Connection::Dongle, Connection::Wired]);
     assert_eq!(Connection::Dongle.as_str(), "dongle");
 
+    // the SpeedNova 8K: the Harpe II Ace's own receiver, numbered like the Omni, no pair list
+    let harpe = registry.by_id("harpe-ii-ace").unwrap();
+    let order: Vec<Connection> = harpe.routes().iter().map(|r| r.connection).collect();
+    assert_eq!(order, [Connection::Dongle, Connection::Wired]);
+    let speednova = harpe.route(Connection::Dongle).unwrap();
+    assert_eq!(
+        (
+            speednova.pid,
+            speednova.interface,
+            speednova.report_id,
+            speednova.receiver.as_deref(),
+            speednova.report_lengths.clone()
+        ),
+        (0x1ad0, Some(2), Some(0x03), Some("rog-speednova-8k"), vec![64])
+    );
+    assert!(registry.receiver("rog-speednova-8k").unwrap().pair_list().is_none());
+
     broken(
         |d| {
             device(d, "mouse")["routes"][1]["connection"] = json!("dongle"); // the Keris' cable route
             device(d, "mouse")["routes"][1]["receiver"] = json!("rog-omni");
         },
-        "an omni route, and only one, names its receiver",
+        "a receiver route has the receiver's pid, not its own",
+    );
+    broken(
+        |d| device(d, "mouse")["routes"][1]["receiver"] = json!("rog-omni"), // the Keris' cable route
+        "an omni route names its receiver, a dongle route may, no other route does",
     );
     broken(
         |d| {
             let route = &mut device(d, "mouse")["routes"][0];
             route.as_object_mut().unwrap().remove("receiver");
         },
-        "an omni route, and only one, names its receiver",
+        "an omni route names its receiver, a dongle route may, no other route does",
     );
 }
 
