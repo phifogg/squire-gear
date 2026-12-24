@@ -61,7 +61,7 @@ fn broken(edit: impl FnOnce(&mut Value), fragment: &str) {
 // --- checker ----------------------------------------------------------------------------------------------------
 
 /// The real file passes, and its models load in file order: the tested ones first, then the ones from G-Helper,
-/// whose every command is untested and names its source.
+/// whose every command names its source and is untested, or confirmed by a user's report.
 #[test]
 fn devices_json_is_valid() {
     assert_eq!(check(&data()), Vec::<String>::new());
@@ -70,9 +70,8 @@ fn devices_json_is_valid() {
     assert_eq!(ids[..2], [KB, MS]);
     for d in &registry.devices()[2..] {
         assert!(
-            d.commands()
-                .iter()
-                .all(|c| c.is_untested() && c.source() == Some("g-helper")),
+            d.commands().iter().all(|c| c.source() == Some("g-helper")
+                && (c.is_untested() || (c.is_confirmed() && c.confirmed_by().is_some()))),
             "{}",
             d.id()
         );
@@ -522,7 +521,7 @@ fn bluetooth_pids() {
         .iter()
         .filter_map(|d| Some((d.route(Connection::Bluetooth)?.pid, d.id())))
         .collect();
-    assert_eq!(pids, [(0x1b08, KB), (0x1c0f, MS)]);
+    assert_eq!(pids, [(0x1b08, KB), (0x1c0f, MS), (0x1c6c, "harpe-ii-ace")]);
 }
 
 // --- the gate ---------------------------------------------------------------------------------------------------
@@ -885,7 +884,7 @@ fn own_dongle_routes() {
     // the SpeedNova 8K: the Harpe II Ace's own receiver, numbered like the Omni, no pair list
     let harpe = registry.by_id("harpe-ii-ace").unwrap();
     let order: Vec<Connection> = harpe.routes().iter().map(|r| r.connection).collect();
-    assert_eq!(order, [Connection::Dongle, Connection::Wired]);
+    assert_eq!(order, [Connection::Dongle, Connection::Wired, Connection::Bluetooth]);
     let speednova = harpe.route(Connection::Dongle).unwrap();
     assert_eq!(
         (

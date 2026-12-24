@@ -1124,7 +1124,8 @@ mod tests {
     fn bluetooth_models_and_levels() {
         let core = Core::new().unwrap();
         let models = core.bluetooth_models();
-        assert_eq!(models.len(), 2);
+        let ids: Vec<&str> = models.iter().map(|m| m.device.as_str()).collect();
+        assert_eq!(ids, ["falchion-rx-lp", "keris-ii-origin", "harpe-ii-ace"]);
         assert!(models
             .iter()
             .all(|m| m.pid != 0 && !m.gatt_name.is_empty() && m.gatt_name == m.gatt_name.to_uppercase()));

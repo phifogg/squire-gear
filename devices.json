@@ -601,17 +601,19 @@
       "id": "harpe-ii-ace",
       "name": "ROG Harpe II Ace",
       "kind": "mouse",
+      "firmware_updates": {"source": "gearlink", "pid": "1c69", "receiver": "rog-speednova-8k"},
       "routes": [
         {"connection": "dongle", "receiver": "rog-speednova-8k", "report_id": "03"},
-        {"connection": "wired", "pid": "1c69", "interface": 0, "report_lengths": [65, 64]}
+        {"connection": "wired", "pid": "1c69", "interface": 0, "report_lengths": [65, 64]},
+        {"connection": "bluetooth", "pid": "1c6c", "gatt_name": "HARPE II ACE"}
       ],
       "commands": [
-        {"name": "battery", "bytes": "12 07", "status": "untested", "source": "g-helper"},
-        {"name": "profile", "bytes": "12 00", "status": "untested", "source": "g-helper"},
-        {"name": "settings", "bytes": "12 04 00", "status": "untested", "source": "g-helper"},
-        {"name": "dpi_xy", "bytes": "12 04 02", "status": "untested", "source": "g-helper"},
-        {"name": "dpi_colors", "bytes": "12 04 03", "status": "untested", "source": "g-helper"},
-        {"name": "led_wheel", "bytes": "12 03 00", "status": "untested", "source": "g-helper"},
+        {"name": "battery", "bytes": "12 07", "status": "confirmed", "approved": "2026-12-24", "source": "g-helper", "confirmed_by": "#99"},
+        {"name": "profile", "bytes": "12 00", "status": "confirmed", "approved": "2026-12-24", "source": "g-helper", "confirmed_by": "#99"},
+        {"name": "settings", "bytes": "12 04 00", "status": "confirmed", "approved": "2026-12-24", "source": "g-helper", "confirmed_by": "#99"},
+        {"name": "dpi_xy", "bytes": "12 04 02", "status": "confirmed", "approved": "2026-12-24", "source": "g-helper", "confirmed_by": "#99"},
+        {"name": "dpi_colors", "bytes": "12 04 03", "status": "confirmed", "approved": "2026-12-24", "source": "g-helper", "confirmed_by": "#99"},
+        {"name": "led_wheel", "bytes": "12 03 00", "status": "confirmed", "approved": "2026-12-24", "source": "g-helper", "confirmed_by": "#99"},
         {"name": "save", "write": true, "prefixes": ["50 03"], "status": "untested", "source": "g-helper"},
         {"name": "led", "write": true, "prefixes": ["51 28"], "status": "untested", "source": "g-helper"},
         {"name": "power", "write": true, "prefixes": ["51 37"], "status": "untested", "source": "g-helper"},
@@ -624,7 +626,7 @@
       ],
       "capabilities": {
         "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
-        "profile": {"read": "profile", "profile": 10, "profile_base": 0, "firmware": {}, "receiver_firmware": 4},
+        "profile": {"read": "profile", "profile": 10, "profile_base": 0, "firmware": {"dongle": 14}, "receiver_firmware": 4},
         "led_zones": {
           "offsets": {"mode": 4, "brightness": 5, "color": 6, "speed": 12},
           "write": "led",

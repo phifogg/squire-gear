@@ -82,7 +82,7 @@ keyboards show their battery level only.
 | ROG Harpe Ace Mini | mouse | wheel light, DPI, polling, angle snapping / tuning, power |
 | ROG Harpe Ace Aim Lab Edition | mouse | wheel light, DPI, polling, angle snapping / tuning, power (also its own receiver) |
 | ROG Harpe Ace Extreme | mouse | wheel light, DPI, polling, angle snapping / tuning, power |
-| ROG Harpe II Ace | mouse | wheel light, DPI, polling up to 8000 Hz, angle snapping / tuning, power (its SpeedNova 8K receiver and cable, no Omni) |
+| ROG Harpe II Ace | mouse | wheel light, DPI, polling up to 8000 Hz, angle snapping / tuning, power (its SpeedNova 8K receiver, cable, Bluetooth battery; no Omni). Reads confirmed by a user ([#99](https://github.com/phifogg/squire-gear/issues/99)), writes untested |
 | ROG Gladius III Aimpoint | mouse | lights (logo, wheel, side), DPI, polling, angle snapping / tuning, power (also its own receiver) |
 | ROG Keris Wireless Aimpoint | mouse | logo light, DPI, polling, angle snapping / tuning, power (also its own receiver) |
 | ROG Strix Impact III Wireless | mouse | wheel light, DPI, polling, angle snapping / tuning, power (Omni only) |

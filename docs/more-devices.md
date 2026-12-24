@@ -90,6 +90,39 @@ For 0.12: battery (tray + low-battery warning) and the profile read. Sleep / war
 unconfirmed until a user captures Armoury Crate or confirms them; the keyboard drawing and per-key layout are the
 Falchion's (other keyboards get the plain stage).
 
+### Gamepads: Raikiri II (issue #101)
+
+Owner, 2026-12-24: gamepads fit Squire (ROG gaming peripherals); battery level first. First model: ROG Raikiri II
+Xbox Wireless. Not in G-Helper (no controllers there).
+
+What the reporter's `squire --list` (macOS) shows: pid 1c92 "ROG RAIKIRI II XBOX WIRELESS", interface 4, three
+vendor collections (ff03, ff13, ffc3), seen with the controller on its dongle. Which pid each connection (dongle,
+cable, Bluetooth) and the PC / Xbox switch give is still open (asked in #101); the switch changes the pid (Linux
+xpad patch for the Raikiri II, Linux 7.1 input fixes).
+
+Gear Link (gearlink.asus.com, read 2026-12-24, nothing sent to a device):
+
+- Device page `view/7314/manifest.json` (7314 = 1c92): version 1.00.34, deviceType 19 (gamepad), productNumber
+  GX501, `hidPattern` "1", `hasPowerInfo` true, `connectionType` RF_MODE. Firmware manifest
+  (`firmware-update-tools/manifests?pids[]=7314&os=Windows`): device 3.32.03.27, dongle 3.00.14.00, a standalone
+  Windows tool. So Squire's firmware check would cover it as data.
+- **No HID bytes in the page.** Unlike the mouse and keyboard pages (WebHID), the gamepad page sends JSON over a
+  WebSocket to `ws://localhost:<port>`, the local service "Gear Link GP Companion" (3.0.0.5;
+  `local-services/manifests?deviceTypes[]=19`: Windows only, `[]` for Mac OS). That service talks HID.
+- Requests are `{class_id, vid, pid, sn, ...}`: `10010000` device info, `10020000` power info (the page shows
+  `batteryLevel` %, `isCharging`), `10030000` connection, `20071000` periodic power event, `50020000` power
+  notification setting, `50030000` write config (lighting, buttons: a JSON file, base64, per profile). Settings are
+  files, not fields: a different capability shape from our byte builders.
+
+So the battery read has no source yet: it needs a Windows USB capture while Gear Link + GP Companion (or Armoury
+Crate) reads it, nothing changed. Not from the GP Companion binary (bytes come from a source or a capture). The
+capture says whether interface 4 speaks the ASUS v2 framing (`12 xx`, data in devices.json) or a protocol of its
+own (a new Protocol variant). Bluetooth may need nothing new if it has the GATT Battery Service (180F). On Windows
+the controller in PC mode is probably also an XInput device, whose level Windows reports coarsely (4 steps).
+
+Squire side once bytes are known: `kind: "gamepad"` (icons on all three platforms, wording), battery + low-battery
+warning, a status page like the battery-only keyboards, the firmware check; settings later, each from captures.
+
 ## Safety net: tested status per feature
 
 Today a command is `confirmed` (sent) or `unconfirmed` (dry-run only). Proposal: a third status.
@@ -214,7 +247,17 @@ Squire already verifies each write by reading it back, so it can collect evidenc
    (MIT, `src/providers/devices/asus.rs`, from HaloBattery and rogctl) shows real `12 07` replies of this mouse on
    the SpeedNova in our layout: `03 12 07 00 00 35 02 14 fd 0e 00 00` = 53 %, power-off 02, warning 20 %, 3837 mV.
    Left out: motion sync, zone mode, lift-off, the Extreme, the pair list on the SpeedNova (not known to answer
-   `a0 00 00`; a new read, shown to the owner first), Bluetooth (pid unknown).
+   `a0 00 00`; a new read, shown to the owner first).
+   The reporter's answer (#99, macOS, the branch's Release build): every read works over the SpeedNova and the
+   cable and matches Gear Link, also after changing settings there; replies in protocol.json `user_reports` (test
+   `user_reports_parse_as_reported`). So the six reads are `confirmed` (`confirmed_by` #99), the writes stay
+   untested. The profile reply over the SpeedNova has the Keris-on-Omni layout: receiver 09.00.10 at [4..6], mouse
+   08.00.17 at [14..16], both Gear Link's published versions for 7273: `firmware.dongle` 14, the receiver's version
+   is now read on a dongle route too, and the firmware check covers the model (`gearlink`, pid 1c69, receiver
+   `rog-speednova-8k`; Gear Link's 7273 entry added to protocol.json). Cable offset still unknown (no raw profile
+   reply over the cable yet). Bluetooth: pid 1c6c, input collections only, a Bluetooth route (`HARPE II ACE`); with
+   a third Bluetooth model, Bluetooth is asked whenever one of them has no HID value (Linux: a `busctl` call per
+   tick while the Harpe is absent).
 
 ## Owner decisions (2026-12-23)
 

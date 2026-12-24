@@ -66,7 +66,7 @@ pub struct MouseSettings {
     pub low_warning: Option<u8>,
     /// The mouse's own firmware, `MM.mm.bb`.
     pub firmware: Option<String>,
-    /// The receiver's firmware (receiver route only).
+    /// The receiver's firmware (Omni or the model's own receiver).
     pub receiver_firmware: Option<String>,
     /// Read name -> reply hex (or the status of a read that failed), in the order read.
     pub raw: IndexMap<String, String>,
@@ -97,7 +97,7 @@ pub struct KeyboardSettings {
     pub low_warning: Option<u8>,
     /// The keyboard's own firmware, `MM.mm.bb`.
     pub firmware: Option<String>,
-    /// The receiver's firmware (receiver route only).
+    /// The receiver's firmware (Omni or the model's own receiver).
     pub receiver_firmware: Option<String>,
     /// Read name -> reply hex (or the status of a read that failed), in the order read.
     pub raw: IndexMap<String, String>,

@@ -869,6 +869,13 @@
         "tool": "1.00.06",
         "tool_name": "ROG KERIS II ORIGIN Firmware Update Tool v1.0.0.6.zip",
         "published": "Mon, 15 Jun 2026 07:28:41 GMT"
+      },
+      "1c69": {
+        "device": "8.00.17",
+        "receiver": "9.00.10",
+        "tool": "1.00.21",
+        "tool_name": "ROG HARPE II ACE Firmware Update Tool v1.0.0.21.zip",
+        "published": "Thu, 04 Jun 2026 10:46:46 GMT"
       }
     },
     "is_newer (published, installed)": [

@@ -17,7 +17,8 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
   tier B 3 more mice, no Omni (Gladius III Wireless, Spatha X, TUF Gaming Mini Miku Edition: one DPI value per stage
   and / or no stage colours, no angle tuning). Six mice also via their own USB dongle (connection `dongle`: Aim Lab
   1a94, Gladius III Aimpoint 1a72, Keris Aimpoint 1a68, Gladius III Wireless 197f, Spatha X 1979, Miku 1c57).
-  Harpe II Ace (issue #99): cable 1c69 and its own SpeedNova 8K receiver 1ad0 (Omni-like, report ID 03; no Omni).
+  Harpe II Ace (issue #99): cable 1c69, its own SpeedNova 8K receiver 1ad0 (Omni-like, report ID 03; no Omni),
+  Bluetooth 1c6c; reads confirmed by the reporter (protocol.json `user_reports`), writes untested.
 
 ## Layout
 ```

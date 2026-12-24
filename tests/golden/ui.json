@@ -163,7 +163,7 @@
         "sensor",
         "power"
       ],
-      "firmware_source": false,
+      "firmware_source": true,
       "untested": [
         "led_zones",
         "dpi",

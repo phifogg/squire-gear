@@ -249,7 +249,6 @@ pub struct Command {
     /// Where an untested command comes from ("g-helper").
     source: Option<String>,
     /// The report that confirmed it on the device ("#123").
-    #[allow(dead_code)] // documents the file
     confirmed_by: Option<String>,
 }
 
@@ -297,6 +296,11 @@ impl Command {
     /// Where an untested command comes from.
     pub fn source(&self) -> Option<&str> {
         self.source.as_deref()
+    }
+
+    /// The user's report that confirmed it on the device ("#99"), for a command from a source.
+    pub fn confirmed_by(&self) -> Option<&str> {
+        self.confirmed_by.as_deref()
     }
 }
 
