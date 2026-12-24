@@ -1,7 +1,21 @@
 /// Battery state of one peripheral, as reported by the device.
 public struct Battery: Equatable, Sendable {
-    /// Keyboard or mouse: only for icons and wording. The identity is `device` (the model id).
-    public enum Kind: String, Sendable { case keyboard, mouse }
+    /// Keyboard, mouse or gamepad: only for icons and wording. The identity is `device` (the model id).
+    public enum Kind: String, Sendable {
+        case keyboard, mouse, gamepad
+
+        /// The SF Symbol of the kind.
+        public var symbol: String {
+            switch self {
+            case .keyboard: return "keyboard"
+            case .mouse: return "computermouse"
+            case .gamepad: return "gamecontroller"
+            }
+        }
+
+        /// The kind in a sentence ("the controller"), as squire-ui's `kind_noun`.
+        public var noun: String { self == .gamepad ? "controller" : rawValue }
+    }
     /// dongle = the model's own USB receiver (unnumbered reports, like the cable)
     public enum Connection: String, Sendable { case omni, dongle, wired, bluetooth }
     public enum Status: String, Sendable { case ok, asleep, noResponse = "no-response", error }

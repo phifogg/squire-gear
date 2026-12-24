@@ -1156,6 +1156,21 @@
       "capabilities": {
         "battery": {"read": "battery", "percent": [5], "charging": 8}
       }
+    },
+    {
+      "id": "raikiri-ii",
+      "name": "ROG Raikiri II Xbox Wireless",
+      "kind": "gamepad",
+      "routes": [
+        {"connection": "dongle", "pid": "1c92", "interface": 4, "report_id": "b0", "report_lengths": [64]},
+        {"connection": "wired", "pid": "1c91", "interface": 4, "report_id": "b0", "report_lengths": [64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 04 00 00", "status": "untested", "source": "gear-link"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1}
+      }
     }
   ]
 }

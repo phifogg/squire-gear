@@ -224,7 +224,8 @@ fn settings_of(sessions: &Sessions, device: &str, json: &str) -> Result<Settings
         .ok_or_else(|| failed(format!("unknown device {device}")))?;
     Ok(match model.kind() {
         Kind::Mouse => Settings::Mouse(serde_json::from_str(json).map_err(failed)?),
-        Kind::Keyboard => Settings::Keyboard(serde_json::from_str(json).map_err(failed)?),
+        // a battery-only kind shares the keyboard's settings (every field optional): see Settings::new
+        Kind::Keyboard | Kind::Gamepad => Settings::Keyboard(serde_json::from_str(json).map_err(failed)?),
     })
 }
 

@@ -74,6 +74,7 @@ pub fn swiftbar(results: &[Battery]) -> String {
     let icon = |kind: &str| match kind {
         "keyboard" => ":keyboard:",
         "mouse" => ":computermouse:",
+        "gamepad" => ":gamecontroller:",
         _ => ":questionmark:",
     };
     let title: Vec<String> = results
@@ -105,10 +106,10 @@ pub fn swiftbar(results: &[Battery]) -> String {
             }
         };
         let extra = if b.charging { " (charging)" } else { "" };
-        let image = if b.kind == "keyboard" {
-            "keyboard"
-        } else {
-            "computermouse"
+        let image = match b.kind.as_str() {
+            "keyboard" => "keyboard",
+            "gamepad" => "gamecontroller",
+            _ => "computermouse",
         };
         let c = color_for(b);
         let color = if c.is_empty() {

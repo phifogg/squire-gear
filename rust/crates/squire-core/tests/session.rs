@@ -693,6 +693,31 @@ fn read_all_via_omni() {
     assert!(fake.sent.borrow().iter().all(|p| p[1] == 0x12)); // battery reads only
 }
 
+/// The Raikiri II on its dongle (PC mode): the battery read goes out as report b0 on interface 4, 64 bytes, and
+/// its reply's [4] / [9] are level and charging (Gear Link's WebHID page).
+#[test]
+fn a_gamepad_on_its_dongle_answers_with_report_b0() {
+    let fake = Fake::new(
+        vec![info("raikiri-if4", 0x1c92, 0xff03, 4)],
+        Script(|_: &str, packet: &[u8]| match packet {
+            [0xb0, 0x12, 0x04, 0x00, 0x00, ..] => vec![reply(Some(0xb0), &packet[1..5], &[(4, 60), (6, 20), (9, 1)])],
+            _ => Vec::new(),
+        }),
+    );
+    let results = sessions().read_batteries(&fake).unwrap();
+    let got: Vec<_> = results
+        .iter()
+        .map(|b| (b.device.as_str(), b.connection.as_str(), b.percent, b.charging))
+        .collect();
+    assert_eq!(got, [("raikiri-ii", "dongle", Some(60), true)]);
+    let sent = fake.sent.borrow();
+    assert!(
+        sent.iter()
+            .all(|p| p.len() == 64 && p[..5] == [0xb0, 0x12, 0x04, 0x00, 0x00]),
+        "{sent:?}"
+    );
+}
+
 #[test]
 fn no_access_is_reported_instead_of_not_found() {
     let mut fake = Fake::new(omni_collections(), both());

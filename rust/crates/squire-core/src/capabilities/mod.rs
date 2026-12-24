@@ -470,7 +470,7 @@ impl DeviceCapabilities {
     /// own part. A reply too short to be a settings reply (mouse 20 bytes, keyboard 14) is ignored.
     pub fn parse(&self, settings: &mut Settings, read: &str, payload: &[u8]) {
         let minimum = match self.kind {
-            Kind::Mouse => 20,
+            Kind::Mouse | Kind::Gamepad => 20,
             Kind::Keyboard => 14,
         };
         if payload.len() < minimum {

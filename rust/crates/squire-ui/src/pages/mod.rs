@@ -39,11 +39,12 @@ pub enum Page {
 }
 
 impl Page {
-    /// The page for `model`, by its kind.
+    /// The page for `model`, by its kind. A gamepad (battery level only so far) gets the keyboard's page with no
+    /// cards, as a battery-only keyboard does: the windows show it the battery-only status page.
     pub fn new(model: &Model) -> Option<Self> {
         match model.kind.as_str() {
             "mouse" => Some(Self::Mouse(Box::new(mouse::MousePage::new(&model.id)))),
-            "keyboard" => keyboard::KeyboardPage::new(&model.id).map(|p| Self::Keyboard(Box::new(p))),
+            "keyboard" | "gamepad" => keyboard::KeyboardPage::new(&model.id).map(|p| Self::Keyboard(Box::new(p))),
             _ => None,
         }
     }
@@ -57,11 +58,23 @@ impl Page {
         }
     }
 
-    /// "mouse" / "keyboard" in sentences.
+    /// "mouse" / "keyboard" / "controller" in sentences.
     pub fn noun(&self) -> &'static str {
         match self {
             Self::Mouse(_) => "mouse",
-            Self::Keyboard(_) => "keyboard",
+            Self::Keyboard(p) => crate::core::sessions()
+                .registry()
+                .by_id(p.caps.id())
+                .map_or("keyboard", |m| m.kind().noun()),
+        }
+    }
+
+    /// What wakes the device up, as the start of a sentence.
+    fn wake(&self) -> &'static str {
+        match self.noun() {
+            "mouse" => "Move the mouse",
+            "controller" => "Press a button on the controller",
+            _ => "Press a key",
         }
     }
 
@@ -87,14 +100,7 @@ impl Page {
                 } else {
                     format!("No answer from the {noun}")
                 },
-                format!(
-                    "{}, then read again.",
-                    if noun == "mouse" {
-                        "Move the mouse"
-                    } else {
-                        "Press a key"
-                    }
-                ),
+                format!("{}, then read again.", self.wake()),
             ),
             "no-access" => (
                 "No access to the receiver".into(),
@@ -112,7 +118,11 @@ impl Page {
     /// The dialog line for a change that did not go through.
     pub fn failure_text(&self, r: &WriteResult) -> String {
         let noun = self.noun();
-        let wake = if noun == "mouse" { "Move it" } else { "Press a key" };
+        let wake = match noun {
+            "mouse" => "Move it",
+            "controller" => "Press a button",
+            _ => "Press a key",
+        };
         match r.status.as_str() {
             "asleep" => format!("The {noun} is asleep. {wake} and click Apply again."),
             "ok" => format!("Written to the {noun}'s memory but not saved (lost when it is switched off)."),
@@ -231,9 +241,19 @@ pub fn untested_question(model: &Model) -> (String, String) {
             "Nobody has checked these settings on the {} with Squire yet. Squire reads every change back, but an \
              untested write could leave the {} in a wrong state until you change it back or reset it.\n\nSquire will \
              not ask again for this {}.",
-            model.name, model.kind, model.kind
+            model.name,
+            kind_noun(&model.kind),
+            kind_noun(&model.kind)
         ),
     )
+}
+
+/// A devices.json kind as a word in sentences ("gamepad" -> "controller").
+pub fn kind_noun(kind: &str) -> &str {
+    match kind {
+        "gamepad" => "controller",
+        other => other,
+    }
 }
 
 /// The button on an untested model's banner that shows its device report.
@@ -254,6 +274,7 @@ pub const UNTESTED_ACCEPT: &str = "Write anyway";
 fn source_name(source: Option<&str>) -> String {
     match source {
         Some("g-helper") => "G-Helper's device data".into(),
+        Some("gear-link") => "ASUS Gear Link's web page".into(),
         Some(other) => other.into(),
         None => "another tool".into(),
     }
@@ -266,7 +287,7 @@ pub fn battery_only_text(model: &Model) -> (String, String) {
         format!(
             "Squire reads this {}'s battery but knows none of its settings yet. If you know them, or a capture of \
              Armoury Crate has them, please open an issue.",
-            model.kind
+            kind_noun(&model.kind)
         ),
     )
 }
@@ -344,6 +365,30 @@ mod tests {
         let (title, text) = battery_only_text(azoth);
         assert_eq!(title, "Battery level only for the ROG Azoth");
         assert!(text.starts_with("Squire reads this keyboard's battery"));
+    }
+
+    /// A gamepad gets the battery-only status page, worded for a controller.
+    #[test]
+    fn a_gamepad_has_a_battery_only_page() {
+        let models = crate::core::models();
+        let pad = models.iter().find(|m| m.id == "raikiri-ii").unwrap();
+        let page = Page::new(pad).unwrap();
+        assert!(!page.has_settings());
+        assert_eq!(page.noun(), "controller");
+        let banner = untested_banner(pad).unwrap();
+        assert!(banner.contains("come from ASUS Gear Link's web page."), "{banner}");
+        let (_, text) = battery_only_text(pad);
+        assert!(text.starts_with("Squire reads this controller's battery"), "{text}");
+        assert_eq!(
+            page.status_text("asleep"),
+            (
+                "The controller is asleep".to_owned(),
+                "Press a button on the controller, then read again.".to_owned()
+            )
+        );
+        assert!(untested_question(pad)
+            .1
+            .contains("leave the controller in a wrong state"));
     }
 
     #[test]

@@ -42,6 +42,10 @@ ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MOD
 ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1979", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
 # TUF Gaming Mini Miku Edition on its own USB receiver, interface 0 (untested)
 ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1c57", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
+# ROG Raikiri II Xbox Wireless (PC mode) on its own USB dongle and on the USB cable, interface 4 (vendor pages
+# ff03, ff13, ffc3; the game input is another interface, untouched; untested)
+ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1c92", ENV{ID_USB_INTERFACE_NUM}=="04", TAG+="uaccess"
+ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1c91", ENV{ID_USB_INTERFACE_NUM}=="04", TAG+="uaccess"
 # ROG Azoth on the USB cable, interface 1 (untested)
 ACTION=="add|change", SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1a83", ENV{ID_USB_INTERFACE_NUM}=="01", TAG+="uaccess"
 # ROG Azoth Extreme on the USB cable, interface 1 (untested)

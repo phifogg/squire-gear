@@ -21,7 +21,8 @@ struct MenuBarLabel: View {
     // Two separate views with their own identity: switching the mode rebuilds the status item. Reusing one Image
     // kept the old size, so the percentages came out squeezed and cut off after "shield only" was turned off.
     var body: some View {
-        if showPercentages {
+        // with no device found nothing to show but the shield
+        if showPercentages && !RustCore.shownModels(store.batteries).isEmpty {
             Image(nsImage: render(percentages)).id("percentages")
         } else {
             Image(nsImage: render(shield)).id("shield")
@@ -30,10 +31,9 @@ struct MenuBarLabel: View {
 
     private var percentages: some View {
         HStack(spacing: 8) {
-            // one part per model shown: those found, and the first of a kind with none found ("–"), like the
-            // Linux tray label
+            // one part per model found ("–" while asleep), like the Linux tray label
             ForEach(RustCore.shownModels(store.batteries), id: \.id) { model in
-                part(model.batteryKind == .keyboard ? "keyboard" : "computermouse",
+                part(model.batteryKind?.symbol ?? "keyboard",
                      store.batteries.first { $0.device == model.id })
             }
         }
@@ -177,7 +177,7 @@ struct DeviceRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(battery.name, systemImage: battery.kind == .keyboard ? "keyboard" : "computermouse")
+            Label(battery.name, systemImage: battery.kind.symbol)
                 .font(.headline)
             if let percent = battery.percent {
                 HStack {

@@ -15,8 +15,8 @@ public enum DeviceNotes {
     public static func untestedQuestion(_ model: DeviceModel) -> (title: String, text: String) {
         ("Write untested settings?",
          "Nobody has checked these settings on the \(model.name) with Squire yet. Squire reads every change back, but "
-            + "an untested write could leave the \(model.kind) in a wrong state until you change it back or reset it."
-            + "\n\nSquire will not ask again for this \(model.kind).")
+            + "an untested write could leave the \(model.noun) in a wrong state until you change it back or reset it."
+            + "\n\nSquire will not ask again for this \(model.noun).")
     }
 
     /// The answer that sends untested writes (and accepts them for the model from now on).
@@ -35,7 +35,7 @@ public enum DeviceNotes {
     /// Title and text of the page of a model whose settings Squire does not know (its battery level only).
     public static func batteryOnly(_ model: DeviceModel) -> (title: String, text: String) {
         ("Battery level only for the \(model.name)",
-         "Squire reads this \(model.kind)'s battery but knows none of its settings yet. If you know them, or a "
+         "Squire reads this \(model.noun)'s battery but knows none of its settings yet. If you know them, or a "
             + "capture of Armoury Crate has them, please open an issue.")
     }
 
@@ -43,6 +43,7 @@ public enum DeviceNotes {
     static func sourceName(_ source: String?) -> String {
         switch source {
         case "g-helper": return "G-Helper's device data"
+        case "gear-link": return "ASUS Gear Link's web page"
         case let other?: return other
         case nil: return "another tool"
         }

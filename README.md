@@ -74,7 +74,8 @@ Tested with Squire (every feature confirmed on the device):
 **Untested** (new in 0.12): taken from [G-Helper](https://github.com/seerge/g-helper)'s device data, through the
 Omni receiver, the USB cable and, for some mice, their own USB receiver. Nobody has checked them with Squire yet. Squire reads them like the tested ones;
 before it changes a setting it says so and asks once per model (the command line tool needs `--untested`). The
-keyboards show their battery level only.
+keyboards show their battery level only. The game controller's battery read comes from what ASUS Gear Link's web
+page sends to it (facts only).
 
 | Device | Kind | Settings |
 |---|---|---|
@@ -94,6 +95,7 @@ keyboards show their battery level only.
 | ROG Azoth Extreme SE | keyboard | battery level |
 | ROG Strix Scope II 96 Wireless | keyboard | battery level |
 | ROG Strix Scope II 96 RX Wireless | keyboard | battery level |
+| ROG Raikiri II Xbox Wireless | game controller | battery level (PC mode, its own USB dongle and cable; from ASUS Gear Link's web page, [#101](https://github.com/phifogg/squire-gear/issues/101)) |
 
 `squire --models` lists them. If you own one, please tell us what works: **Report…** on the device's page in the
 settings window or `squire --report` fills in a GitHub issue with what Squire read and how its

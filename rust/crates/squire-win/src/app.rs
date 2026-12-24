@@ -351,6 +351,9 @@ fn menu(state: &State) -> Menu {
         .map(|(id, _, kind)| (id.as_str(), kind.as_str()))
         .collect();
     let shown = squire_core::tray::shown(&models, &state.batteries);
+    if shown.is_empty() {
+        items.push(Box::new(info(squire_core::tray::nothing_found(state.pending))));
+    }
     for (i, (id, name, _)) in shown.into_iter().map(|i| &state.models[i]).enumerate() {
         if i > 0 {
             items.push(Box::new(PredefinedMenuItem::separator()));

@@ -60,8 +60,9 @@ fn broken(edit: impl FnOnce(&mut Value), fragment: &str) {
 
 // --- checker ----------------------------------------------------------------------------------------------------
 
-/// The real file passes, and its models load in file order: the tested ones first, then the ones from G-Helper,
-/// whose every command names its source and is untested, or confirmed by a user's report.
+/// The real file passes, and its models load in file order: the tested ones first, then the ones from a source
+/// (G-Helper, ASUS Gear Link's web page), whose every command names it and is untested, or confirmed by a user's
+/// report.
 #[test]
 fn devices_json_is_valid() {
     assert_eq!(check(&data()), Vec::<String>::new());
@@ -70,8 +71,10 @@ fn devices_json_is_valid() {
     assert_eq!(ids[..2], [KB, MS]);
     for d in &registry.devices()[2..] {
         assert!(
-            d.commands().iter().all(|c| c.source() == Some("g-helper")
-                && (c.is_untested() || (c.is_confirmed() && c.confirmed_by().is_some()))),
+            d.commands()
+                .iter()
+                .all(|c| matches!(c.source(), Some("g-helper" | "gear-link"))
+                    && (c.is_untested() || (c.is_confirmed() && c.confirmed_by().is_some()))),
             "{}",
             d.id()
         );
@@ -923,6 +926,40 @@ fn own_dongle_routes() {
             route.as_object_mut().unwrap().remove("receiver");
         },
         "an omni route names its receiver, a dongle route may, no other route does",
+    );
+}
+
+/// The Raikiri II numbers its reports on its own dongle and its cable (report ID b0 on interface 4); Bluetooth has
+/// no report ID.
+#[test]
+fn numbered_cable_and_dongle_routes() {
+    let registry = Registry::bundled().unwrap();
+    let pad = registry.by_id("raikiri-ii").unwrap();
+    assert_eq!(pad.kind(), squire_core::registry::Kind::Gamepad);
+    assert_eq!((pad.kind().as_str(), pad.kind().noun()), ("gamepad", "controller"));
+    let route = |c| {
+        let r = pad.route(c).unwrap();
+        (
+            r.pid,
+            r.interface,
+            r.report_id,
+            r.receiver.clone(),
+            r.report_lengths.clone(),
+        )
+    };
+    assert_eq!(route(Connection::Dongle), (0x1c92, Some(4), Some(0xb0), None, vec![64]));
+    assert_eq!(route(Connection::Wired), (0x1c91, Some(4), Some(0xb0), None, vec![64]));
+    // the cables known so far stay unnumbered
+    let keris = registry.by_id(MS).unwrap();
+    assert_eq!(keris.route(Connection::Wired).unwrap().report_id, None);
+
+    broken(
+        |d| device(d, "mouse")["routes"][2]["report_id"] = json!("03"), // the Keris' Bluetooth route
+        "a bluetooth route has no report_id",
+    );
+    broken(
+        |d| device(d, "mouse")["routes"][1]["report_id"] = json!("3"),
+        "report_id",
     );
 }
 

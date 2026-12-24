@@ -179,6 +179,7 @@ final class SettingsStore: ObservableObject {
                     case .keyboard:
                         keyboards[id] = json.flatMap { try? JSONDecoder().decode(KeyboardSettings.self, from: $0) }
                             ?? KeyboardSettings(status: missing)
+                    case .gamepad: break   // battery only: never in kinds
                     }
                 }
             } else {
@@ -188,6 +189,7 @@ final class SettingsStore: ObservableObject {
                     switch kind {
                     case .mouse: mice[id] = MousePageState.read(id)
                     case .keyboard: keyboards[id] = KeyboardPageState.read(id)
+                    case .gamepad: break   // battery only: never in kinds
                     }
                 }
             }

@@ -20,6 +20,10 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
   Harpe II Ace (issue #99): cable 1c69, its own SpeedNova 8K receiver 1ad0 (Omni-like, report ID 03; no Omni),
   Bluetooth 1c6c; every read and write confirmed by the reporter (protocol.json `user_reports`; the wheel is zone
   00 for writes too, not G-Helper's 01).
+- Untested game controller (kind `gamepad`, #101; facts from ASUS Gear Link's web page, source `gear-link`): ROG
+  Raikiri II Xbox Wireless, battery only, in PC mode via its dongle 1c92 and the cable 1c91 (interface 4, report ID
+  b0 on both: a cable / dongle route may name its `report_id`). A gamepad reuses the keyboard's settings and page
+  (no zones = the status page), is called "controller" in texts.
 
 ## Layout
 ```
@@ -158,7 +162,7 @@ capability. The layers live in Rust (squire-core + squire-io); squire-gtk and Sq
    "untested" ones (from a source, `"source": "g-helper"`) too, writes only once the user accepted untested writes
    for that model (`Sessions::accept_untested`, checked in `Sessions::exchange`); the rest only run as --dry-run.
    The model id (`keris-ii-origin`) keys all state and UI (targets, batteries, sessions, capability maps, readers,
-   SettingsStore); `kind` is only for icons and wording.
+   SettingsStore); `kind` (keyboard / mouse / gamepad) is only for icons and wording.
 5. **Capabilities = code**: one module per capability (battery, profile, led_zones, dpi, polling, sensor, surface,
    power, kb_profile, kb_layout, kb_lighting, kb_sleep, kb_warning, per_key) with reads, parser, builders, byte
    check, read-back Change. A device's write allowlist = confirmed prefix + the owning capability's `allows()`
@@ -169,8 +173,9 @@ lists the core's `planned` packets for it on the settings as they will be, Apply
 save)` (Swift: `RustCore.writeMouse` / `writeKeyboard`). No `set_*` in the windows. One
 editor per capability plus a drawing per model id; without a drawing the plain stage (one card per zone). The
 sidebar lists only devices found (incl. asleep, no access, Bluetooth only), "No devices found" + hint otherwise; a
-model with no settings (battery-only keyboards) gets a status page. The trays list the models found plus the first
-model of a kind with none found ("not found"; squire-core `tray::shown`); `--demo` shows the owner's models only (no command
+model with no settings (battery-only keyboards) gets a status page. The trays (and the Mac menu bar) list only the
+models found, asleep included; with none the label is empty and the menu says "No ASUS devices found" (owner
+2026-12-24; squire-core `tray::shown`); `--demo` shows the owner's models only (no command
 from a source; a model a user's report confirmed stays out).
 The CLI picks a model per call: `--device ID`, else the only one of its kind, else the one connected.
 Still bound to the bundled keyboard: the remembered lighting (per profile, not per model) and the keyboard drawing.
@@ -213,7 +218,7 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
 - **Read-only by default, allowlist per device.** Only commands from devices.json marked confirmed (or untested,
   see below) are sent;
   the sessions' `packet(..., device)` (Rust) check the device's own reads and writes, and the report ID
-  must be the device's (02 keyboard, 03 mouse, none wired). A mouse command never reaches the keyboard and vice versa.
+  must be the device's (02 keyboard, 03 mouse, none wired unless the route names one: b0 on the Raikiri II). A mouse command never reaches the keyboard and vice versa.
   Writes need `write=True` and `is_allowed_write(command, device)`; tests assert exact bytes; `--dry-run` prints them.
 - **Untested models** (devices.json status "untested", facts from G-Helper, docs/more-devices.md; owner
   2026-12-23): their reads are sent without the owner seeing each one; their writes only after the user accepted

@@ -229,7 +229,7 @@ struct SettingsView: View {
                 page
             } else {
                 let (title, text) = DeviceNotes.batteryOnly(model)
-                StatusPage(systemImage: model.batteryKind == .mouse ? "computermouse" : "keyboard", title: title,
+                StatusPage(systemImage: model.batteryKind?.symbol ?? "keyboard", title: title,
                            text: text + "\n\n" + SettingsSidebar.subtitle(store.batteries[model.id]))
             }
         }
@@ -239,8 +239,8 @@ struct SettingsView: View {
     private func statusPage(_ kind: Battery.Kind, _ status: MouseSettings.Status) -> StatusPage {
         if let page = bluetoothPage() { return page }
         let texts = kind == .keyboard ? Self.keyboardStatusTexts : Self.statusTexts
-        let (title, text) = texts[status] ?? ("Could not read the \(kind.rawValue)", status.rawValue)
-        return StatusPage(systemImage: kind == .mouse ? "computermouse" : "keyboard", title: title, text: text)
+        let (title, text) = texts[status] ?? ("Could not read the \(kind.noun)", status.rawValue)
+        return StatusPage(systemImage: kind.symbol, title: title, text: text)
     }
 
     /// The selected device has no settings read (HID) but a Bluetooth battery level.
@@ -257,8 +257,8 @@ struct SettingsView: View {
               battery.connection == .bluetooth, battery.percent != nil else {
             return nil
         }
-        let name = kind.rawValue
-        return StatusPage(systemImage: kind == .mouse ? "computermouse" : "keyboard",
+        let name = kind.noun
+        return StatusPage(systemImage: kind.symbol,
                           title: "The \(name) is connected over Bluetooth",
                           text: "Over Bluetooth Squire can only read the battery level. To change settings, connect the "
                               + "\(name) through the Omni receiver or the USB cable, then read again.")
@@ -292,7 +292,7 @@ struct DeviceSidebarRow: View {
                 Text(SettingsSidebar.subtitle(battery)).font(.caption).foregroundStyle(.secondary)
             }
         } icon: {
-            Image(systemName: kind == .mouse ? "computermouse" : "keyboard")
+            Image(systemName: kind.symbol)
         }
         .padding(.vertical, 3)
     }

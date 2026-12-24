@@ -188,7 +188,7 @@ fn framing() {
 
 use squire_core::capabilities::kb_lighting::LightingOptions;
 use squire_core::capabilities::{Change, DeviceCapabilities, Refused};
-use squire_core::settings::{KeyboardSettings, MouseSettings, Settings};
+use squire_core::settings::Settings;
 
 fn protocol_json() -> Value {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../protocol.json");
@@ -368,10 +368,7 @@ fn per_key_rows(c: &DeviceCapabilities, function: &str, rows: &Value, at: &str) 
 
 /// Fresh settings of a model's kind.
 fn fresh(c: &DeviceCapabilities, registry: &Registry) -> Settings {
-    match registry.by_id(c.id()).unwrap().kind() {
-        squire_core::registry::Kind::Mouse => Settings::Mouse(MouseSettings::new("", "")),
-        squire_core::registry::Kind::Keyboard => Settings::Keyboard(KeyboardSettings::new("", "")),
-    }
+    Settings::new(registry.by_id(c.id()).unwrap().kind(), "", "")
 }
 
 /// One reply parsed from its echo on.

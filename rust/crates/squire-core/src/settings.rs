@@ -232,11 +232,15 @@ pub fn warning_text(level: Option<u8>) -> String {
 }
 
 impl Settings {
-    /// Empty settings of a model's kind, read over `connection` ("" before a route answered).
+    /// Empty settings of a model's kind, read over `connection` ("" before a route answered). A gamepad has no
+    /// settings of its own yet (battery level only): it shares the keyboard's, whose fields are all optional, as a
+    /// battery-only keyboard does; the windows show it a status page.
     pub fn new(kind: crate::registry::Kind, name: &str, connection: &str) -> Self {
         match kind {
             crate::registry::Kind::Mouse => Settings::Mouse(MouseSettings::new(name, connection)),
-            crate::registry::Kind::Keyboard => Settings::Keyboard(KeyboardSettings::new(name, connection)),
+            crate::registry::Kind::Keyboard | crate::registry::Kind::Gamepad => {
+                Settings::Keyboard(KeyboardSettings::new(name, connection))
+            }
         }
     }
 

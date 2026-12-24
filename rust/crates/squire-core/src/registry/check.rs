@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::SCHEMA;
 use crate::text::{quote as repr_str, repr};
 
-const KINDS: &[&str] = &["keyboard", "mouse"];
+const KINDS: &[&str] = &["keyboard", "mouse", "gamepad"];
 /// Also the route priority: receivers and cable first, Bluetooth last.
 const CONNECTIONS: &[&str] = &["omni", "dongle", "wired", "bluetooth"];
 const FIRMWARE_SOURCES: &[&str] = &["gearlink"];
@@ -195,7 +195,12 @@ fn check_routes<'a>(
             pids.push(c.field(r, "pid", &rw, Type::Str, Spec::REQUIRED.pattern(hex4)));
             if connection.as_deref() == Some("bluetooth") {
                 c.field(r, "gatt_name", &rw, Type::Str, Spec::REQUIRED);
+                if r.get("report_id").is_some() {
+                    c.fail(&rw, "a bluetooth route has no report_id");
+                }
             } else {
+                // a cable or dongle that numbers its reports on its own interface (the Raikiri II: b0)
+                c.field(r, "report_id", &rw, Type::Str, Spec::OPTIONAL.pattern(hex2));
                 c.field(r, "interface", &rw, Type::Int, Spec::REQUIRED.range(0, 15));
                 c.report_lengths(r, &rw);
             }

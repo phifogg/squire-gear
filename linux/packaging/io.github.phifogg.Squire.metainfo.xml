@@ -63,6 +63,8 @@
     <modalias>usb:v0B05p1CEF*</modalias>
     <modalias>usb:v0B05p1AAE*</modalias>
     <modalias>usb:v0B05p1B78*</modalias>
+    <modalias>usb:v0B05p1C92*</modalias>
+    <modalias>usb:v0B05p1C91*</modalias>
   </provides>
   <categories>
     <category>Utility</category>

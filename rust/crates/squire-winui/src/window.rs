@@ -38,6 +38,7 @@ const DRAWING_SCALE: f32 = 2.0;
 /// Segoe Fluent Icons / Segoe MDL2 Assets, both part of Windows.
 const ICON_KEYBOARD: &str = "\u{E92E}";
 const ICON_MOUSE: &str = "\u{E962}";
+const ICON_GAMEPAD: &str = "\u{E7FC}";
 const ICON_REFRESH: &str = "\u{E72C}";
 const ICON_FIRMWARE: &str = "\u{E896}"; // Download
 
@@ -566,10 +567,10 @@ impl SettingsWindow {
                 let item = NavigationViewItem::new()
                     .tag(&m.id)
                     .is_selected(self.device.as_ref() == Some(&m.id))
-                    .icon(Icon::font(if m.kind == "keyboard" {
-                        ICON_KEYBOARD
-                    } else {
-                        ICON_MOUSE
+                    .icon(Icon::font(match m.kind.as_str() {
+                        "keyboard" => ICON_KEYBOARD,
+                        "gamepad" => ICON_GAMEPAD,
+                        _ => ICON_MOUSE,
                     }))
                     .content(
                         StackPanel::new()

@@ -359,6 +359,17 @@
       "firmware_source": false,
       "untested": [],
       "source": "g-helper"
+    },
+    {
+      "id": "raikiri-ii",
+      "name": "ROG Raikiri II Xbox Wireless",
+      "kind": "gamepad",
+      "capabilities": [
+        "battery"
+      ],
+      "firmware_source": false,
+      "untested": [],
+      "source": "gear-link"
     }
   ],
   "options": {
@@ -2442,6 +2453,10 @@
     },
     "strix-scope-ii-96-rx": {
       "id": "strix-scope-ii-96-rx",
+      "save_command": null
+    },
+    "raikiri-ii": {
+      "id": "raikiri-ii",
       "save_command": null
     }
   },

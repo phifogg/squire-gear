@@ -62,6 +62,20 @@ import Testing
         #expect(SettingsEditing.editDPIStages(OtherEdits(), s, active: 4, caps: UI.mouse).stageCount == 4)
     }
 
+    /// A game controller (Raikiri II): battery only, from Gear Link's web page; the window calls it "controller"
+    /// and keeps its reading (a gamepad battery used to be dropped as an unknown kind).
+    @Test func aBatteryOnlyGamepad() throws {
+        let model = try #require(UI.models.model(id: "raikiri-ii"))
+        #expect(model.batteryKind == .gamepad && model.capabilities == ["battery"] && model.noun == "controller")
+        #expect(try #require(DeviceNotes.untestedBanner(model)).contains("come from ASUS Gear Link's web page."))
+        #expect(DeviceNotes.batteryOnly(model).text.hasPrefix("Squire reads this controller's battery"))
+        #expect(Battery.Kind.gamepad.symbol == "gamecontroller")
+        let json = #"{"device": "raikiri-ii", "kind": "gamepad", "name": "ROG Raikiri II Xbox Wireless", "#
+            + #""connection": "dongle", "percent": 55, "status": "ok"}"#
+        let b = try JSONDecoder().decode(Battery.self, from: Data(json.utf8))
+        #expect(b.kind == .gamepad && b.percent == 55)
+    }
+
     /// A mouse on its own USB dongle: the core says "dongle", the window says "USB receiver".
     @Test func aBatteryOnItsOwnDongle() throws {
         let json = #"{"device": "spatha-x", "kind": "mouse", "name": "ROG Spatha X", "connection": "dongle", "#
