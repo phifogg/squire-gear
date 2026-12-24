@@ -1739,6 +1739,28 @@
   },
   "user_reports": {
     "_comment": "Real replies of untested models, from users' reports (issue linked per model), read with the Squire build named. 'expect' = what the model's own capabilities must parse (squire-core tests/golden.rs user_reports_parse_as_reported): battery fields from the battery capability, the rest a subset of the settings' values_json. Replies as posted (the report trims trailing zeros); the test pads them to 64 bytes.",
+    "raikiri-ii": {
+      "issue": "#101",
+      "reported": "2026-12-24",
+      "system": "macOS 27.3, Squire 0.12.1+raikiri-ii (Release run 51612969376)",
+      "notes": "PC mode. Gear Link at the same time: 97 %, charging on the cable, sleep 3 min, low battery 20 %. Every value matches.",
+      "captures": [
+        {
+          "connection": "dongle",
+          "read": "battery",
+          "reply": "b0 12 04 00 00 61 02 14 37 10 00 00",
+          "expect": {"percent": 97, "charging": false, "low_warning": 20},
+          "notes": "Dongle 1c92 interface 4, report ID b0 (--debug). [4]=0x61 97 %, [5]=02 sleep 3 min (the mice's code table), [6]=0x14 warning 20 %, [7..8]=0x1037 4151 mV (the Gear Link bundle has mV for the GC701 only), [9]=00 not charging, [11]=00 full-charge light."
+        },
+        {
+          "connection": "wired",
+          "read": "battery",
+          "reply": "b0 12 04 00 00 61 02 14 45 10 01 00",
+          "expect": {"percent": 97, "charging": true, "low_warning": 20},
+          "notes": "Cable 1c91 interface 4, also report ID b0. [7..8]=0x1045 4165 mV, [9]=01 charging (Gear Link: charging)."
+        }
+      ]
+    },
     "harpe-ii-ace": {
       "issue": "#99",
       "reported": "2026-12-24",

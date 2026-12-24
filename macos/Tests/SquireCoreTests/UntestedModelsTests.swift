@@ -62,12 +62,13 @@ import Testing
         #expect(SettingsEditing.editDPIStages(OtherEdits(), s, active: 4, caps: UI.mouse).stageCount == 4)
     }
 
-    /// A game controller (Raikiri II): battery only, from Gear Link's web page; the window calls it "controller"
-    /// and keeps its reading (a gamepad battery used to be dropped as an unknown kind).
+    /// A game controller (Raikiri II): battery only, from Gear Link's web page and confirmed (#101); the window
+    /// calls it "controller" and keeps its reading (a gamepad battery used to be dropped as an unknown kind).
     @Test func aBatteryOnlyGamepad() throws {
         let model = try #require(UI.models.model(id: "raikiri-ii"))
         #expect(model.batteryKind == .gamepad && model.capabilities == ["battery"] && model.noun == "controller")
-        #expect(try #require(DeviceNotes.untestedBanner(model)).contains("come from ASUS Gear Link's web page."))
+        #expect(DeviceNotes.untestedBanner(model) == nil && !model.isUntested)
+        #expect(DeviceNotes.sourceName("gear-link") == "ASUS Gear Link's web page")
         #expect(DeviceNotes.batteryOnly(model).text.hasPrefix("Squire reads this controller's battery"))
         #expect(Battery.Kind.gamepad.symbol == "gamecontroller")
         let json = #"{"device": "raikiri-ii", "kind": "gamepad", "name": "ROG Raikiri II Xbox Wireless", "#

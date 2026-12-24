@@ -20,8 +20,8 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
   Harpe II Ace (issue #99): cable 1c69, its own SpeedNova 8K receiver 1ad0 (Omni-like, report ID 03; no Omni),
   Bluetooth 1c6c; every read and write confirmed by the reporter (protocol.json `user_reports`; the wheel is zone
   00 for writes too, not G-Helper's 01).
-- Untested game controller (kind `gamepad`, #101; facts from ASUS Gear Link's web page, source `gear-link`): ROG
-  Raikiri II Xbox Wireless, battery only, in PC mode via its dongle 1c92 and the cable 1c91 (interface 4, report ID
+- Game controller (kind `gamepad`, #101; facts from ASUS Gear Link's web page, source `gear-link`; the battery read
+  confirmed by the reporter, protocol.json `user_reports`): ROG Raikiri II Xbox Wireless, battery only, in PC mode via its dongle 1c92 and the cable 1c91 (interface 4, report ID
   b0 on both: a cable / dongle route may name its `report_id`). A gamepad reuses the keyboard's settings and page
   (no zones = the status page), is called "controller" in texts.
 

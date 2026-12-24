@@ -124,7 +124,7 @@ Gear Link (gearlink.asus.com, bundle `view/7314` 1.00.34, read 2026-12-24; facts
   control collection's output report length, sent with the control collection's output report ID (b0 here), the
   reply matched on its first 4 bytes (default) and read from [4] on.
 - Battery (GET_POWER_INFO 0x12, GAMEPAD_POWER_INFO 4): `b0 12 04 00 00 …` (64 bytes). Reply: [4] battery %, [5]
-  sleep mode, [6] low-power warning %, [7..8] LE mV (GC701 only), [9] charging (01), [11] full-charge light. The
+  sleep mode, [6] low-power warning %, [7..8] LE mV (GC701 only per the bundle, but the Raikiri II sends it too: #101), [9] charging (01), [11] full-charge light. The
   same field layout as our mice' `12 07` (shifted sub-command).
 - Is the pad on its dongle (GET_DEVICE_INFO 0x12, DEVICE_INFO 0, GAMEPAD_EXIST 2): `b0 12 00 02 00 …`, reply [4]
   == 01.
