@@ -12,7 +12,7 @@ resolver = "2"
 # MARKETING_VERSION in macos/project.yml and the Linux metainfo's newest <release> equal it (tools/check-version.sh,
 # release.yml); tools/bump-version.sh changes all of them together.
 [workspace.package]
-version = "0.11.0"
+version = "0.12.0"
 edition = "2021"
 license = "MIT"
 publish = false
