@@ -79,11 +79,15 @@ enum RustCore {
         }
     }
 
-    /// One menu bar poll: HID first; Bluetooth only for a device without a value from the Omni or the cable.
-    /// Blocks: call it from one background queue at a time (BluetoothReader's rule).
+    /// The models with a Bluetooth route (Squire reads their GATT level).
+    static let bluetoothIds: [String] = core?.bluetoothModels().map(\.device) ?? []
+
+    /// One menu bar poll: HID first; Bluetooth only for a model with a Bluetooth route and no value from a
+    /// receiver or the cable (the core's rule in read_all). Blocks: call it from one background queue at a time
+    /// (BluetoothReader's rule).
     static func poll(bluetooth: BluetoothReader) -> [Battery] {
         let hid = readBatteries()
-        let missing = models.ids.filter { device in hid.first { $0.device == device }?.percent == nil }
+        let missing = bluetoothIds.filter { device in hid.first { $0.device == device }?.percent == nil }
         let ble = missing.isEmpty ? [] : bluetooth.read().batteries
         return merge(hid: hid, bluetooth: ble)
     }
@@ -94,6 +98,13 @@ enum RustCore {
         let merged = core.mergeBluetooth(hid: hid.map(BatteryReading.init), bluetooth: bluetooth.map(BatteryReading.init))
             .compactMap(Battery.init)
         return order.compactMap { id in merged.first { $0.device == id } }
+    }
+
+    /// The models the menu bar shows for these readings, in devices.json order: those found, and the first model
+    /// of a kind with none found (the core's rule, as the Linux and Windows trays). Without the core: none.
+    static func shownModels(_ batteries: [Battery]) -> [DeviceModel] {
+        guard let core else { return [] }
+        return core.shownModels(batteries: batteries.map(BatteryReading.init)).compactMap { models.model(id: $0) }
     }
 
     /// The low-battery notices of one poll and the devices notified from now on.

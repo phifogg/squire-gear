@@ -270,6 +270,18 @@ impl Core {
             .collect()
     }
 
+    /// The models the menu bar shows for these readings, in model order: those found, and the first model of a
+    /// kind with none found ("not found"), as the Linux and Windows trays (`squire_core::tray::shown`).
+    pub fn shown_models(&self, batteries: Vec<BatteryReading>) -> Vec<String> {
+        let batteries: Vec<Battery> = batteries.into_iter().map(Battery::from).collect();
+        let devices = self.sessions.registry().devices();
+        let models: Vec<(&str, &str)> = devices.iter().map(|d| (d.id(), d.kind().as_str())).collect();
+        squire_core::tray::shown(&models, &batteries)
+            .into_iter()
+            .map(|i| models[i].0.to_owned())
+            .collect()
+    }
+
     /// The battery a captured reply shows (`--demo`): `reply` as hex, with the report ID on the receiver route.
     pub fn parse_battery(
         &self,
@@ -1095,6 +1107,16 @@ mod tests {
             .parse_battery("keris-ii-origin".into(), "omni".into(), hex::format(&reply))
             .unwrap();
         assert_eq!(json!(b.percent), expect["percent"]);
+    }
+
+    /// The menu bar shows the models found and the first model of a kind with none found, not every model.
+    #[test]
+    fn menu_bar_shows_the_models_found() {
+        let core = Core::new().unwrap();
+        assert!(core.device_ids().len() > 2);
+        assert_eq!(core.shown_models(Vec::new()), ["falchion-rx-lp", "keris-ii-origin"]);
+        let spatha = reading("spatha-x", "dongle", Some(100), "ok");
+        assert_eq!(core.shown_models(vec![spatha]), ["falchion-rx-lp", "spatha-x"]);
     }
 
     /// Bluetooth: the models macOS lists, and a GATT level as a reading.
