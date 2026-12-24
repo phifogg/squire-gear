@@ -397,10 +397,12 @@ Windows 11, zip and installer). Details in git history and PRs.
 - [ ] Linux: KDE Plasma, Waybar/Polybar module using `--json`; rpm not tested on Fedora. App Center's "Manage"
       lists snaps and .debs opened in it, not apt-installed packages; its own AppStream reader ignores
       /usr/share/metainfo (checked 2026-12-05), so icon, licence and publisher need a repository (PPA)
-- [ ] Future: Launchpad PPA (apt updates for Ubuntu; needs a `debian/` source package next to nfpm.yaml, kept
-      in sync, GPG-signed uploads, built per Ubuntu release; Fedora's equivalent is COPR). Worth it once Ubuntu
-      users ask for updates. Snap: no (hidraw needs Store approval for a `hidraw` / `custom-device` slot).
-      Flatpak: possible (`--device=all`, udev rule by hand), not in Ubuntu's App Center
+- [ ] Next: Launchpad PPA (owner, 2026-12-24: soon; apt updates for Ubuntu, and App Center / GNOME Software then
+      show licence, screenshots and publisher, which they do not for a local .deb; needs a `debian/` source package
+      next to nfpm.yaml, kept in sync, GPG-signed uploads, built per Ubuntu release; Fedora's equivalent is COPR).
+      Snap: no (hidraw needs Store approval for a `hidraw` / `custom-device` slot). Flatpak: not now (owner,
+      2026-12-24: preferred in principle, but `--device=all` plus a udev rule set up by hand is not a good install;
+      the plain packages stay)
 - [ ] More devices: collect `--list` / `--debug` output from users
 - [ ] Bluetooth settings over FFF0 once captured
 - [ ] Gradient thickness not judged by eye yet
