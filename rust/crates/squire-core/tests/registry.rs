@@ -931,6 +931,57 @@ fn own_dongle_routes() {
 
 /// The Raikiri II numbers its reports on its own dongle and its cable (report ID b0 on interface 4); Bluetooth has
 /// no report ID.
+/// The power write's layout comes from devices.json: the mice' default `00 00 delay 00 warning`, the Raikiri II's
+/// `00 00 delay warning keep`; a layout without one of its values, or a kept byte nobody names, is refused.
+#[test]
+fn power_layouts() {
+    let registry = Registry::bundled().unwrap();
+    let mouse = DeviceCapabilities::new(registry.by_id(MS).unwrap()).unwrap();
+    assert!(mouse.is_allowed_write(&h("51 37 00 00 03 00 1e")));
+    assert!(
+        !mouse.is_allowed_write(&h("51 37 00 00 03 1e 00")),
+        "the mice' warning is at [6]"
+    );
+    let pad = DeviceCapabilities::new(registry.by_id("raikiri-ii").unwrap()).unwrap();
+    assert!(pad.is_allowed_write(&h("51 05 00 00 03 1e 01")));
+    assert!(
+        pad.is_allowed_write(&h("51 05 00 00 ff 00 00")),
+        "never sleep, never warn, light off"
+    );
+    assert!(
+        !pad.is_allowed_write(&h("51 05 00 00 03 1e 02")),
+        "a light value Gear Link does not send"
+    );
+    assert!(!pad.is_allowed_write(&h("51 05 00 00 03 1e")), "too short");
+    assert!(pad.is_allowed_write(&h("52 01")), "its save");
+    assert_eq!(pad.save_command(), Some(&h("52 01")[..]));
+    assert_eq!(mouse.save_command(), Some(&h("50 03")[..]));
+
+    let pad_power = |edit: &dyn Fn(&mut Value)| {
+        let mut d = data();
+        let raikiri = d["devices"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|m| m["id"] == "raikiri-ii")
+            .unwrap();
+        edit(&mut raikiri["capabilities"]["power"]);
+        let registry = Registry::from_value(d).unwrap();
+        DeviceCapabilities::new(registry.by_id("raikiri-ii").unwrap())
+            .err()
+            .map(|e| e.0)
+    };
+    assert_eq!(
+        pad_power(&|p| p["layout"] = json!(["00", "00", "delay", "keep"])),
+        Some("power: the layout needs one delay and one warning".into())
+    );
+    assert_eq!(
+        pad_power(&|p| p["layout"] = json!(["00", "00", "delay", "warning"])),
+        Some("power: a layout keeps one byte exactly when `keep` names it".into())
+    );
+    assert!(pad_power(&|p| p["layout"] = json!(["00", "zz", "delay", "warning", "keep"])).is_some());
+}
+
 #[test]
 fn numbered_cable_and_dongle_routes() {
     let registry = Registry::bundled().unwrap();

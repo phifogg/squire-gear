@@ -254,6 +254,11 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
     `51 31 09 00 <1..count>`, stage count `51 31 0a 00 <1..4>` (12 00 [11] / [18]; never active > count). Squire
     writes only the changed field, never the whole block like AC.
   - Not approved: debounce `51 31 05`, mouse `51 36`, `51 29` (OpenRGB per-LED direct).
+- Approved, untested controller writes (Raikiri II, 2026-12-24, ASUS Gear Link's `setPowerConfig`, #101): power
+  `51 05 00 00 <sleep code> <warning %> <full-charge light>` (sleep codes as the mice', ff never; warning 0 =
+  never or 10..50 step 10; the light 00/01 sent as the battery read right before shows it, [11]; read back
+  `12 04 00 00` [5], [6]), save `52 01` (Gear Link's `makeCommand(82, 1)`, not 50 03). The power capability's
+  devices.json `layout` / `keep` / `save` describe it; CLI only (`--device raikiri-ii --set-power`) until confirmed.
 - Approved + confirmed keyboard writes (AC captures, protocol.json `keyboard_writes`):
   - Sleep `51 38 00 00 <code>` (12 01 [6]); warning `51 3a 00 00 <%>` (10..50; never = 00; [9]). G-Helper's `51 37`
     is wrong for the Falchion.

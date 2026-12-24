@@ -1166,10 +1166,25 @@
         {"connection": "wired", "pid": "1c91", "interface": 4, "report_id": "b0", "report_lengths": [64]}
       ],
       "commands": [
-        {"name": "battery", "bytes": "12 04 00 00", "status": "confirmed", "approved": "2026-12-24", "source": "gear-link", "confirmed_by": "#101"}
+        {"name": "battery", "bytes": "12 04 00 00", "status": "confirmed", "approved": "2026-12-24", "source": "gear-link", "confirmed_by": "#101"},
+        {"name": "power", "write": true, "prefixes": ["51 05"], "status": "untested", "approved": "2026-12-24", "source": "gear-link"},
+        {"name": "save", "write": true, "prefixes": ["52 01"], "status": "untested", "approved": "2026-12-24", "source": "gear-link"}
       ],
       "capabilities": {
-        "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1}
+        "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
+        "power": {
+          "write": "power",
+          "read": "battery",
+          "offset": 5,
+          "power_off": [
+            {"minutes": 1, "value": "00"}, {"minutes": 2, "value": "01"}, {"minutes": 3, "value": "02"},
+            {"minutes": 5, "value": "03"}, {"minutes": 10, "value": "04"}, {"minutes": null, "value": "ff"}
+          ],
+          "warning_levels": [0, 10, 20, 30, 40, 50],
+          "layout": ["00", "00", "delay", "warning", "keep"],
+          "keep": {"offset": 11, "values": "00 01"},
+          "save": "save"
+        }
       }
     }
   ]

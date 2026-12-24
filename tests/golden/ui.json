@@ -365,11 +365,14 @@
       "name": "ROG Raikiri II Xbox Wireless",
       "kind": "gamepad",
       "capabilities": [
-        "battery"
+        "battery",
+        "power"
       ],
       "firmware_source": false,
-      "untested": [],
-      "source": null
+      "untested": [
+        "power"
+      ],
+      "source": "gear-link"
     }
   ],
   "options": {
@@ -2457,7 +2460,25 @@
     },
     "raikiri-ii": {
       "id": "raikiri-ii",
-      "save_command": null
+      "save_command": "52 01",
+      "power": {
+        "power_off_minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "warning_levels": [
+          0,
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
     }
   },
   "demo": {

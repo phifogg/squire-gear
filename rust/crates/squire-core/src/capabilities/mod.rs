@@ -268,6 +268,7 @@ impl CapabilityParams {
         match self {
             Self::LedZones(p) => Some(p.save()),
             Self::KbLighting(p) => Some(p.save()),
+            Self::Power(p) => p.save(),
             _ => None,
         }
     }
@@ -394,7 +395,8 @@ impl DeviceCapabilities {
             .iter()
             .map(|params| params.build(device))
             .collect::<Result<Vec<_>, _>>()?;
-        // the first capability with a save command names the device's save (mouse 50 03, keyboard 50 55)
+        // the first capability with a save command names the device's save (mouse 50 03, keyboard 50 55, the
+        // Raikiri II's power 52 01)
         let save_command = match device.capabilities().iter().find_map(CapabilityParams::save) {
             Some(name) => Some(one_prefix(device, name)?),
             None => None,

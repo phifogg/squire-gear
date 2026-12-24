@@ -375,9 +375,9 @@ mod tests {
         let page = Page::new(pad).unwrap();
         assert!(!page.has_settings());
         assert_eq!(page.noun(), "controller");
-        // its read is confirmed (#101): no banner; an untested one from Gear Link would name the page
-        assert!(untested_banner(pad).is_none());
-        assert_eq!(source_name(Some("gear-link")), "ASUS Gear Link's web page");
+        // the battery read is confirmed (#101), the power write not yet: the banner names Gear Link's page
+        let banner = untested_banner(pad).unwrap();
+        assert!(banner.contains("come from ASUS Gear Link's web page."), "{banner}");
         let (_, text) = battery_only_text(pad);
         assert!(text.starts_with("Squire reads this controller's battery"), "{text}");
         assert_eq!(

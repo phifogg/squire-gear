@@ -82,7 +82,8 @@ pub struct Args {
     /// WRITE: set one LED zone of the mouse (logo, wheel, side); with --mode, --brightness, --color
     #[arg(long, value_name = "ZONE")]
     pub set_led: Option<String>,
-    /// WRITE: auto power-off (1, 2, 3, 5, 10 min or never) and low-battery warning (10-50 %)
+    /// WRITE: auto power-off / sleep (1, 2, 3, 5, 10 min or never) and low-battery warning (10-50 %; a controller
+    /// also never)
     #[arg(long, num_args = 2, value_names = ["OFF", "WARN"])]
     pub set_power: Option<Vec<String>>,
     /// WRITE: angle snapping on or off

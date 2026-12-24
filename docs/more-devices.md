@@ -130,8 +130,13 @@ Gear Link (gearlink.asus.com, bundle `view/7314` 1.00.34, read 2026-12-24; facts
   == 01.
 - Device info (`12 00 00 00`): [4..7] LE32 version (wireless: the dongle's), [8] profiles, [9] effects, [10]
   profile 0-based, [11..14] LE32 the pad's version over the dongle; shown as `a.bb.cc.dd` in hex (3.32.03.27).
-- Power write (SET_POWER 0x51, SET_GAMEPAD_POWER_CONFIG 5): `51 05 00 00 <sleep> <low %> <full-charge light>`,
-  then the page saves the profile. Polling: read `12 07 00 00` [4], write `51 0d 00 00 <index>`. Not for now.
+- Power write (SET_POWER 0x51, SET_GAMEPAD_POWER_CONFIG 5): `51 05 00 00 <sleep> <low %> <full-charge light>`
+  (the GC701 has a 5-byte layout: `<sleep> 00 <low %> 00 <light>`), then the page saves the profile 500 ms after
+  the last change with `makeCommand(82, 1, 0)` = `52 01 00 00` (the gamepad's save, not the mouse's 50 03).
+  Options: sleep 1/2/3/5/10 min / never (codes 00..04, ff: the mice' table), low battery never (0) / 10..50 %;
+  defaults 20 %, 3 min; the light is sent as read. In Squire since 2026-12-24 (approved, untested; the power
+  capability with devices.json `layout`, `keep` and `save`; CLI only). Polling: read `12 07 00 00` [4], write
+  `51 0d 00 00 <index>`. Not for now.
 
 Squire side: `kind: "gamepad"` (icons on all three platforms, wording), battery + low-battery warning, a status
 page like the battery-only keyboards, the firmware check (Gear Link 7314). Routes: the dongle (1c92 interface 4)

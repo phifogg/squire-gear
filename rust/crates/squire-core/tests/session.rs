@@ -718,6 +718,74 @@ fn a_gamepad_on_its_dongle_answers_with_report_b0() {
     );
 }
 
+/// The Raikiri II's power write (Gear Link's `setPowerConfig`): `51 05 00 00 <sleep> <warning %> <full-charge
+/// light>`, the light sent as the battery read just before shows it; read back from that read's [5] / [6]; saved
+/// with the controller's own `52 01` (not the mouse's 50 03). Untested: only once accepted.
+#[test]
+fn a_gamepad_power_write_keeps_its_full_charge_light_and_saves_with_52_01() {
+    // the controller: sleep 3 min (02), warning 20 %, full-charge light on (01)
+    let mut state = [0x02u8, 20, 0x01];
+    let fake = Fake::new(
+        vec![info("raikiri-if4", 0x1c92, 0xff03, 4)],
+        Script(move |_: &str, packet: &[u8]| match packet {
+            [0xb0, 0x12, 0x04, 0x00, 0x00, ..] => vec![reply(
+                Some(0xb0),
+                &packet[1..5],
+                &[(4, 60), (5, state[0]), (6, state[1]), (11, state[2])],
+            )],
+            [0xb0, 0x51, 0x05, 0x00, 0x00, sleep, warning, light, ..] => {
+                state = [*sleep, *warning, *light];
+                vec![reply(Some(0xb0), &packet[1..3], &[])]
+            }
+            [0xb0, 0x52, 0x01, ..] => vec![reply(Some(0xb0), &packet[1..3], &[])],
+            _ => Vec::new(),
+        }),
+    );
+    let s = sessions();
+    let power = s.allowlist().capabilities("raikiri-ii").unwrap().power().unwrap();
+    assert_eq!(
+        power.power_off_minutes(),
+        [Some(1), Some(2), Some(3), Some(5), Some(10), None]
+    );
+    assert_eq!(power.warning_levels(), [0, 10, 20, 30, 40, 50]);
+    assert!(power.change(Some(5), 25).is_err(), "not a level Gear Link offers");
+    assert!(power.change(Some(4), 20).is_err(), "not a delay Gear Link offers");
+    assert!(power.command(Some(5), 30).is_err(), "the light byte needs a read first");
+    let change = power.change(Some(5), 30).unwrap();
+    assert!(
+        s.write_verified(&fake, &change, "raikiri-ii", true, false).is_err(),
+        "untested"
+    );
+
+    s.accept_untested("raikiri-ii");
+    let result = s.write_verified(&fake, &change, "raikiri-ii", true, false).unwrap();
+    assert_eq!(result.status, "ok", "{result:?}");
+    assert!(result.saved);
+    assert_eq!(
+        result.before,
+        Some(json!({"sleep_minutes": 3, "low_warning": 20, "kept": 1}))
+    );
+    assert_eq!(
+        result.after,
+        Some(json!({"sleep_minutes": 5, "low_warning": 30, "kept": 1}))
+    );
+    let writes: Vec<String> = fake
+        .sent
+        .borrow()
+        .iter()
+        .filter(|p| p[1] != 0x12)
+        .map(|p| hex::format(&p[..8]))
+        .collect();
+    assert_eq!(writes, ["b0 51 05 00 00 03 1e 01", "b0 52 01 00 00 00 00 00"]);
+    // never warn = 0, offered by the controller
+    let never = power.change(None, 0).unwrap();
+    let result = s.write_verified(&fake, &never, "raikiri-ii", false, false).unwrap();
+    assert_eq!(
+        result.after,
+        Some(json!({"sleep_minutes": null, "low_warning": 0, "kept": 1}))
+    );
+}
+
 #[test]
 fn no_access_is_reported_instead_of_not_found() {
     let mut fake = Fake::new(omni_collections(), both());
