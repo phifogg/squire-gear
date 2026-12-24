@@ -4,7 +4,7 @@ import SquireCore
 /// plain stage (a card per setting, same editors), so a new device is usable before a drawing exists. Same as
 /// linux/settings/drawings/__init__.py.
 enum Drawings {
-    static let models: Set<String> = ["keris-ii-origin", "falchion-rx-lp"]
+    static let models: Set<String> = ["keris-ii-origin", "harpe-ii-ace", "falchion-rx-lp"]
     /// `--plain`: the plain stage for every model (development aid, like the Linux window's --plain).
     static let plain = CommandLine.arguments.contains("--plain")
 

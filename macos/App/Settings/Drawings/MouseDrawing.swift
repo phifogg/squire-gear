@@ -24,7 +24,7 @@ struct MouseDrawing: View {
 
         // side strip: glow + line
         let strip = Self.strip
-        if let side = paint(.side, gradientFrom: CGPoint(x: 0, y: 178), to: CGPoint(x: 0, y: 300)) {
+        if let side = Self.paint(settings, .side, gradientFrom: CGPoint(x: 0, y: 178), to: CGPoint(x: 0, y: 300)) {
             var glow = context
             glow.opacity = side.opacity
             glow.addFilter(.blur(radius: 6))
@@ -46,7 +46,8 @@ struct MouseDrawing: View {
         context.fill(housing, with: .color(Color(hex: 0x14171B)))
         context.stroke(housing, with: .color(Color(hex: 0x3A404A)), lineWidth: 1)
         let wheelRect = CGRect(x: 93, y: 52, width: 14, height: 34)
-        if let wheel = paint(.wheel, gradientFrom: wheelRect.origin, to: CGPoint(x: wheelRect.maxX, y: wheelRect.maxY)) {
+        if let wheel = Self.paint(settings, .wheel, gradientFrom: wheelRect.origin,
+                                  to: CGPoint(x: wheelRect.maxX, y: wheelRect.maxY)) {
             var c = context
             c.opacity = wheel.opacity
             c.fill(Path(roundedRect: wheelRect, cornerRadius: 7), with: wheel.shading)
@@ -55,7 +56,7 @@ struct MouseDrawing: View {
         // logo: the Squire shield in the LED colour, with glow; a dark imprint when off
         let shield = Self.shield.applying(CGAffineTransform(translationX: 76, y: 222).scaledBy(x: 3, y: 3))
         let box = shield.boundingRect
-        let logo = paint(.logo, gradientFrom: box.origin, to: CGPoint(x: box.maxX, y: box.maxY))
+        let logo = Self.paint(settings, .logo, gradientFrom: box.origin, to: CGPoint(x: box.maxX, y: box.maxY))
         if let logo {
             var glow = context
             glow.opacity = logo.opacity * 0.7
@@ -72,7 +73,7 @@ struct MouseDrawing: View {
     }
 
     /// Shading and opacity for a zone, as the mouse would roughly look; nil = dark.
-    private func paint(_ zone: LEDZone, gradientFrom start: CGPoint, to end: CGPoint)
+    static func paint(_ settings: MouseSettings, _ zone: LEDZone, gradientFrom start: CGPoint, to end: CGPoint)
         -> (shading: GraphicsContext.Shading, opacity: Double)? {
         guard let led = settings.leds[zone], led.mode != .off, led.brightness > 0 else { return nil }
         let opacity = 0.35 + Double(led.brightness) / 100 * 0.65
@@ -123,6 +124,93 @@ struct MouseDrawing: View {
                                            (7.1, 12.4), (8.9, 12.4), (8.9, 10.4), (10.6, 10.4), (10.6, 9.2),
                                            (8.9, 9.2), (8.9, 4.4)]
         p.addLines(blade.map { CGPoint(x: $0.0, y: $0.1) })
+        p.closeSubpath()
+        return p
+    }()
+}
+
+/// The drawing of a mouse model (Drawings.models); the Keris II Origin's for any other.
+struct MouseArt: View {
+    let model: String
+    let settings: MouseSettings
+
+    var body: some View {
+        if model == "harpe-ii-ace" {
+            HarpeDrawing(settings: settings)
+        } else {
+            MouseDrawing(settings: settings)
+        }
+    }
+}
+
+/// Top view of the Harpe II Ace (own neutral artwork, no ASUS marks): a slim symmetric shell, the wheel its only
+/// light, the Squire shield an unlit imprint. Same shapes and coordinates as harpe_ii_ace_svg() in
+/// rust/crates/squire-ui/src/drawings/mouse.rs (200 x 370).
+struct HarpeDrawing: View {
+    let settings: MouseSettings
+
+    var body: some View {
+        Canvas { context, _ in
+            draw(&context)
+        }
+        .frame(width: MouseDrawing.size.width, height: MouseDrawing.size.height)
+        .accessibilityLabel("Top view of the mouse with its lit scroll wheel")
+    }
+
+    private func draw(_ context: inout GraphicsContext) {
+        let body = Self.body
+        context.fill(body, with: .linearGradient(Gradient(colors: [Color(hex: 0x2A2F37), Color(hex: 0x1C2026)]),
+                                                  startPoint: CGPoint(x: 0, y: 10), endPoint: CGPoint(x: 0, y: 362)))
+        context.stroke(body, with: .color(Color(hex: 0x3A404A)), lineWidth: 1.5)
+
+        // button split and palm line
+        var split = Path()
+        split.move(to: CGPoint(x: 100, y: 12)); split.addLine(to: CGPoint(x: 100, y: 146))
+        split.move(to: CGPoint(x: 34, y: 152))
+        split.addCurve(to: CGPoint(x: 166, y: 152), control1: CGPoint(x: 70, y: 164), control2: CGPoint(x: 130, y: 164))
+        context.stroke(split, with: .color(Color(hex: 0x0F1115)), lineWidth: 2)
+
+        // the two side buttons
+        for rect in [CGRect(x: 32, y: 168, width: 6, height: 30), CGRect(x: 31, y: 204, width: 6, height: 30)] {
+            let button = Path(roundedRect: rect, cornerRadius: 3)
+            context.fill(button, with: .color(Color(hex: 0x14171B)))
+            context.stroke(button, with: .color(Color(hex: 0x3A404A)), lineWidth: 1)
+        }
+
+        // scroll wheel: housing, glow, light
+        let housing = Path(roundedRect: CGRect(x: 89, y: 44, width: 22, height: 48), cornerRadius: 11)
+        context.fill(housing, with: .color(Color(hex: 0x14171B)))
+        context.stroke(housing, with: .color(Color(hex: 0x3A404A)), lineWidth: 1)
+        let wheelRect = CGRect(x: 93, y: 50, width: 14, height: 36)
+        if let wheel = MouseDrawing.paint(settings, .wheel, gradientFrom: wheelRect.origin,
+                                          to: CGPoint(x: wheelRect.maxX, y: wheelRect.maxY)) {
+            var glow = context
+            glow.opacity = wheel.opacity * 0.6
+            glow.addFilter(.blur(radius: 4.8))
+            glow.fill(Path(roundedRect: CGRect(x: 91, y: 48, width: 18, height: 40), cornerRadius: 9), with: wheel.shading)
+            var c = context
+            c.opacity = wheel.opacity
+            c.fill(Path(roundedRect: wheelRect, cornerRadius: 7), with: wheel.shading)
+        }
+
+        // the shield, an imprint (no light there)
+        let shield = MouseDrawing.shield.applying(CGAffineTransform(translationX: 79, y: 244).scaledBy(x: 2.6, y: 2.6))
+        context.fill(shield, with: .color(Color(hex: 0x14171B)), style: FillStyle(eoFill: true))
+        context.stroke(shield, with: .color(Color(hex: 0x3A404A)), lineWidth: 1)
+    }
+
+    /// HARPE_BODY in mouse.rs.
+    static let body: Path = {
+        var p = Path()
+        p.move(to: CGPoint(x: 100, y: 10))
+        p.addCurve(to: CGPoint(x: 162, y: 80), control1: CGPoint(x: 134, y: 10), control2: CGPoint(x: 156, y: 30))
+        p.addCurve(to: CGPoint(x: 172, y: 220), control1: CGPoint(x: 168, y: 130), control2: CGPoint(x: 168, y: 170))
+        p.addCurve(to: CGPoint(x: 158, y: 344), control1: CGPoint(x: 176, y: 270), control2: CGPoint(x: 180, y: 320))
+        p.addCurve(to: CGPoint(x: 100, y: 362), control1: CGPoint(x: 142, y: 360), control2: CGPoint(x: 122, y: 362))
+        p.addCurve(to: CGPoint(x: 42, y: 344), control1: CGPoint(x: 78, y: 362), control2: CGPoint(x: 58, y: 360))
+        p.addCurve(to: CGPoint(x: 28, y: 220), control1: CGPoint(x: 20, y: 320), control2: CGPoint(x: 24, y: 270))
+        p.addCurve(to: CGPoint(x: 38, y: 80), control1: CGPoint(x: 32, y: 170), control2: CGPoint(x: 32, y: 130))
+        p.addCurve(to: CGPoint(x: 100, y: 10), control1: CGPoint(x: 44, y: 30), control2: CGPoint(x: 66, y: 10))
         p.closeSubpath()
         return p
     }()

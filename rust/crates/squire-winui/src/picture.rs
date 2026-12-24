@@ -75,6 +75,10 @@ mod tests {
             };
             assert!(pixels(&svg).pixels().iter().any(|p| p.alpha() == 255));
         }
+        // the Harpe II Ace has no demo captures: drawn from empty settings
+        let harpe = squire_core::settings::MouseSettings::new("ROG Harpe II Ace", "dongle");
+        let svg = drawings::mouse::svg("harpe-ii-ace", &harpe).unwrap();
+        assert!(pixels(&svg).pixels().iter().any(|p| p.alpha() == 255));
     }
 
     #[test]

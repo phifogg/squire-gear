@@ -891,33 +891,32 @@ impl SettingsWindow {
             let value = mouse_logic::zone_summary(&page.caps, s, zone);
             card(cx, zone, title, &value, width, page.selected == zone)
         };
-        if self.options.plain || !drawings::has_drawing(device) {
+        let art = mouse_drawing::layout(device).filter(|_| !self.options.plain);
+        let (Some(art), Some(svg)) = (art, mouse_drawing::svg(device, s)) else {
             let zones = page.caps.page_zones();
             return plain_stage(&s.name, battery, zones.iter().map(|(z, t)| card(z, t, 190.0)).collect());
-        }
+        };
         let mut stage = Stage::new(&s.name, battery);
-        let (x, y, w, h) = mouse_drawing::DRAWING;
-        if let Some(image) = self.picture(mouse_drawing::mouse_svg(s)) {
-            stage.picture(image, "Top view of the mouse with its three light zones", x, y, w, h);
+        let (x, y, w, h) = art.drawing;
+        if let Some(image) = self.picture(svg) {
+            stage.picture(image, art.alt, x, y, w, h);
         }
-        for (zone, x, y, w) in mouse_drawing::LINES {
+        for &(zone, x, y, w) in art.lines {
             stage.line(zone == page.selected, f64::from(x), f64::from(y), f64::from(w), 1.0);
         }
-        for (zone, x, y, w, h) in mouse_drawing::HOTSPOTS {
+        for &(zone, x, y, w, h) in art.hotspots {
             let (x, y, w, h) = (f64::from(x), f64::from(y), f64::from(w), f64::from(h));
             let title = mouse_logic::zone_title(zone);
             stage.hotspot(cx, zone, &title, zone == page.selected, (x, y, w, h));
         }
-        for (zone, x, y) in mouse_drawing::CALLOUTS {
+        for &(zone, x, y) in art.callouts {
             stage.put(
                 card(zone, &mouse_logic::card_title(zone), 150.0),
                 f64::from(x),
                 f64::from(y),
             );
         }
-        let chips = mouse_drawing::CHIPS
-            .iter()
-            .map(|z| card(z, &mouse_logic::card_title(z), 190.0));
+        let chips = art.chips.iter().map(|z| card(z, &mouse_logic::card_title(z), 190.0));
         stage.chips("Click a highlighted part, or one of these:", chips.collect());
         stage.into()
     }

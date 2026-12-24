@@ -39,6 +39,39 @@ struct MouseSettingsView: View {
     }
 }
 
+/// Where a mouse's parts are on the stage, per model (squire-ui drawings/mouse.rs `Layout`): only what is visible
+/// from above gets a hotspot (the DPI button is on the underside).
+struct MouseLayout {
+    let hotspots: [(SettingsZone, CGRect)]
+    let callouts: [(SettingsZone, CGPoint)]
+    let lines: [(SettingsZone, CGPoint, CGFloat)]
+
+    /// The Keris II Origin: logo, wheel and side light.
+    static let keris = MouseLayout(
+        hotspots: [
+            (.wheel, CGRect(x: 314, y: 148, width: 32, height: 58)),
+            (.logo, CGRect(x: 296, y: 322, width: 68, height: 68)),
+            (.side, CGRect(x: 226, y: 278, width: 32, height: 140)),
+        ],
+        callouts: [
+            (.wheel, CGPoint(x: 470, y: 152)), (.logo, CGPoint(x: 470, y: 332)), (.side, CGPoint(x: 48, y: 324)),
+        ],
+        lines: [
+            (.wheel, CGPoint(x: 346, y: 176), 124), (.logo, CGPoint(x: 364, y: 356), 106),
+            (.side, CGPoint(x: 198, y: 348), 28),
+        ])
+
+    /// The Harpe II Ace: the wheel is its only light.
+    static let harpeIIAce = MouseLayout(
+        hotspots: [(.wheel, CGRect(x: 314, y: 148, width: 32, height: 58))],
+        callouts: [(.wheel, CGPoint(x: 470, y: 152))],
+        lines: [(.wheel, CGPoint(x: 346, y: 176), 124)])
+
+    static func of(_ model: String) -> MouseLayout {
+        model == "harpe-ii-ace" ? harpeIIAce : keris
+    }
+}
+
 /// Fixed 660 x 660 layout, same coordinates as the Linux window.
 struct StageView: View {
     @ObservedObject var page: MousePageState
@@ -47,36 +80,25 @@ struct StageView: View {
 
     static let size = CGSize(width: 660, height: 660)
     static let drawing = CGPoint(x: 230, y: 110)
-    // Only what is visible from above gets a hotspot (the DPI button is on the underside).
-    static let hotspots: [(SettingsZone, CGRect)] = [
-        (.wheel, CGRect(x: 314, y: 148, width: 32, height: 58)),
-        (.logo, CGRect(x: 296, y: 322, width: 68, height: 68)),
-        (.side, CGRect(x: 226, y: 278, width: 32, height: 140)),
-    ]
-    static let callouts: [(SettingsZone, CGPoint)] = [
-        (.wheel, CGPoint(x: 470, y: 152)), (.logo, CGPoint(x: 470, y: 332)), (.side, CGPoint(x: 48, y: 324)),
-    ]
-    static let lines: [(SettingsZone, CGPoint, CGFloat)] = [
-        (.wheel, CGPoint(x: 346, y: 176), 124), (.logo, CGPoint(x: 364, y: 356), 106), (.side, CGPoint(x: 198, y: 348), 28),
-    ]
 
     var body: some View {
+        let layout = MouseLayout.of(page.model.id)
         ZStack(alignment: .topLeading) {
             Color.clear
             StageTitle(name: settings.name, battery: page.battery)
                 .offset(x: 32, y: 24)
 
-            MouseDrawing(settings: preview)
+            MouseArt(model: page.model.id, settings: preview)
                 .offset(x: Self.drawing.x, y: Self.drawing.y)
 
-            ForEach(Self.lines, id: \.0) { zone, start, width in
+            ForEach(layout.lines, id: \.0) { zone, start, width in
                 let selected = zone == page.zone
                 Path { p in p.move(to: start); p.addLine(to: CGPoint(x: start.x + width, y: start.y)) }
                     .stroke(selected ? Color.accentColor : Color.primary.opacity(0.45),
                             style: StrokeStyle(lineWidth: 1, dash: selected ? [] : [3, 3]))
             }
 
-            ForEach(Self.hotspots, id: \.0) { zone, rect in
+            ForEach(layout.hotspots, id: \.0) { zone, rect in
                 Hotspot(selected: zone == page.zone) { page.zone = zone }
                     .frame(width: rect.width, height: rect.height)
                     .help(zone.title)
@@ -84,7 +106,7 @@ struct StageView: View {
                     .offset(x: rect.minX, y: rect.minY)
             }
 
-            ForEach(Self.callouts, id: \.0) { zone, origin in
+            ForEach(layout.callouts, id: \.0) { zone, origin in
                 ZoneCard(zone: zone, value: SettingsEditing.summary(preview, zone, caps: page.caps), selected: zone == page.zone,
                          width: 150) { page.zone = zone }
                     .offset(x: origin.x, y: origin.y)

@@ -6,5 +6,5 @@ pub mod mouse;
 
 /// Whether `model` (devices.json id) has a drawing.
 pub fn has_drawing(model: &str) -> bool {
-    matches!(model, "keris-ii-origin" | "falchion-rx-lp")
+    model == "falchion-rx-lp" || mouse::layout(model).is_some()
 }
