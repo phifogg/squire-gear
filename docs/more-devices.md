@@ -93,35 +93,50 @@ Falchion's (other keyboards get the plain stage).
 ### Gamepads: Raikiri II (issue #101)
 
 Owner, 2026-12-24: gamepads fit Squire (ROG gaming peripherals); battery level first. First model: ROG Raikiri II
-Xbox Wireless. Not in G-Helper (no controllers there).
+Xbox Wireless (ASUS GX501). Not in G-Helper (no controllers there).
 
-What the reporter's `squire --list` (macOS) shows: pid 1c92 "ROG RAIKIRI II XBOX WIRELESS", interface 4, three
-vendor collections (ff03, ff13, ffc3), seen with the controller on its dongle. Which pid each connection (dongle,
-cable, Bluetooth) and the PC / Xbox switch give is still open (asked in #101); the switch changes the pid (Linux
-xpad patch for the Raikiri II, Linux 7.1 input fixes).
+The reporter's answers (#101, macOS):
 
-Gear Link (gearlink.asus.com, read 2026-12-24, nothing sent to a device):
+| Switch | Connection | pid | Interface | Collections |
+|---|---|---|---|---|
+| PC | dongle | 1c92 | 4 | ff13, ff03, ffc3 |
+| PC | cable | 1c91 | 4 | ff13, ff03, ffc3 |
+| Xbox | cable | 1c92 | 0 | consumer (0c, report 0c: media keys) + ff13, ff03, ffc3 |
+| Xbox | dongle | - | - | not seen by macOS (Xbox protocol) |
+| any | Bluetooth | - | - | does not pair with macOS |
 
-- Device page `view/7314/manifest.json` (7314 = 1c92): version 1.00.34, deviceType 19 (gamepad), productNumber
-  GX501, `hidPattern` "1", `hasPowerInfo` true, `connectionType` RF_MODE. Firmware manifest
-  (`firmware-update-tools/manifests?pids[]=7314&os=Windows`): device 3.32.03.27, dongle 3.00.14.00, a standalone
-  Windows tool. So Squire's firmware check would cover it as data.
-- **No HID bytes in the page.** Unlike the mouse and keyboard pages (WebHID), the gamepad page sends JSON over a
-  WebSocket to `ws://localhost:<port>`, the local service "Gear Link GP Companion" (3.0.0.5;
-  `local-services/manifests?deviceTypes[]=19`: Windows only, `[]` for Mac OS). That service talks HID.
-- Requests are `{class_id, vid, pid, sn, ...}`: `10010000` device info, `10020000` power info (the page shows
-  `batteryLevel` %, `isCharging`), `10030000` connection, `20071000` periodic power event, `50020000` power
-  notification setting, `50030000` write config (lighting, buttons: a JSON file, base64, per profile). Settings are
-  files, not fields: a different capability shape from our byte builders.
+Report descriptor (the same in every mode): ff13 = output report 06 / input report 07, 61 bytes each; ff03 =
+report b0, 63 bytes out and in; ffc3 = input report b3, 63 bytes (events). Gear Link shows battery, lights and
+buttons on his Mac in Chrome, over the dongle and the cable.
 
-So the battery read has no source yet: it needs a Windows USB capture while Gear Link + GP Companion (or Armoury
-Crate) reads it, nothing changed. Not from the GP Companion binary (bytes come from a source or a capture). The
-capture says whether interface 4 speaks the ASUS v2 framing (`12 xx`, data in devices.json) or a protocol of its
-own (a new Protocol variant). Bluetooth may need nothing new if it has the GATT Battery Service (180F). On Windows
-the controller in PC mode is probably also an XInput device, whose level Windows reports coarsely (4 steps).
+Gear Link (gearlink.asus.com, bundle `view/7314` 1.00.34, read 2026-12-24; facts only, nothing sent to a device):
 
-Squire side once bytes are known: `kind: "gamepad"` (icons on all three platforms, wording), battery + low-battery
-warning, a status page like the battery-only keyboards, the firmware check; settings later, each from captures.
+- `view/7314/manifest.json`: deviceType 19 (gamepad), productNumber GX501, `hidPattern` "1", `hasPowerInfo`,
+  `connectionType` RF_MODE. Firmware manifest (`firmware-update-tools/manifests?pids[]=7314&os=Windows`): device
+  3.32.03.27, dongle 3.00.14.00. Its device table: GX501_USB 7313 = 1c91, GX501_WIRELESS 7314 = 1c92 (connection
+  "LegacyWireless"), control usage page 65283 = ff03, event usage page 65475 = ffc3. Raikiri II Pro PC (GC701):
+  1c64 cable, 1c65 wireless, 1c66 Bluetooth.
+- Two paths: on Windows the page talks JSON over a WebSocket to the local service "Gear Link GP Companion"
+  (`class_id` 10020000 = power info, ...; Windows only); on macOS it uses WebHID (chunk `D_3kKyXJ`). The WebHID
+  path is the same ASUS framing as our mice: `makeCommand(cmd, sub, arg LE16, 16 data bytes)`, padded to the
+  control collection's output report length, sent with the control collection's output report ID (b0 here), the
+  reply matched on its first 4 bytes (default) and read from [4] on.
+- Battery (GET_POWER_INFO 0x12, GAMEPAD_POWER_INFO 4): `b0 12 04 00 00 …` (64 bytes). Reply: [4] battery %, [5]
+  sleep mode, [6] low-power warning %, [7..8] LE mV (GC701 only), [9] charging (01), [11] full-charge light. The
+  same field layout as our mice' `12 07` (shifted sub-command).
+- Is the pad on its dongle (GET_DEVICE_INFO 0x12, DEVICE_INFO 0, GAMEPAD_EXIST 2): `b0 12 00 02 00 …`, reply [4]
+  == 01.
+- Device info (`12 00 00 00`): [4..7] LE32 version (wireless: the dongle's), [8] profiles, [9] effects, [10]
+  profile 0-based, [11..14] LE32 the pad's version over the dongle; shown as `a.bb.cc.dd` in hex (3.32.03.27).
+- Power write (SET_POWER 0x51, SET_GAMEPAD_POWER_CONFIG 5): `51 05 00 00 <sleep> <low %> <full-charge light>`,
+  then the page saves the profile. Polling: read `12 07 00 00` [4], write `51 0d 00 00 <index>`. Not for now.
+
+Squire side: `kind: "gamepad"` (icons on all three platforms, wording), battery + low-battery warning, a status
+page like the battery-only keyboards, the firmware check (Gear Link 7314). Routes: the dongle (1c92 interface 4)
+and the cable (1c91 interface 4), both numbered with report ID b0, 64 bytes: a dongle route through a receiver of
+its own (like the SpeedNova) and a numbered cable route (new: a wired route with a report ID). Xbox mode on the
+cable shares pid 1c92 with the PC-mode dongle (interface 0 instead of 4): later. The reads are new commands from a
+new source: shown to the owner before they are sent.
 
 ## Safety net: tested status per feature
 
