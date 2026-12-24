@@ -23,7 +23,14 @@ pub fn options(caps: &DeviceCapabilities) -> Value {
         let (min, max, step) = c.range();
         out.insert(
             "dpi".into(),
-            json!({"stages": c.stages(), "min": min, "max": max, "step": step, "stage_count": c.has_stage_count()}),
+            json!({
+                "stages": c.stages(),
+                "min": min,
+                "max": max,
+                "step": step,
+                "stage_count": c.has_stage_count(),
+                "colors": c.has_colors(),
+            }),
         );
     }
     if let Some(c) = caps.polling() {

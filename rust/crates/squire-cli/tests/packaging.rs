@@ -420,5 +420,5 @@ fn every_cable_route_has_a_udev_rule_and_a_modalias() {
             checked += 1;
         }
     }
-    assert_eq!(checked, 14, "cable routes in devices.json");
+    assert_eq!(checked, 17, "cable routes in devices.json");
 }

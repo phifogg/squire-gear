@@ -91,7 +91,8 @@ pub struct Args {
     /// WRITE: angle tuning in degrees, -20..20 in steps of 5
     #[arg(long, value_name = "DEG", allow_negative_numbers = true)]
     pub set_angle_tuning: Option<i64>,
-    /// WRITE: DPI of one stage (1-4), X and Y alike, 100-42000 in steps of 50; --color also sets the stage colour
+    /// WRITE: DPI of one stage (1-4), X and Y alike, in the model's range and step (Keris II Origin: 100-42000 in
+    /// steps of 50); --color also sets the stage colour (models with stage colours)
     #[arg(long, num_args = 2, value_names = ["STAGE", "DPI"])]
     pub set_dpi: Option<Vec<i64>>,
     /// WRITE: the active DPI stage (1-4)

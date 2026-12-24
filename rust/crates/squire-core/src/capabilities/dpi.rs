@@ -1,13 +1,18 @@
 //! DPI of a mouse: the value and colour of each stage, the active stage and the number of stages.
 //!
 //! Writes share one two-byte prefix and differ in their third byte, the field:
-//! - a stage (0-based field = stage): `<prefix> <stage> 00 <lo> <hi> <r g b>`, 9 bytes; the value is
-//!   (DPI - 50) / 50 little-endian, the DPI within min..=max and a multiple of step; X and Y alike;
+//! - a stage (0-based field = stage): `<prefix> <stage> 00 <lo> <hi> <r g b>`, 9 bytes, or 6 bytes without the
+//!   colour on a model without stage colours; the value is (DPI - step) / step little-endian, the DPI within
+//!   min..=max and a multiple of step; X and Y alike;
 //! - the active stage: `<prefix> <field> 00 <1..=stages>`;
 //! - the stage count: `<prefix> <field> 00 <1..=stages>`.
 //!
 //! The fields of the active stage and the count come from the prefixes of their devices.json commands. Squire
 //! writes only the changed field, never the whole block.
+//!
+//! What a model has follows from its devices.json reads: `dpi_xy` (`12 04 02`, X and Y per stage; without it the
+//! model has one value per stage, in the `settings` reply) and `dpi_colors` (`12 04 03`; without it the stages
+//! have no colour). Each goes together with its offset.
 
 use std::sync::Arc;
 
@@ -38,17 +43,22 @@ struct DpiOffsets {
     /// absent on a model whose stage count cannot be changed: it then uses every stage
     stage_count: Option<usize>,
     dpi: usize,
-    dpi_xy: usize,
-    dpi_colors: usize,
+    /// absent on a model with one value per stage (no `dpi_xy` read)
+    dpi_xy: Option<usize>,
+    /// absent on a model without stage colours (no `dpi_colors` read)
+    dpi_colors: Option<usize>,
 }
 
 /// The devices.json commands besides `write` that this capability sends.
 const ACTIVE_STAGE: &str = "active_stage";
 const STAGE_COUNT: &str = "stage_count";
+/// The reads that tell what a model has.
+const DPI_XY: &str = "dpi_xy";
+const DPI_COLORS: &str = "dpi_colors";
 
-/// DPI as shown from the value a device stores, (DPI - 50) / 50.
-fn dpi_value(raw: u16) -> u32 {
-    u32::from(raw) * 50 + 50
+/// DPI as shown from the value a device stores, (DPI - step) / step.
+fn dpi_value(raw: u16, step: u32) -> u32 {
+    u32::from(raw) * step + step
 }
 
 /// The DPI capability of one model.
@@ -59,6 +69,10 @@ pub struct Dpi {
     active_stage_field: u8,
     /// `None`: the model has no stage count write (devices.json has no `stage_count` command)
     stage_count_field: Option<u8>,
+    /// X and Y per stage (`dpi_xy` read); else one value per stage in the `settings` reply
+    xy: bool,
+    /// stage colours (`dpi_colors` read), written with each stage
+    colors: bool,
     params: DpiParams,
     confirmed: Confirmed,
 }
@@ -83,6 +97,8 @@ impl Dpi {
                 .command(STAGE_COUNT)
                 .map(|_| field_byte(device, STAGE_COUNT))
                 .transpose()?,
+            xy: device.read(DPI_XY).is_some(),
+            colors: device.read(DPI_COLORS).is_some(),
             params: params.clone(),
             confirmed,
         })
@@ -98,6 +114,16 @@ impl Dpi {
         self.stage_count_field.is_some()
     }
 
+    /// Whether each stage has a colour (written with the stage).
+    pub fn has_colors(&self) -> bool {
+        self.colors
+    }
+
+    /// Whether the model reports X and Y per stage (else one value).
+    pub fn has_xy(&self) -> bool {
+        self.xy
+    }
+
     /// (min, max, step) in DPI.
     pub fn range(&self) -> (u32, u32, u32) {
         (self.params.min, self.params.max, self.params.step)
@@ -107,8 +133,8 @@ impl Dpi {
         (1..=i64::from(self.params.stages)).contains(&stage)
     }
 
-    /// One stage (1-based): DPI for X and Y alike, plus the stage colour.
-    pub fn command(&self, stage: i64, dpi: i64, color: &str) -> Result<Vec<u8>, Refused> {
+    /// One stage (1-based): DPI for X and Y alike, plus the stage colour on a model that has them (and only there).
+    pub fn command(&self, stage: i64, dpi: i64, color: Option<&str>) -> Result<Vec<u8>, Refused> {
         let p = &self.params;
         if !self.stage_ok(stage) {
             return Err(Refused(format!("DPI stage {stage} is not 1-{}", p.stages)));
@@ -119,11 +145,16 @@ impl Dpi {
                 p.min, p.max, p.step
             )));
         }
-        let rgb = text::rgb_bytes(&text::rgb(Some(color), "colour")?);
+        let step = i64::from(p.step);
         let mut command = self.write_prefix.clone();
         command.extend([(stage - 1) as u8, 0x00]);
-        command.extend((((dpi - 50) / 50) as u16).to_le_bytes());
-        command.extend(rgb);
+        command.extend((((dpi - step) / step) as u16).to_le_bytes());
+        match (self.colors, color) {
+            (true, Some(color)) => command.extend(text::rgb_bytes(&text::rgb(Some(color), "colour")?)),
+            (true, None) => return Err(Refused("a DPI stage needs its colour".into())),
+            (false, Some(_)) => return Err(Refused("this model's DPI stages have no colour".into())),
+            (false, None) => {}
+        }
         self.confirmed.checked(command.clone(), self.allows(&command))
     }
 
@@ -156,22 +187,25 @@ impl Dpi {
     }
 
     /// One stage (1-based), X and Y alike. The colour travels in the same command: without `color` the one read
-    /// just before is written back. Refused for a stage with separate X / Y values.
+    /// just before is written back. Refused for a stage with separate X / Y values. A model without stage
+    /// colours takes no `color`.
     pub fn change(&self, stage: i64, dpi: i64, color: Option<&str>) -> Result<Change, Refused> {
-        self.command(stage, dpi, color.unwrap_or("#000000"))?;
+        let probe = color.or(self.colors.then_some("#000000"));
+        self.command(stage, dpi, probe)?;
         let color = color.map(|c| text::rgb(Some(c), "colour")).transpose()?;
         let i = (stage - 1) as usize;
+        let colors = self.colors;
         let extract = of_mouse(move |s| {
             json!({
                 "dpi_xy": s.dpi_xy.get(i),
-                "color": s.dpi_colors.get(i),
+                "color": if colors { json!(s.dpi_colors.get(i)) } else { Value::Null },
             })
         });
         let me = self.clone();
         let chosen = color.clone();
         let build = Arc::new(move |before: &Value| {
             let xy = &before["dpi_xy"];
-            if !truthy(xy) || !truthy(&before["color"]) {
+            if !truthy(xy) || (colors && !truthy(&before["color"])) {
                 return Err(Refused("DPI stage not read: nothing written".into()));
             }
             if xy[0] != xy[1] {
@@ -180,18 +214,28 @@ impl Dpi {
                     xy[0], xy[1]
                 )));
             }
+            if !colors {
+                return Ok(vec![me.command(stage, dpi, None)?]);
+            }
             let colour = chosen
                 .clone()
                 .unwrap_or_else(|| before["color"].as_str().unwrap_or("").to_owned());
-            Ok(vec![me.command(stage, dpi, &colour)?])
+            Ok(vec![me.command(stage, dpi, Some(&colour))?])
         });
         let matches = Arc::new(move |after: &Value, before: &Value| {
-            let colour = color
-                .clone()
-                .unwrap_or_else(|| before["color"].as_str().unwrap_or("").to_lowercase());
+            let colour = match &color {
+                _ if !colors => Value::Null,
+                Some(c) => json!(c),
+                None => json!(before["color"].as_str().unwrap_or("").to_lowercase()),
+            };
             truthy(after) && truthy(before) && *after == json!({"dpi_xy": [dpi, dpi], "color": colour})
         });
-        Ok(Change::new(build, &["dpi_xy", "dpi_colors"], extract, matches))
+        // the reads that show a stage: X / Y (or the one value) and the colour
+        let mut reads = vec![if self.xy { DPI_XY } else { "settings" }];
+        if colors {
+            reads.push(DPI_COLORS);
+        }
+        Ok(Change::new(build, &reads, extract, matches))
     }
 
     fn stages_extract() -> super::Extract {
@@ -262,10 +306,10 @@ impl Capability for Dpi {
             return command.len() == 5 && (1..=p.stages).contains(&command[4]);
         }
         if field < p.stages {
-            if command.len() != 9 {
+            if command.len() != if self.colors { 9 } else { 6 } {
                 return false;
             }
-            let dpi = dpi_value(u16::from_le_bytes([command[4], command[5]]));
+            let dpi = dpi_value(u16::from_le_bytes([command[4], command[5]]), p.step);
             return (p.min..=p.max).contains(&dpi) && dpi.is_multiple_of(p.step);
         }
         false
@@ -275,6 +319,7 @@ impl Capability for Dpi {
         let Settings::Mouse(m) = s else { return };
         let o = &self.params.offsets;
         let n = usize::from(self.params.stages);
+        let step = self.params.step;
         match read {
             "profile" => {
                 let stage = p[o.active_stage];
@@ -289,16 +334,26 @@ impl Capability for Dpi {
                 m.dpi = (0..n)
                     .map(|i| match u16_at(p, o.dpi + 2 * i) {
                         0xffff => None,
-                        raw => Some(dpi_value(raw)),
+                        raw => Some(dpi_value(raw, step)),
                     })
                     .collect();
+                // one value per stage: X and Y are that value
+                if !self.xy {
+                    m.dpi_xy = m
+                        .dpi
+                        .iter()
+                        .map(|d| d.map(|v| [v, v]))
+                        .collect::<Option<_>>()
+                        .unwrap_or_default();
+                }
             }
             "dpi_xy" => {
+                let Some(at) = o.dpi_xy else { return };
                 m.dpi_xy = (0..n)
                     .map(|i| {
                         [
-                            dpi_value(u16_at(p, o.dpi_xy + 4 * i)),
-                            dpi_value(u16_at(p, o.dpi_xy + 2 + 4 * i)),
+                            dpi_value(u16_at(p, at + 4 * i), step),
+                            dpi_value(u16_at(p, at + 2 + 4 * i), step),
                         ]
                     })
                     .collect();
@@ -307,9 +362,10 @@ impl Capability for Dpi {
                 }
             }
             "dpi_colors" => {
+                let Some(at) = o.dpi_colors else { return };
                 m.dpi_colors = (0..n)
                     .map(|i| {
-                        let c = &p[o.dpi_colors + 3 * i..o.dpi_colors + 3 * i + 3];
+                        let c = &p[at + 3 * i..at + 3 * i + 3];
                         format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
                     })
                     .collect();

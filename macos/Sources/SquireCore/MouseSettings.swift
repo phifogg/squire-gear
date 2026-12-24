@@ -93,8 +93,9 @@ public struct LEDState: Hashable, Sendable {
 /// One DPI stage: the value for X and Y, and the stage colour.
 public struct DPIStage: Equatable, Hashable, Sendable {
     public var dpi: Int
-    public var color: RGB
-    public init(dpi: Int, color: RGB) {
+    /// nil on a model without stage colours
+    public var color: RGB?
+    public init(dpi: Int, color: RGB?) {
         self.dpi = dpi
         self.color = color
     }
@@ -257,8 +258,8 @@ public enum SettingChange: Equatable, Hashable, Sendable {
         case .polling(let hz): return s.pollingHz == hz
         case .dpi(let stage, let value):
             let i = stage - 1
-            return i < s.dpiXY.count && i < s.dpiColors.count && s.dpiXY[i] == [value.dpi, value.dpi]
-                && s.dpiColors[i] == value.color
+            return i < s.dpiXY.count && s.dpiXY[i] == [value.dpi, value.dpi]
+                && (value.color == nil || (i < s.dpiColors.count && s.dpiColors[i] == value.color))
         case .activeStage(let stage): return s.dpiStage == stage
         case .stageCount(let count): return s.dpiStageCount == count
         }
@@ -282,7 +283,7 @@ public enum SettingChange: Equatable, Hashable, Sendable {
         case .dpi(let stage, let value):
             let i = stage - 1
             if i < s.dpiXY.count { s.dpiXY[i] = [value.dpi, value.dpi] }
-            if i < s.dpiColors.count { s.dpiColors[i] = value.color }
+            if let color = value.color, i < s.dpiColors.count { s.dpiColors[i] = color }
             if i < s.dpi.count { s.dpi[i] = value.dpi }
         case .activeStage(let stage): s.dpiStage = stage
         case .stageCount(let count): s.dpiStageCount = count

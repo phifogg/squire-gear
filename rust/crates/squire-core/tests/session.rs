@@ -1341,6 +1341,55 @@ fn dpi_with_a_new_colour() {
     assert_eq!(fake.device.borrow().colors[0], [0x3d, 0x8b, 0xff]);
 }
 
+/// A mouse with one DPI value per stage and no stage colours (Gladius III Wireless, on the cable): the stage is read
+/// from `12 04 00`, written without a colour and read back from there.
+#[test]
+fn dpi_without_colours_on_the_cable() {
+    const GLADIUS: &str = "gladius-iii-wireless";
+    let s = sessions();
+    s.accept_untested(GLADIUS);
+    let mut dpi = [7u16, 15, 31, 63]; // 400, 800, 1600, 3200
+    let fake = Fake::new(
+        vec![info("cable", 0x197d, 0xff01, 0)],
+        Script(move |_: &str, packet: &[u8]| {
+            assert_eq!(packet[0], 0x00, "unnumbered on the cable");
+            let cmd = &packet[1..];
+            let r = |command: &[u8], fields: &[(usize, u8)]| vec![reply(None, command, fields)];
+            match cmd[..3] {
+                [0x12, 0x07, _] => r(&cmd[..2], &[(4, 60)]),
+                [0x12, 0x04, 0x00] => {
+                    let fields: Vec<(usize, u8)> = dpi
+                        .iter()
+                        .flat_map(|v| v.to_le_bytes())
+                        .enumerate()
+                        .map(|(i, b)| (4 + i, b))
+                        .collect();
+                    r(&cmd[..3], &fields)
+                }
+                [0x51, 0x31, stage] if stage < 4 => {
+                    assert!(cmd[6..].iter().all(|b| *b == 0), "no colour sent");
+                    dpi[usize::from(stage)] = u16::from_le_bytes([cmd[4], cmd[5]]);
+                    r(&cmd[..2], &[])
+                }
+                [0x50, 0x03, _] => r(&cmd[..2], &[]),
+                _ => Vec::new(),
+            }
+        }),
+    );
+    let caps = s.allowlist().capabilities(GLADIUS).unwrap();
+    let change = caps.dpi().unwrap().change(2, 1000, None).unwrap();
+    let result = s.write_verified(&fake, &change, GLADIUS, true, false).unwrap();
+    assert_eq!(result.status, "ok");
+    assert_eq!(result.before, Some(json!({"dpi_xy": [800, 800], "color": null})));
+    assert_eq!(result.after, Some(json!({"dpi_xy": [1000, 1000], "color": null})));
+    assert_eq!(
+        fake.sent(1, 4),
+        ["12 07 00", "12 04 00", "51 31 01", "12 04 00", "50 03 00"]
+    );
+    assert_eq!(hex::format(&fake.sent.borrow()[2][1..7]), "51 31 01 00 13 00");
+    assert!(result.saved);
+}
+
 #[test]
 fn separate_x_y_is_not_overwritten() {
     let s = sessions();

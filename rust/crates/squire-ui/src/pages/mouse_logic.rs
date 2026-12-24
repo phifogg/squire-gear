@@ -95,6 +95,9 @@ pub struct DpiOptions {
     /// Whether the model can change how many stages its DPI button cycles through.
     #[serde(default = "yes")]
     pub stage_count: bool,
+    /// Whether each stage has a colour (written with the stage).
+    #[serde(default = "yes")]
+    pub colors: bool,
 }
 
 fn yes() -> bool {
@@ -383,11 +386,11 @@ pub fn change_title(caps: &MouseCaps, key: &str) -> String {
 pub fn current(s: &MouseSettings, key: &str) -> Option<Edit> {
     if let Some(stage) = dpi_stage_of(key) {
         let i = usize::from(stage - 1);
-        let (xy, color) = (s.dpi_xy.get(i)?, s.dpi_colors.get(i)?);
+        // no colour on a model without stage colours
         return Some(Edit::Dpi {
             stage: stage.into(),
-            dpi: xy[0].into(),
-            color: Some(color.clone()),
+            dpi: s.dpi_xy.get(i)?[0].into(),
+            color: s.dpi_colors.get(i).cloned(),
         });
     }
     Some(match key {
@@ -440,12 +443,12 @@ pub fn apply(caps: &MouseCaps, s: &mut MouseSettings, edit: &Edit) {
         Edit::Dpi { stage, dpi, color } => {
             let i = usize::try_from(stage - 1).unwrap_or(0);
             let value = u32::try_from(*dpi).unwrap_or(0);
-            if i < s.dpi_xy.len() && i < s.dpi_colors.len() {
+            if i < s.dpi_xy.len() {
                 if i < s.dpi.len() {
                     s.dpi[i] = Some(value);
                 }
                 s.dpi_xy[i] = [value, value];
-                if let Some(c) = color {
+                if let (Some(c), true) = (color, i < s.dpi_colors.len()) {
                     s.dpi_colors[i] = c.clone();
                 }
             }
@@ -483,10 +486,12 @@ pub fn apply(caps: &MouseCaps, s: &mut MouseSettings, edit: &Edit) {
     }
 }
 
-/// A DPI stage Squire can write: one with X = Y (the write sets both alike).
-pub fn can_edit_dpi(s: &MouseSettings, stage: u8) -> bool {
+/// A DPI stage Squire can write: one with X = Y (the write sets both alike) whose colour was read, on a model with
+/// stage colours.
+pub fn can_edit_dpi(caps: &MouseCaps, s: &MouseSettings, stage: u8) -> bool {
     let i = usize::from(stage.saturating_sub(1));
-    i < s.dpi_colors.len() && s.dpi_xy.get(i).is_some_and(|xy| xy[0] == xy[1])
+    let colors = caps.dpi.as_ref().is_none_or(|d| d.colors);
+    (!colors || i < s.dpi_colors.len()) && s.dpi_xy.get(i).is_some_and(|xy| xy[0] == xy[1])
 }
 
 /// Power only when both values read are ones Squire can write back.
@@ -997,11 +1002,46 @@ mod tests {
 
     #[test]
     fn stage_with_separate_x_y_is_shown_only() {
-        let (_, s) = keris();
-        assert!((1..=4).all(|n| can_edit_dpi(&s, n)));
+        let (caps, s) = keris();
+        assert!((1..=4).all(|n| can_edit_dpi(&caps, &s, n)));
         let mut odd = s.clone();
         odd.dpi_xy[1] = [800, 1200];
-        assert!(!can_edit_dpi(&odd, 2));
+        assert!(!can_edit_dpi(&caps, &odd, 2));
+        let mut uncoloured = s.clone();
+        uncoloured.dpi_colors.clear();
+        assert!(!can_edit_dpi(&caps, &uncoloured, 1), "a stage colour not read");
+    }
+
+    /// A model with one DPI value per stage and no stage colours (Gladius III Wireless): its stages are edited
+    /// without a colour, and the write carries none.
+    #[test]
+    fn stage_without_colour() {
+        let caps = MouseCaps::of("gladius-iii-wireless");
+        assert!(!caps.dpi.as_ref().unwrap().colors);
+        let (_, keris) = keris();
+        let mut s = keris.clone();
+        s.dpi_colors.clear();
+        s.connection = "wired".into(); // its only route
+        assert!(can_edit_dpi(&caps, &s, 1));
+        assert_eq!(
+            current(&s, "dpi_1"),
+            Some(Edit::Dpi {
+                stage: 1,
+                dpi: i64::from(s.dpi_xy[0][0]),
+                color: None
+            })
+        );
+        let mut p = Pending::default();
+        let edit = Edit::Dpi {
+            stage: 1,
+            dpi: 1600,
+            color: None,
+        };
+        p.edit_other(&s, "dpi_1", edit.clone());
+        let mut after = s.clone();
+        apply(&caps, &mut after, &edit);
+        assert_eq!((after.dpi_xy[0], after.dpi[0]), ([1600, 1600], Some(1600)));
+        assert_eq!(planned_packets(&caps, &s, &p)[0], "00 51 31 00 00 1f 00 …");
     }
 
     #[test]

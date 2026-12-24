@@ -449,8 +449,21 @@ fn check_offsets(c: &mut Checker, cap: &Value, w: &str, name: &str) {
     }
 }
 
-/// Offsets a model may leave out: (capability, offset).
-const OPTIONAL_OFFSETS: [(&str, &str); 1] = [("dpi", "stage_count")];
+/// Offsets a model may leave out: (capability, offset). Each goes together with the command of the same name.
+const OPTIONAL_OFFSETS: [(&str, &str); 4] = [
+    ("dpi", "stage_count"),
+    ("dpi", "dpi_xy"),
+    ("dpi", "dpi_colors"),
+    ("sensor", "angle_tuning"),
+];
+
+/// An optional offset and the command of the same name: both or neither.
+fn offset_with_command(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>, key: &str) {
+    let offset = cap.get("offsets").and_then(|o| o.get(key)).is_some();
+    if offset != commands.get(key).is_some() {
+        c.fail(w, format!("offsets.{key} and the {key} command go together"));
+    }
+}
 
 fn check_led_zones(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>) {
     check_offsets(c, cap, w, "led_zones");
@@ -476,10 +489,10 @@ fn check_led_zones(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value
 
 fn check_dpi(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>) {
     check_offsets(c, cap, w, "dpi");
-    // a model that cannot change its stage count has neither the write nor the offset
-    let offset = cap.get("offsets").and_then(|o| o.get("stage_count")).is_some();
-    if offset != commands.get("stage_count").is_some() {
-        c.fail(w, "offsets.stage_count and the stage_count command go together");
+    // a model that cannot change its stage count has neither the write nor the offset; one with a single value
+    // per stage has no dpi_xy read, one without stage colours no dpi_colors read
+    for key in ["stage_count", "dpi_xy", "dpi_colors"] {
+        offset_with_command(c, cap, w, commands, key);
     }
     c.command_ref(cap, "write", w, commands, true, true);
     c.field(cap, "stages", w, Type::Int, Spec::REQUIRED.range(1, 8));
@@ -526,8 +539,16 @@ fn check_polling(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>)
     }
 }
 
-fn check_sensor(c: &mut Checker, cap: &Value, w: &str, _commands: &Dict<&Value>) {
+fn check_sensor(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>) {
     check_offsets(c, cap, w, "sensor");
+    // a model without angle tuning has neither the write, the offset nor the range
+    offset_with_command(c, cap, w, commands, "angle_tuning");
+    if cap.get("angle_tuning").is_some() != commands.get("angle_tuning").is_some() {
+        c.fail(w, "angle_tuning and the angle_tuning command go together");
+    }
+    if cap.get("angle_tuning").is_none() {
+        return;
+    }
     if let Some(tuning) = check_range(c, cap, "angle_tuning", w, -90, 90) {
         c.field(
             tuning,

@@ -88,6 +88,8 @@ public struct MouseCapabilities: Sendable {
         public let step: Int
         /// The model can change how many stages its DPI button cycles through (else it cycles through all).
         public let stageCount: Bool
+        /// Each stage has a colour, written with it (else the stages have none).
+        public let colors: Bool
     }
     public struct Polling: Sendable {
         /// Hz -> the code in the low 3 bits of the polling byte read.
@@ -137,7 +139,8 @@ public struct MouseCapabilities: Sendable {
               let power = o.power else { return nil }
         self.model = model
         ledZones = LEDZones(zones: led.zones, writable: led.writeModes.map { LEDMode(name: $0) ?? .off })
-        self.dpi = DPI(stages: dpi.stages, range: dpi.min...dpi.max, step: dpi.step, stageCount: dpi.stageCount ?? true)
+        self.dpi = DPI(stages: dpi.stages, range: dpi.min...dpi.max, step: dpi.step,
+                       stageCount: dpi.stageCount ?? true, colors: dpi.colors ?? true)
         self.polling = Polling(writeHz: Dictionary(uniqueKeysWithValues: zip(polling.writeHz, polling.writeCodes)))
         self.sensor = Sensor(tuningDegrees: sensor.tuningDegrees)
         self.surface = o.surface.map { surface in
@@ -161,7 +164,8 @@ struct MouseOptions: Decodable {
     struct DPI: Decodable {
         let stages: Int, min: Int, max: Int, step: Int
         let stageCount: Bool?
-        enum CodingKeys: String, CodingKey { case stages, min, max, step, stageCount = "stage_count" }
+        let colors: Bool?
+        enum CodingKeys: String, CodingKey { case stages, min, max, step, stageCount = "stage_count", colors }
     }
     struct Polling: Decodable {
         let writeHz: [Int]

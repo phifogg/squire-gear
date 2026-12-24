@@ -85,6 +85,9 @@ keyboards show their battery level only.
 | ROG Gladius III Aimpoint | mouse | lights (logo, wheel, side), DPI, polling, angle snapping / tuning, power |
 | ROG Keris Wireless Aimpoint | mouse | logo light, DPI, polling, angle snapping / tuning, power |
 | ROG Strix Impact III Wireless | mouse | wheel light, DPI, polling, angle snapping / tuning, power (Omni only) |
+| ROG Gladius III Wireless | mouse | lights (logo, wheel, side), DPI, polling, angle snapping, power (USB cable only) |
+| ROG Spatha X | mouse | lights (logo, wheel, side), DPI, polling, angle snapping, power (USB cable only) |
+| TUF Gaming Mini Miku Edition | mouse | logo light, DPI, polling, angle snapping, power (USB cable only) |
 | ROG Azoth | keyboard | battery level |
 | ROG Azoth Extreme | keyboard | battery level |
 | ROG Azoth Extreme SE | keyboard | battery level |
