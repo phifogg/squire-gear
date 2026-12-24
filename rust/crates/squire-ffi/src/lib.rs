@@ -190,6 +190,15 @@ pub struct KeyPreset {
     pub builtin: bool,
 }
 
+/// The device report of one model ("Report…"): the text the user checks and the link to the prefilled issue.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DeviceReport {
+    /// The report and its feature lines, as the dialog shows them.
+    pub text: String,
+    /// The GitHub issue form with the report filled in; the browser opens it, Squire sends nothing.
+    pub url: String,
+}
+
 /// A model reachable over Bluetooth: how macOS lists it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BluetoothModel {
@@ -360,6 +369,21 @@ impl Core {
     pub fn accept_untested(&self, device: String) -> Result<(), CoreError> {
         api::caps_of(&self.sessions, &device)?;
         squire_io::state::remember_accepted(&self.sessions, &device).map_err(failed)
+    }
+
+    /// The device report of `device`: what the window read (`settings`, JSON; `None` before a read) and the write
+    /// log of the state folder, with the app's `version`.
+    pub fn report(&self, device: String, settings: Option<String>, version: String) -> Result<DeviceReport, CoreError> {
+        let log = squire_io::state::read_state_file(squire_io::state::DEVICE_REPORT);
+        let (text, url) = api::report_with(
+            &self.sessions,
+            &device,
+            settings.as_deref(),
+            &version,
+            std::env::consts::OS,
+            log.as_deref(),
+        )?;
+        Ok(DeviceReport { text, url })
     }
 
     /// The packets `edit` sends to `device` (hex, without report ID) when the device holds `settings` (JSON, as

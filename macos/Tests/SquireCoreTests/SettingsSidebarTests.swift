@@ -39,7 +39,7 @@ import Testing
 
     /// The sidebar lists model ids in devices.json order (one row per model, so two mice are two rows).
     @Test func orderIsDevicesJSON() {
-        #expect(UI.models.ids == [KB, MS])
+        #expect(Array(UI.models.ids.prefix(3)) == [KB, MS, "keris-ii-origin-kjp"] && UI.models.ids.count > 3)
         #expect(SettingsSidebar.pick([KB, MS, "test-mouse"], current: "test-mouse") == "test-mouse")
     }
 }

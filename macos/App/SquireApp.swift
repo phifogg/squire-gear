@@ -32,7 +32,7 @@ struct SquireApp: App {
         Self.handleLaunchArguments()
     }
 
-    /// Development aids: `--settings` opens the settings window at launch; `--screenshot PATH [ZONE|keyboard] [edit] [linked]`
+    /// Development aids: `--settings` opens the settings window at launch; `--screenshot PATH [ZONE|keyboard|firmware] [edit] [linked]`
     /// (`keyboard edit`: a sample lighting edit on the keyboard page, `keyboard keys`: a per-key preset; never sent)
     /// also saves it as PNG and quits (`linked`: the edit with "Same effect on all zones" on; `clean`: no bytes shown,
     /// for README pictures); `--demo` shows the
@@ -55,6 +55,7 @@ struct SquireApp: App {
                 store.device = mouse.id
             }
             if keyboardShot, let keyboard { store.device = keyboard.id }
+            if i + 2 < args.count, args[i + 2] == "firmware" { store.device = SettingsStore.firmwarePage }
             if args.contains("keys"), let keyboard {   // sample per-key edit, never sent: the "Fixed rainbow" preset
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                     keyboard.zone = .light

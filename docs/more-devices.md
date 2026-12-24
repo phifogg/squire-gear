@@ -146,8 +146,8 @@ Squire already verifies each write by reading it back, so it can collect evidenc
    (`devices` lists `untested` capabilities, `needs_acceptance`, `accept_untested`), state_dir()/untested.json on
    every platform (simpler than UserDefaults on the Mac), CLI `--untested` and an "Untested:" line in `--settings`,
    banner + question in the Linux and Windows windows. Asked once per model ("Squire will not ask again"), no
-   checkbox. Still open: the Mac window (SwiftUI banner + question on `Core.needsAcceptance` /
-   `acceptUntested`).
+   checkbox. Mac window (branch `mac-untested-devices`, 2026-12-24): the same banner and question
+   (SquireCore DeviceNotes, `Core.needsAcceptance` / `acceptUntested`).
 4. Tier A mice + battery-only keyboards (branch `easy-devices`, 2026-12-23): 8 mice and 5 keyboards in
    devices.json, every command `untested` with `"source": "g-helper"`, Omni routes (`paired_pids`, a list: the
    Keris II Ace and others show one of two pids) and cable routes. Core: the DPI stage count write is optional
@@ -159,7 +159,9 @@ Squire already verifies each write by reading it back, so it can collect evidenc
    firmware version is not shown for the new mice (no offsets known). Left for later: own dongles (Aim Lab 1a94,
    Gladius III 1a72, Keris Aimpoint 1a68, Harpe II Ace receiver 1ad0, EVA-02 1b0c, Chakram X 1a1a), Azoth X,
    Strix Scope RX TKL, the original Falchion, Booster polling rates (2000-8000 Hz on the Omni), keyboard sleep
-   (G-Helper writes it without a save). Mac: the DPI row and the battery-only page still to do in SwiftUI.
+   (G-Helper writes it without a save). Mac (2026-12-24): a mouse without surface or stage count gets its page
+   (MouseCapabilities `surface` optional, `dpi.stageCount`), a battery-only model a status page. The firmware page
+   lists only the devices found, on every platform (owner, 2026-12-24; squire-ui `firmware::found_rows`).
 5. Report back (branch `device-report`, 2026-12-23): `Sessions::with_write_note` tells squire-io each write sent
    to an untested model (with the capability that owns it, `WriteResult::feature`); squire-core report.rs keeps the
    counters per model and feature (`device-report.json`) and builds the report (Markdown: model, version, OS, a
@@ -168,8 +170,8 @@ Squire already verifies each write by reading it back, so it can collect evidenc
    Linux: "Report…" on the AdwBanner, a dialog with the text, Copy and "Open on GitHub"; Windows: a "Report…"
    button beside the InfoBar (this windows-reactor's InfoBar has no action button), a ContentDialog with
    selectable text and "Open on GitHub" (ShellExecuteW). The README's Devices tables are checked against
-   devices.json (squire-cli tests/packaging.rs). Still open: the Mac (button + dialog on the core's report; the
-   FFI's sessions already keep the log).
+   devices.json (squire-cli tests/packaging.rs). Mac (2026-12-24): "Report…" on the banner, a sheet with the
+   text, Copy and "Open on GitHub" (the FFI's `Core.report`, api `report_with`; `devices` also gives `source`).
 6. Tier B core changes (DPI xy / colours / step, brightness range).
 
 ## Owner decisions (2026-12-23)

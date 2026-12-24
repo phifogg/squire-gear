@@ -1837,6 +1837,34 @@ fn untested_capabilities_and_the_save() {
     assert!(!untested_mouse(&["led"]).needs_acceptance(MS, "polling", true));
 }
 
+/// The windows' model list names where an untested model's commands come from; the report the Mac window shows is
+/// built from its settings JSON and the write log.
+#[test]
+fn the_model_list_and_the_report_of_an_untested_model() {
+    let s = untested_mouse(&[]);
+    let models: Value = serde_json::from_str(&squire_core::api::devices_with(&s).unwrap()).unwrap();
+    let source = |id: &str| models.as_array().unwrap().iter().find(|m| m["id"] == id).unwrap()["source"].clone();
+    assert_eq!((source(MS), source(KB)), (json!("g-helper"), Value::Null));
+
+    let settings = squire_core::api::settings_json(&s.read_settings(&Fake::omni(Keris::default()), MS).unwrap())
+        .unwrap()
+        .to_string();
+    let (text, url) = squire_core::api::report_with(&s, MS, Some(&settings), "0.12.0", "macos", None).unwrap();
+    assert!(
+        text.contains("ROG Keris II Origin") && text.contains("0.12.0"),
+        "{text}"
+    );
+    assert!(
+        url.starts_with("https://github.com/") && url.contains("os=macOS"),
+        "{url}"
+    );
+    assert!(
+        squire_core::api::report_with(&s, MS, None, "0.12.0", "macos", None).is_ok(),
+        "before a read"
+    );
+    assert!(squire_core::api::report_with(&s, "no-such-model", None, "0.12.0", "macos", None).is_err());
+}
+
 // --- receiver pair list -------------------------------------------------------------------------------------------
 
 /// A model the receiver does not list is not asked on it: no battery, settings or write for the mouse when only the

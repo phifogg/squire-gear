@@ -1,0 +1,64 @@
+import Foundation
+import Testing
+@testable import SquireCore
+
+/// The models from G-Helper's device data (untested): what the window takes from the core's model list and
+/// options, and what it says about them. Same texts and rules as squire-ui's pages (Linux and Windows).
+@Suite struct UntestedModelsTests {
+    private let ace = "keris-ii-ace"
+    private let azoth = "azoth"
+
+    @Test func theModelListSaysWhatIsUntested() throws {
+        let tested = try #require(UI.models.model(id: MS))
+        #expect(!tested.isUntested && tested.untested.isEmpty && tested.source == nil)
+        let mouse = try #require(UI.models.model(id: ace))
+        #expect(mouse.isUntested && mouse.untested.contains("dpi") && mouse.source == "g-helper")
+        let keyboard = try #require(UI.models.model(id: azoth))
+        #expect(keyboard.untested.isEmpty && keyboard.isUntested, "battery reads alone are untested too")
+    }
+
+    @Test func bannerQuestionAndReportTexts() throws {
+        #expect(DeviceNotes.untestedBanner(try #require(UI.models.model(id: MS))) == nil)
+        let mouse = try #require(UI.models.model(id: ace))
+        let banner = try #require(DeviceNotes.untestedBanner(mouse))
+        #expect(banner.hasPrefix("Untested: nobody has checked the ROG Keris II Ace with Squire yet"))
+        #expect(banner.contains("G-Helper's device data") && banner.hasSuffix("at your own risk."))
+        let (title, text) = DeviceNotes.untestedQuestion(mouse)
+        #expect(title == "Write untested settings?")
+        #expect(text.contains("on the ROG Keris II Ace") && text.contains("leave the mouse in a wrong state"))
+        #expect(text.hasSuffix("Squire will not ask again for this mouse."))
+        #expect(DeviceNotes.untestedAccept == "Write anyway" && DeviceNotes.reportButton == "Report…")
+        #expect(DeviceNotes.reportDialog.text.hasSuffix("Squire sends nothing itself."))
+    }
+
+    /// A keyboard known by its battery only has no keyboard capabilities: the window shows a status page for it.
+    @Test func aBatteryOnlyKeyboard() throws {
+        let model = try #require(UI.models.model(id: azoth))
+        #expect(model.capabilities == ["battery"] && KeyboardZone.zones(model).isEmpty)
+        #expect(KeyboardCapabilities(model: model, options: UI.options(azoth), normalize: { $0 }, stops: { _ in [] })
+                == nil)
+        let (title, text) = DeviceNotes.batteryOnly(model)
+        #expect(title == "Battery level only for the ROG Azoth")
+        #expect(text.hasPrefix("Squire reads this keyboard's battery"))
+    }
+
+    /// A mouse without surface settings and without the stage count write still gets its page: no lift-off in the
+    /// sensor summary, and the active stage changes alone.
+    @Test func aMouseWithoutSurfaceOrStageCount() throws {
+        let model = try #require(UI.models.model(id: ace))
+        let caps = try #require(MouseCapabilities(model: model, options: UI.options(ace)))
+        #expect(caps.surface == nil && !caps.dpi.stageCount && caps.ledZones.zones == ["logo"])
+        #expect(UI.mouse.surface != nil && UI.mouse.dpi.stageCount)
+        #expect(SettingsZone.zones(model, ledZones: caps.ledZones.zones) == [.logo, .dpi, .sensor, .power])
+
+        var s = UI.mouseSettings
+        s.dpiStage = 1
+        s.dpiStageCount = 2
+        #expect(SettingsEditing.summary(s, .sensor, caps: caps) == "1000 Hz")
+        #expect(SettingsEditing.summary(s, .sensor, caps: UI.mouse) == "1000 Hz · lift-off low")
+        #expect(!SettingsEditing.canEditSurface(s, caps: caps) && !SettingsEditing.canEditLiftoff(s, caps: caps))
+        let other = SettingsEditing.editDPIStages(OtherEdits(), s, active: 4, caps: caps)
+        #expect(other.activeStage == 4 && other.stageCount == nil, "no stage count write for this model")
+        #expect(SettingsEditing.editDPIStages(OtherEdits(), s, active: 4, caps: UI.mouse).stageCount == 4)
+    }
+}

@@ -17,7 +17,7 @@ use crate::registry::{Connection, Kind};
 use crate::session::Sessions;
 use crate::settings::Settings;
 use crate::transport::Transport;
-use crate::{firmware, lighting_memory, presets};
+use crate::{firmware, lighting_memory, presets, report};
 
 /// Why a call failed: refused by the core (a value or edit it does not take) or anything else.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,6 +172,7 @@ pub fn devices_with(sessions: &Sessions) -> Result<String, Error> {
                 "capabilities": caps,
                 "firmware_source": d.firmware_updates().is_some(),
                 "untested": sessions.untested_capabilities(d.id()),
+                "source": d.commands().iter().find(|c| c.is_untested()).map(|c| c.source().unwrap_or("another tool")),
             })
         })
         .collect();
@@ -208,18 +209,48 @@ pub fn planned_with(
         (Some(commands), _) => commands.to_vec(),
         (None, None) => return Ok(None),
         (None, Some(settings)) => {
-            let model = sessions
-                .registry()
-                .by_id(device)
-                .ok_or_else(|| failed(format!("unknown device {device}")))?;
-            let settings = match model.kind() {
-                Kind::Mouse => Settings::Mouse(serde_json::from_str(settings).map_err(failed)?),
-                Kind::Keyboard => Settings::Keyboard(serde_json::from_str(settings).map_err(failed)?),
-            };
+            let settings = settings_of(sessions, device, settings)?;
             change.commands(&change.extract(&settings))?
         }
     };
     Ok(Some(commands.iter().map(|c| hex::format(c)).collect()))
+}
+
+/// `device`'s settings from their JSON (the settings dataclass fields of its kind).
+fn settings_of(sessions: &Sessions, device: &str, json: &str) -> Result<Settings, Error> {
+    let model = sessions
+        .registry()
+        .by_id(device)
+        .ok_or_else(|| failed(format!("unknown device {device}")))?;
+    Ok(match model.kind() {
+        Kind::Mouse => Settings::Mouse(serde_json::from_str(json).map_err(failed)?),
+        Kind::Keyboard => Settings::Keyboard(serde_json::from_str(json).map_err(failed)?),
+    })
+}
+
+/// The device report of `device` ("Report…"): the text the user reviews (report and feature lines) and the link
+/// to the prefilled GitHub issue. `settings` = the window's last read (JSON), `log` = the write log's text.
+pub fn report_with(
+    sessions: &Sessions,
+    device: &str,
+    settings: Option<&str>,
+    version: &str,
+    os: &str,
+    log: Option<&str>,
+) -> Result<(String, String), Error> {
+    let model = sessions
+        .registry()
+        .by_id(device)
+        .ok_or_else(|| failed(format!("unknown device {device}")))?;
+    let settings = settings.map(|s| settings_of(sessions, device, s)).transpose()?;
+    let facts = report::Facts {
+        version,
+        os,
+        settings: settings.as_ref(),
+        log,
+    };
+    let text = format!("{}\n{}\n", report::text(model, &facts), report::features(model, &facts));
+    Ok((text, report::issue_url(model, &facts)))
 }
 
 /// (position %, "rrggbb") per stop of a gradient preset or a custom `POS:RRGGBB,...` gradient, as JSON.

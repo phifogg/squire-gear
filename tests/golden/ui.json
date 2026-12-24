@@ -14,7 +14,8 @@
         "per_key"
       ],
       "firmware_source": false,
-      "untested": []
+      "untested": [],
+      "source": null
     },
     {
       "id": "keris-ii-origin",
@@ -31,7 +32,8 @@
         "power"
       ],
       "firmware_source": true,
-      "untested": []
+      "untested": [],
+      "source": null
     },
     {
       "id": "keris-ii-origin-kjp",
@@ -53,7 +55,8 @@
         "polling",
         "sensor",
         "power"
-      ]
+      ],
+      "source": "g-helper"
     },
     {
       "id": "keris-ii-ace",
@@ -75,7 +78,8 @@
         "polling",
         "sensor",
         "power"
-      ]
+      ],
+      "source": "g-helper"
     },
     {
       "id": "harpe-ace-mini",
@@ -97,7 +101,8 @@
         "polling",
         "sensor",
         "power"
-      ]
+      ],
+      "source": "g-helper"
     },
     {
       "id": "harpe-ace-aim-lab",
@@ -119,7 +124,8 @@
         "polling",
         "sensor",
         "power"
-      ]
+      ],
+      "source": "g-helper"
     },
     {
       "id": "harpe-ace-extreme",
@@ -141,7 +147,8 @@
         "polling",
         "sensor",
         "power"
-      ]
+      ],
+      "source": "g-helper"
     },
     {
       "id": "gladius-iii-aimpoint",
@@ -163,7 +170,8 @@
         "polling",
         "sensor",
         "power"
-      ]
+      ],
+      "source": "g-helper"
     },
     {
       "id": "keris-wireless-aimpoint",
@@ -185,7 +193,8 @@
         "polling",
         "sensor",
         "power"
-      ]
+      ],
+      "source": "g-helper"
     },
     {
       "id": "strix-impact-iii-wireless",
@@ -207,7 +216,8 @@
         "polling",
         "sensor",
         "power"
-      ]
+      ],
+      "source": "g-helper"
     },
     {
       "id": "azoth",
@@ -217,7 +227,8 @@
         "battery"
       ],
       "firmware_source": false,
-      "untested": []
+      "untested": [],
+      "source": "g-helper"
     },
     {
       "id": "azoth-extreme",
@@ -227,7 +238,8 @@
         "battery"
       ],
       "firmware_source": false,
-      "untested": []
+      "untested": [],
+      "source": "g-helper"
     },
     {
       "id": "azoth-extreme-se",
@@ -237,7 +249,8 @@
         "battery"
       ],
       "firmware_source": false,
-      "untested": []
+      "untested": [],
+      "source": "g-helper"
     },
     {
       "id": "strix-scope-ii-96",
@@ -247,7 +260,8 @@
         "battery"
       ],
       "firmware_source": false,
-      "untested": []
+      "untested": [],
+      "source": "g-helper"
     },
     {
       "id": "strix-scope-ii-96-rx",
@@ -257,7 +271,8 @@
         "battery"
       ],
       "firmware_source": false,
-      "untested": []
+      "untested": [],
+      "source": "g-helper"
     }
   ],
   "options": {

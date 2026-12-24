@@ -21,7 +21,7 @@ struct MouseSettingsView: View {
                     let preview = page.preview ?? settings
                     PlainStage(name: settings.name, battery: page.battery) {
                         ForEach(page.zones) { zone in
-                            ZoneCard(zone: zone, value: SettingsEditing.summary(preview, zone),
+                            ZoneCard(zone: zone, value: SettingsEditing.summary(preview, zone, caps: page.caps),
                                      selected: zone == page.zone, width: 190) { page.zone = zone }
                         }
                     }
@@ -85,7 +85,7 @@ struct StageView: View {
             }
 
             ForEach(Self.callouts, id: \.0) { zone, origin in
-                ZoneCard(zone: zone, value: SettingsEditing.summary(preview, zone), selected: zone == page.zone,
+                ZoneCard(zone: zone, value: SettingsEditing.summary(preview, zone, caps: page.caps), selected: zone == page.zone,
                          width: 150) { page.zone = zone }
                     .offset(x: origin.x, y: origin.y)
             }
@@ -94,7 +94,7 @@ struct StageView: View {
                 Text("Click a highlighted part, or one of these:").foregroundStyle(.secondary)
                 HStack(spacing: 10) {
                     ForEach(SettingsZone.chips) { zone in
-                        ZoneCard(zone: zone, value: SettingsEditing.summary(preview, zone),
+                        ZoneCard(zone: zone, value: SettingsEditing.summary(preview, zone, caps: page.caps),
                                  selected: zone == page.zone, width: 190) { page.zone = zone }
                     }
                 }

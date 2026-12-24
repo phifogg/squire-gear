@@ -55,8 +55,7 @@ impl Window {
             .build();
         let rows = {
             let st = self.state.borrow();
-            let installed = firmware::installed(&st.reading);
-            let mut rows = firmware::page_rows(&st.models, &state, &installed);
+            let mut rows = firmware::found_rows(&st.models, &st.reading, &state);
             if let Some(b) = &st.reading.board {
                 rows.push(board::firmware_row(b)); // the motherboard's BIOS, display only
             }
