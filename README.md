@@ -2,10 +2,12 @@
 
 **A lightweight companion for ASUS ROG peripherals on macOS, Linux and Windows.**
 
-Squire shows the battery level of the **ASUS ROG Falchion RX Low Profile** keyboard and the
-**ASUS ROG Keris II Origin** mouse in the macOS menu bar, the Linux top bar or the Windows tray, and lets you change
-their lighting and settings, without Armoury Crate.
-Like a squire looking after a knight's blades, it keeps an eye on your Falchion and Keris.
+Squire shows the battery level of **ASUS ROG keyboards and mice** in the macOS menu bar, the Linux top bar or the
+Windows tray, and lets you change their lighting and settings, without Armoury Crate.
+Tested with the **ROG Falchion RX Low Profile** keyboard and the **ROG Keris II Origin** mouse; 13 more models work
+too but are untested so far: Keris, Harpe, Gladius and Strix Impact mice, Azoth and Strix Scope keyboards (see
+[Devices](#devices)).
+ROG names its gear after blades, and like a squire looking after a knight's blades, Squire keeps an eye on yours.
 
 ```
 ⌨ 78%⚡︎  🖱 77%
