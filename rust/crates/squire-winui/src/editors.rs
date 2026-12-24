@@ -273,25 +273,22 @@ fn dpi_rows(page: &MousePage, s: &MouseSettings, p: &MouseSettings) -> Vec<Row> 
         } else if stage > count {
             notes.push("not on the DPI button".to_owned());
         }
-        if mouse::can_edit_dpi(s, stage) {
-            rows.push(
-                row(
-                    title,
-                    Control::Dpi {
-                        stage,
-                        value: now,
-                        min: dpi.min,
-                        max: dpi.max,
-                        step: dpi.step,
-                    },
-                )
-                .and(Control::Color(
-                    Field::Stage(stage),
-                    p.dpi_colors[i].clone(),
-                    "Stage color",
-                ))
-                .note(notes.join(" · ")),
+        if mouse::can_edit_dpi(&page.caps, s, stage) {
+            let mut edited = row(
+                title,
+                Control::Dpi {
+                    stage,
+                    value: now,
+                    min: dpi.min,
+                    max: dpi.max,
+                    step: dpi.step,
+                },
             );
+            // a model without stage colours has none to pick
+            if let Some(color) = p.dpi_colors.get(i).filter(|_| dpi.colors) {
+                edited = edited.and(Control::Color(Field::Stage(stage), color.clone(), "Stage color"));
+            }
+            rows.push(edited.note(notes.join(" · ")));
             continue;
         }
         if let Some(xy) = s.dpi_xy.get(i) {

@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 use squire_core::allowlist::Allowlist;
-use squire_core::capabilities::DeviceCapabilities;
+use squire_core::capabilities::{Capability, DeviceCapabilities};
 use squire_core::hex;
 use squire_core::registry::{check, Connection, Kind, Registry, BUNDLED};
 use squire_core::routes::build_targets;
@@ -771,6 +771,108 @@ fn dpi_without_stage_count() {
         },
         "offsets.stage_count and the stage_count command go together",
     );
+}
+
+/// Tier B mice (G-Helper): the Gladius III Wireless reports one DPI value per stage in its `12 04 00` reply and has no
+/// stage colours, the Spatha X has colours but one value; neither has angle tuning.
+#[test]
+fn dpi_with_one_value_and_without_colours() {
+    use squire_core::{api, session::Sessions};
+    let sessions = Sessions::new(Registry::bundled().unwrap()).unwrap();
+    let gladius = sessions.allowlist().capabilities("gladius-iii-wireless").unwrap();
+    let dpi = gladius.dpi().unwrap();
+    assert!(!dpi.has_xy() && !dpi.has_colors());
+    // (1600 - 50) / 50 = 31 = 1f, and no colour
+    assert_eq!(hex::format(&dpi.command(1, 1600, None).unwrap()), "51 31 00 00 1f 00");
+    assert!(dpi.command(1, 1600, Some("#ff0000")).is_err(), "no stage colours");
+    assert!(dpi.change(1, 1600, Some("#ff0000")).is_err());
+    assert!(dpi.allows(&h("51 31 00 00 1f 00")));
+    assert!(
+        !dpi.allows(&h("51 31 00 00 1f 00 ff 00 00")),
+        "a colour it does not have"
+    );
+    assert!(dpi.command(1, 26_050, None).is_err(), "above its 26000");
+
+    let spatha = sessions.allowlist().capabilities("spatha-x").unwrap();
+    let dpi = spatha.dpi().unwrap();
+    assert!(!dpi.has_xy() && dpi.has_colors());
+    assert_eq!(
+        hex::format(&dpi.command(2, 800, Some("#00ff00")).unwrap()),
+        "51 31 01 00 0f 00 00 ff 00"
+    );
+    assert!(dpi.command(2, 800, None).is_err(), "the colour travels with the stage");
+
+    // one value per stage: dpi from 12 04 00, X and Y alike
+    let mut settings = vec![0u8; 63];
+    settings[..3].copy_from_slice(&[0x12, 0x04, 0x00]);
+    for (i, raw) in [7u16, 15, 31, 63].iter().enumerate() {
+        settings[4 + 2 * i..6 + 2 * i].copy_from_slice(&raw.to_le_bytes());
+    }
+    settings[16] = 1;
+    let replies = json!([["settings", hex::format(&settings)]]).to_string();
+    let parsed: Value =
+        serde_json::from_str(&api::parse_settings_with(&sessions, "gladius-iii-wireless", "wired", &replies).unwrap())
+            .unwrap();
+    assert_eq!(parsed["dpi"], json!([400, 800, 1600, 3200]));
+    assert_eq!(
+        parsed["dpi_xy"],
+        json!([[400, 400], [800, 800], [1600, 1600], [3200, 3200]])
+    );
+    assert_eq!(parsed["dpi_colors"], json!([]));
+    assert_eq!(
+        (&parsed["angle_snapping"], &parsed["angle_tuning"]),
+        (&json!(true), &Value::Null)
+    );
+
+    // no angle tuning: no write, no choices
+    let sensor = gladius.sensor().unwrap();
+    assert!(sensor.tuning_degrees().is_empty());
+    assert!(sensor.tuning_command(0).is_err());
+    assert!(!sensor.allows(&h("51 31 0b 00 00 00")));
+    assert_eq!(hex::format(&sensor.snapping_command(true).unwrap()), "51 31 06 00 01");
+    let options: Value = serde_json::from_str(&api::options_with(&sessions, "gladius-iii-wireless").unwrap()).unwrap();
+    assert_eq!(
+        (&options["dpi"]["colors"], &options["sensor"]["tuning_degrees"]),
+        (&json!(false), &json!([]))
+    );
+    let options: Value = serde_json::from_str(&api::options_with(&sessions, MS).unwrap()).unwrap();
+    assert_eq!(options["dpi"]["colors"], json!(true));
+
+    // each optional offset goes together with its read or write
+    for key in ["dpi_xy", "dpi_colors"] {
+        broken(
+            |d| {
+                caps(d, "mouse", "dpi")["offsets"].as_object_mut().unwrap().remove(key);
+            },
+            &format!("offsets.{key} and the {key} command go together"),
+        );
+    }
+    broken(
+        |d| {
+            caps(d, "mouse", "sensor")
+                .as_object_mut()
+                .unwrap()
+                .remove("angle_tuning");
+        },
+        "angle_tuning and the angle_tuning command go together",
+    );
+}
+
+/// The DPI value is (DPI - step) / step: G-Helper's TUF mice count in steps of 100.
+#[test]
+fn dpi_step_encodes_the_value() {
+    use squire_core::session::Sessions;
+    let mut d = data();
+    let dpi = caps(&mut d, "mouse", "dpi");
+    (dpi["min"], dpi["max"], dpi["step"]) = (json!(100), json!(16_000), json!(100));
+    let sessions = Sessions::new(Registry::from_value(d).unwrap()).unwrap();
+    let dpi = sessions.allowlist().capabilities(MS).unwrap().dpi().unwrap().clone();
+    // (1600 - 100) / 100 = 15
+    assert_eq!(
+        hex::format(&dpi.command(1, 1600, Some("#000000")).unwrap()),
+        "51 31 00 00 0f 00 00 00 00"
+    );
+    assert!(dpi.command(1, 1650, Some("#000000")).is_err(), "not a step of 100");
 }
 
 /// A keyboard whose battery reply has no warning level: no warning_min either, and no power capability can keep a

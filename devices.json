@@ -793,6 +793,211 @@
       }
     },
     {
+      "id": "gladius-iii-wireless",
+      "name": "ROG Gladius III Wireless",
+      "kind": "mouse",
+      "routes": [
+        {"connection": "wired", "pid": "197d", "interface": 0, "report_lengths": [65, 64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 07", "status": "untested", "source": "g-helper"},
+        {"name": "profile", "bytes": "12 00", "status": "untested", "source": "g-helper"},
+        {"name": "settings", "bytes": "12 04 00", "status": "untested", "source": "g-helper"},
+        {"name": "led_logo", "bytes": "12 03 00", "status": "untested", "source": "g-helper"},
+        {"name": "led_wheel", "bytes": "12 03 01", "status": "untested", "source": "g-helper"},
+        {"name": "led_side", "bytes": "12 03 02", "status": "untested", "source": "g-helper"},
+        {"name": "save", "write": true, "prefixes": ["50 03"], "status": "untested", "source": "g-helper"},
+        {"name": "led", "write": true, "prefixes": ["51 28"], "status": "untested", "source": "g-helper"},
+        {"name": "power", "write": true, "prefixes": ["51 37"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_snapping", "write": true, "prefixes": ["51 31 06"], "status": "untested", "source": "g-helper"},
+        {"name": "polling", "write": true, "prefixes": ["51 31 04"], "status": "untested", "source": "g-helper"},
+        {"name": "dpi", "write": true, "prefixes": ["51 31 00", "51 31 01", "51 31 02", "51 31 03"], "status": "untested", "source": "g-helper"},
+        {"name": "active_stage", "write": true, "prefixes": ["51 31 09"], "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
+        "profile": {"read": "profile", "profile": 10, "profile_base": 0, "firmware": {}, "receiver_firmware": 4},
+        "led_zones": {
+          "offsets": {"mode": 4, "brightness": 5, "color": 6, "speed": 12},
+          "write": "led",
+          "save": "save",
+          "zones": [
+            {"name": "logo", "index": "00", "read": "led_logo"},
+            {"name": "wheel", "index": "01", "read": "led_wheel"},
+            {"name": "side", "index": "02", "read": "led_side"}
+          ],
+          "modes": [
+            {"name": "static", "value": "00", "writable": true},
+            {"name": "breathing", "value": "01", "writable": true},
+            {"name": "color-cycle", "value": "02", "writable": true},
+            {"name": "rainbow", "value": "03", "writable": false},
+            {"name": "react", "value": "04", "writable": true},
+            {"name": "comet", "value": "05", "writable": false},
+            {"name": "battery", "value": "06", "writable": true},
+            {"name": "off", "value": "f0", "writable": true}
+          ]
+        },
+        "dpi": {"write": "dpi", "stages": 4, "min": 100, "max": 26000, "step": 50, "offsets": {"active_stage": 11, "dpi": 4}},
+        "polling": {
+          "offsets": {"polling": 12},
+          "write": "polling",
+          "read_rates_hz": [125, 250, 500, 1000, 2000, 4000, 8000, 16000],
+          "rates": [{"hz": 125, "value": "00"}, {"hz": 250, "value": "01"}, {"hz": 500, "value": "02"}, {"hz": 1000, "value": "03"}]
+        },
+        "sensor": {"offsets": {"debounce": 14, "angle_snapping": 16}},
+        "power": {
+          "write": "power",
+          "read": "battery",
+          "offset": 5,
+          "power_off": [
+            {"minutes": 1, "value": "00"},
+            {"minutes": 2, "value": "01"},
+            {"minutes": 3, "value": "02"},
+            {"minutes": 5, "value": "03"},
+            {"minutes": 10, "value": "04"},
+            {"minutes": null, "value": "ff"}
+          ],
+          "warning_levels": [10, 20, 30, 40, 50]
+        }
+      }
+    },
+    {
+      "id": "spatha-x",
+      "name": "ROG Spatha X",
+      "kind": "mouse",
+      "routes": [
+        {"connection": "wired", "pid": "1977", "interface": 0, "report_lengths": [65, 64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 07", "status": "untested", "source": "g-helper"},
+        {"name": "profile", "bytes": "12 00", "status": "untested", "source": "g-helper"},
+        {"name": "settings", "bytes": "12 04 00", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_colors", "bytes": "12 04 03", "status": "untested", "source": "g-helper"},
+        {"name": "led_logo", "bytes": "12 03 00", "status": "untested", "source": "g-helper"},
+        {"name": "led_wheel", "bytes": "12 03 01", "status": "untested", "source": "g-helper"},
+        {"name": "led_side", "bytes": "12 03 02", "status": "untested", "source": "g-helper"},
+        {"name": "save", "write": true, "prefixes": ["50 03"], "status": "untested", "source": "g-helper"},
+        {"name": "led", "write": true, "prefixes": ["51 28"], "status": "untested", "source": "g-helper"},
+        {"name": "power", "write": true, "prefixes": ["51 37"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_snapping", "write": true, "prefixes": ["51 31 06"], "status": "untested", "source": "g-helper"},
+        {"name": "polling", "write": true, "prefixes": ["51 31 04"], "status": "untested", "source": "g-helper"},
+        {"name": "dpi", "write": true, "prefixes": ["51 31 00", "51 31 01", "51 31 02", "51 31 03"], "status": "untested", "source": "g-helper"},
+        {"name": "active_stage", "write": true, "prefixes": ["51 31 09"], "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
+        "profile": {"read": "profile", "profile": 10, "profile_base": 0, "firmware": {}, "receiver_firmware": 4},
+        "led_zones": {
+          "offsets": {"mode": 4, "brightness": 5, "color": 6, "speed": 12},
+          "write": "led",
+          "save": "save",
+          "zones": [
+            {"name": "logo", "index": "00", "read": "led_logo"},
+            {"name": "wheel", "index": "01", "read": "led_wheel"},
+            {"name": "side", "index": "02", "read": "led_side"}
+          ],
+          "modes": [
+            {"name": "static", "value": "00", "writable": true},
+            {"name": "breathing", "value": "01", "writable": true},
+            {"name": "color-cycle", "value": "02", "writable": true},
+            {"name": "rainbow", "value": "03", "writable": false},
+            {"name": "react", "value": "04", "writable": true},
+            {"name": "comet", "value": "05", "writable": false},
+            {"name": "battery", "value": "06", "writable": true},
+            {"name": "off", "value": "f0", "writable": true}
+          ]
+        },
+        "dpi": {"write": "dpi", "stages": 4, "min": 100, "max": 19000, "step": 50, "offsets": {"active_stage": 11, "dpi": 4, "dpi_colors": 4}},
+        "polling": {
+          "offsets": {"polling": 12},
+          "write": "polling",
+          "read_rates_hz": [125, 250, 500, 1000, 2000, 4000, 8000, 16000],
+          "rates": [{"hz": 250, "value": "01"}, {"hz": 500, "value": "02"}, {"hz": 1000, "value": "03"}]
+        },
+        "sensor": {"offsets": {"debounce": 14, "angle_snapping": 16}},
+        "power": {
+          "write": "power",
+          "read": "battery",
+          "offset": 5,
+          "power_off": [
+            {"minutes": 1, "value": "00"},
+            {"minutes": 2, "value": "01"},
+            {"minutes": 3, "value": "02"},
+            {"minutes": 5, "value": "03"},
+            {"minutes": 10, "value": "04"},
+            {"minutes": null, "value": "ff"}
+          ],
+          "warning_levels": [10, 20, 30, 40, 50]
+        }
+      }
+    },
+    {
+      "id": "tuf-gaming-mini-miku",
+      "name": "TUF Gaming Mini Miku Edition",
+      "kind": "mouse",
+      "routes": [
+        {"connection": "wired", "pid": "1c56", "interface": 0, "report_lengths": [65, 64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 07", "status": "untested", "source": "g-helper"},
+        {"name": "profile", "bytes": "12 00", "status": "untested", "source": "g-helper"},
+        {"name": "settings", "bytes": "12 04 00", "status": "untested", "source": "g-helper"},
+        {"name": "dpi_xy", "bytes": "12 04 02", "status": "untested", "source": "g-helper"},
+        {"name": "led_logo", "bytes": "12 03 00", "status": "untested", "source": "g-helper"},
+        {"name": "save", "write": true, "prefixes": ["50 03"], "status": "untested", "source": "g-helper"},
+        {"name": "led", "write": true, "prefixes": ["51 28"], "status": "untested", "source": "g-helper"},
+        {"name": "power", "write": true, "prefixes": ["51 37"], "status": "untested", "source": "g-helper"},
+        {"name": "angle_snapping", "write": true, "prefixes": ["51 31 06"], "status": "untested", "source": "g-helper"},
+        {"name": "polling", "write": true, "prefixes": ["51 31 04"], "status": "untested", "source": "g-helper"},
+        {"name": "dpi", "write": true, "prefixes": ["51 31 00", "51 31 01", "51 31 02", "51 31 03"], "status": "untested", "source": "g-helper"},
+        {"name": "active_stage", "write": true, "prefixes": ["51 31 09"], "status": "untested", "source": "g-helper"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
+        "profile": {"read": "profile", "profile": 10, "profile_base": 0, "firmware": {}, "receiver_firmware": 4},
+        "led_zones": {
+          "offsets": {"mode": 4, "brightness": 5, "color": 6, "speed": 12},
+          "write": "led",
+          "save": "save",
+          "zones": [
+            {"name": "logo", "index": "00", "read": "led_logo"}
+          ],
+          "modes": [
+            {"name": "static", "value": "00", "writable": true},
+            {"name": "breathing", "value": "01", "writable": true},
+            {"name": "color-cycle", "value": "02", "writable": true},
+            {"name": "rainbow", "value": "03", "writable": false},
+            {"name": "react", "value": "04", "writable": true},
+            {"name": "comet", "value": "05", "writable": false},
+            {"name": "battery", "value": "06", "writable": true},
+            {"name": "off", "value": "f0", "writable": true}
+          ]
+        },
+        "dpi": {"write": "dpi", "stages": 4, "min": 100, "max": 12000, "step": 50, "offsets": {"active_stage": 11, "dpi": 4, "dpi_xy": 4}},
+        "polling": {
+          "offsets": {"polling": 12},
+          "write": "polling",
+          "read_rates_hz": [125, 250, 500, 1000, 2000, 4000, 8000, 16000],
+          "rates": [{"hz": 125, "value": "00"}, {"hz": 250, "value": "01"}, {"hz": 500, "value": "02"}, {"hz": 1000, "value": "03"}]
+        },
+        "sensor": {"offsets": {"debounce": 14, "angle_snapping": 16}},
+        "power": {
+          "write": "power",
+          "read": "battery",
+          "offset": 5,
+          "power_off": [
+            {"minutes": 1, "value": "00"},
+            {"minutes": 2, "value": "01"},
+            {"minutes": 3, "value": "02"},
+            {"minutes": 5, "value": "03"},
+            {"minutes": 10, "value": "04"},
+            {"minutes": null, "value": "ff"}
+          ],
+          "warning_levels": [10, 20, 30, 40, 50]
+        }
+      }
+    },
+    {
       "id": "azoth",
       "name": "ROG Azoth",
       "kind": "keyboard",

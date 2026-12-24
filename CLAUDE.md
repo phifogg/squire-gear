@@ -13,7 +13,9 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
 - Confirmed on macOS, Linux and Windows 11: Omni, wired and Bluetooth (battery level only), both devices.
 - Untested (0.12, G-Helper facts, docs/more-devices.md; `squire --models`): 8 mice (Keris II Origin KJP / Ace, Harpe
   Ace Mini / Aim Lab / Extreme, Gladius III Aimpoint, Keris Wireless Aimpoint, Strix Impact III Wireless) and 5
-  keyboards (Azoth, Azoth Extreme / SE, Strix Scope II 96 / 96 RX; battery only), via the Omni and the cable.
+  keyboards (Azoth, Azoth Extreme / SE, Strix Scope II 96 / 96 RX; battery only), via the Omni and the cable; since
+  tier B 3 more mice on the cable only (Gladius III Wireless, Spatha X, TUF Gaming Mini Miku Edition: one DPI value
+  per stage and / or no stage colours, no angle tuning).
 
 ## Layout
 ```

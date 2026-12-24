@@ -1,7 +1,7 @@
 import SwiftUI
 import SquireCore
 
-/// DPI stages, the active stage and the stage count.
+/// DPI stages (value, and colour on a model with stage colours), the active stage and the stage count.
 struct DPIEditor: View {
     @ObservedObject var page: MousePageState
     let settings: MouseSettings
@@ -12,8 +12,10 @@ struct DPIEditor: View {
         ForEach(0..<min(page.caps.dpi.stages, preview.dpi.count), id: \.self) { i in
             let stage = i + 1
             let note = preview.dpiStage == stage ? "active" : stage > count ? "not on the DPI button" : ""
-            if SettingsEditing.canEditDPI(settings, stage: stage), i < preview.dpiXY.count, i < preview.dpiColors.count {
-                let value = DPIStage(dpi: preview.dpiXY[i][0], color: preview.dpiColors[i])
+            let colors = page.caps.dpi.colors
+            if SettingsEditing.canEditDPI(settings, stage: stage, colors: colors), i < preview.dpiXY.count,
+               !colors || i < preview.dpiColors.count {
+                let value = DPIStage(dpi: preview.dpiXY[i][0], color: colors ? preview.dpiColors[i] : nil)
                 let set = { (v: DPIStage) in page.editOther { $0.dpi[stage] = v } }
                 LabeledContent {
                     HStack(spacing: 6) {
@@ -25,9 +27,11 @@ struct DPIEditor: View {
                         Stepper("DPI", value: Binding(get: { value.dpi }, set: { set(DPIStage(dpi: snapDPI($0), color: value.color)) }),
                                 in: page.caps.dpi.range, step: page.caps.dpi.step)
                             .labelsHidden()
-                        LEDColorWell(color: value.color) { rgb in set(DPIStage(dpi: value.dpi, color: rgb)) }
-                            .frame(width: 44, height: 24)
-                            .help("Stage colour")
+                        if let color = value.color {
+                            LEDColorWell(color: color) { rgb in set(DPIStage(dpi: value.dpi, color: rgb)) }
+                                .frame(width: 44, height: 24)
+                                .help("Stage colour")
+                        }
                     }
                 } label: {
                     Text("Stage \(stage)")
@@ -38,7 +42,7 @@ struct DPIEditor: View {
                 let subtitle = [note.isEmpty ? nil : note, xy.map { "X \($0[0]) / Y \($0[1]), shown only" }]
                     .compactMap { $0 }.joined(separator: " · ")
                 InfoRow("Stage \(stage)", settings.dpi[i].map { "\($0) DPI" } ?? "–", subtitle: subtitle,
-                        swatch: i < settings.dpiColors.count ? settings.dpiColors[i] : nil)
+                        swatch: colors && i < settings.dpiColors.count ? settings.dpiColors[i] : nil)
             }
         }
         Picker(selection: Binding(get: { preview.dpiStage ?? 1 }, set: { page.editDPIStages(active: $0) })) {

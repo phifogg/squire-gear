@@ -1,6 +1,6 @@
 # More devices (plan for 0.12)
 
-Status: decided 2026-12-23 (see Owner decisions), Omni pair list captured; nothing else built. Source: G-Helper `app/Peripherals` at commit `ddece35` (2026-12-08), read for
+Status: decided 2026-12-23 (see Owner decisions); steps 2-5 in 0.12.0, step 6 on branch `tier-b-mice`. Source: G-Helper `app/Peripherals` at commit `ddece35` (2026-12-08), read for
 device facts only (names, PIDs, interface, report ID, ranges, feature flags), never code. G-Helper is GPL-3.0; the
 question to Serge / IceStormNG (https://github.com/seerge/g-helper/discussions/6432, 2026-12-16) has no reply yet.
 
@@ -172,7 +172,26 @@ Squire already verifies each write by reading it back, so it can collect evidenc
    selectable text and "Open on GitHub" (ShellExecuteW). The README's Devices tables are checked against
    devices.json (squire-cli tests/packaging.rs). Mac (2026-12-24): "Report…" on the banner, a sheet with the
    text, Copy and "Open on GitHub" (the FFI's `Core.report`, api `report_with`; `devices` also gives `source`).
-6. Tier B core changes (DPI xy / colours / step, brightness range).
+6. Tier B core changes (branch `tier-b-mice`, 2026-12-24): the DPI capability follows the model's reads: without
+   `dpi_xy` it has one value per stage (from `12 04 00` [4..], X = Y in the settings), without `dpi_colors` a stage
+   is written without its colour (`51 31 <stage> 00 <lo> <hi>`, 6 bytes); the value is (DPI - step) / step;
+   angle tuning is optional (no command, offset or range). The options tell the windows `dpi.colors`; the
+   windows show no colour well then (Linux, Windows, Mac) and no angle tuning row. Three mice, cable only for now:
+   Gladius III Wireless (197d; one value, no colours, max 26000), Spatha X (1977; one value, colours, max 19000,
+   250-1000 Hz), TUF Gaming Mini Miku Edition (1c56; X/Y, no colours, logo light). Each has angle snapping, no
+   tuning, power + warning; lift-off and debounce stay out (as in step 4).
+   Left for later, each a step of its own:
+   - **Own dongles** (report ID 00 on interface 0 of the dongle's pid, like the cable): Gladius III 197f, Spatha X
+     1979, TX Gaming Mini 1af5, Miku 1c57, TUF M4 Wireless 19f4 / 1a8d, MD200 1a24 i2, MD301 1cd3 i3, and tier A's
+     (Aim Lab 1a94, Gladius III Aimpoint 1a72, Keris Aimpoint 1a68, EVA-02 1b0c, Chakram X 1a1a). A new connection
+     next to omni / wired / bluetooth (wording, route order, the windows' connection names); without it the
+     wireless mice above report their battery only while charging on the cable.
+   - **Mice without a light**: TX Gaming Mini (1af3), MD301 (1cd5 i3; 3 stages, no warning level, no angle
+     snapping). The windows' mouse page assumes LED zones (squire-ui `MouseCaps.led_zones`, Swift
+     `MouseCapabilities`).
+   - **Mice without a battery** (Gladius III 197b, Strix Impact III 1a88, TUF M4 Air 1a03 step 100, Strix Evolve
+     185b brightness 0..4, Harpe Mini Core 1c8f): the battery read is every session's "awake" check and the
+     checker requires it; they need another check (`12 00`?) and the LED brightness range (`max_brightness`).
 
 ## Owner decisions (2026-12-23)
 

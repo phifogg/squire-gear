@@ -364,7 +364,7 @@ extension Edit {
         case .liftoff(let value): self = .liftoff(liftoff: value)
         case .surface(let id): self = .surface(id: Int64(id))
         case .polling(let hz): self = .polling(hz: Int64(hz))
-        case .dpi(let stage, let value): self = .dpi(stage: Int64(stage), dpi: Int64(value.dpi), color: value.color.hex)
+        case .dpi(let stage, let value): self = .dpi(stage: Int64(stage), dpi: Int64(value.dpi), color: value.color?.hex)
         case .activeStage(let stage): self = .activeStage(stage: Int64(stage))
         case .stageCount(let count): self = .stageCount(count: Int64(count))
         }

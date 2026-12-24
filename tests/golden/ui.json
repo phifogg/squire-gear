@@ -220,6 +220,75 @@
       "source": "g-helper"
     },
     {
+      "id": "gladius-iii-wireless",
+      "name": "ROG Gladius III Wireless",
+      "kind": "mouse",
+      "capabilities": [
+        "battery",
+        "profile",
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ],
+      "firmware_source": false,
+      "untested": [
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ],
+      "source": "g-helper"
+    },
+    {
+      "id": "spatha-x",
+      "name": "ROG Spatha X",
+      "kind": "mouse",
+      "capabilities": [
+        "battery",
+        "profile",
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ],
+      "firmware_source": false,
+      "untested": [
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ],
+      "source": "g-helper"
+    },
+    {
+      "id": "tuf-gaming-mini-miku",
+      "name": "TUF Gaming Mini Miku Edition",
+      "kind": "mouse",
+      "capabilities": [
+        "battery",
+        "profile",
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ],
+      "firmware_source": false,
+      "untested": [
+        "led_zones",
+        "dpi",
+        "polling",
+        "sensor",
+        "power"
+      ],
+      "source": "g-helper"
+    },
+    {
       "id": "azoth",
       "name": "ROG Azoth",
       "kind": "keyboard",
@@ -1052,7 +1121,8 @@
         "min": 100,
         "max": 42000,
         "step": 50,
-        "stage_count": true
+        "stage_count": true,
+        "colors": true
       },
       "polling": {
         "write_hz": [
@@ -1242,7 +1312,8 @@
         "min": 100,
         "max": 42000,
         "step": 50,
-        "stage_count": true
+        "stage_count": true,
+        "colors": true
       },
       "polling": {
         "write_hz": [
@@ -1320,7 +1391,8 @@
         "min": 100,
         "max": 42000,
         "step": 50,
-        "stage_count": false
+        "stage_count": false,
+        "colors": true
       },
       "polling": {
         "write_hz": [
@@ -1398,7 +1470,8 @@
         "min": 100,
         "max": 42000,
         "step": 50,
-        "stage_count": true
+        "stage_count": true,
+        "colors": true
       },
       "polling": {
         "write_hz": [
@@ -1476,7 +1549,8 @@
         "min": 50,
         "max": 36000,
         "step": 50,
-        "stage_count": false
+        "stage_count": false,
+        "colors": true
       },
       "polling": {
         "write_hz": [
@@ -1606,7 +1680,8 @@
         "min": 50,
         "max": 42000,
         "step": 50,
-        "stage_count": false
+        "stage_count": false,
+        "colors": true
       },
       "polling": {
         "write_hz": [
@@ -1737,7 +1812,8 @@
         "min": 100,
         "max": 36000,
         "step": 50,
-        "stage_count": false
+        "stage_count": false,
+        "colors": true
       },
       "polling": {
         "write_hz": [
@@ -1846,7 +1922,8 @@
         "min": 100,
         "max": 36000,
         "step": 50,
-        "stage_count": false
+        "stage_count": false,
+        "colors": true
       },
       "polling": {
         "write_hz": [
@@ -1956,7 +2033,8 @@
         "min": 100,
         "max": 36000,
         "step": 50,
-        "stage_count": false
+        "stage_count": false,
+        "colors": true
       },
       "polling": {
         "write_hz": [
@@ -1984,6 +2062,215 @@
           15,
           20
         ]
+      },
+      "power": {
+        "power_off_minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "warning_levels": [
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
+    },
+    "gladius-iii-wireless": {
+      "id": "gladius-iii-wireless",
+      "save_command": "50 03",
+      "led_zones": {
+        "zones": [
+          "logo",
+          "wheel",
+          "side"
+        ],
+        "modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "rainbow",
+          "react",
+          "comet",
+          "battery",
+          "off"
+        ],
+        "write_modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "react",
+          "battery",
+          "off"
+        ]
+      },
+      "dpi": {
+        "stages": 4,
+        "min": 100,
+        "max": 26000,
+        "step": 50,
+        "stage_count": false,
+        "colors": false
+      },
+      "polling": {
+        "write_hz": [
+          125,
+          250,
+          500,
+          1000
+        ],
+        "write_codes": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "sensor": {
+        "tuning_degrees": []
+      },
+      "power": {
+        "power_off_minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "warning_levels": [
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
+    },
+    "spatha-x": {
+      "id": "spatha-x",
+      "save_command": "50 03",
+      "led_zones": {
+        "zones": [
+          "logo",
+          "wheel",
+          "side"
+        ],
+        "modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "rainbow",
+          "react",
+          "comet",
+          "battery",
+          "off"
+        ],
+        "write_modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "react",
+          "battery",
+          "off"
+        ]
+      },
+      "dpi": {
+        "stages": 4,
+        "min": 100,
+        "max": 19000,
+        "step": 50,
+        "stage_count": false,
+        "colors": true
+      },
+      "polling": {
+        "write_hz": [
+          250,
+          500,
+          1000
+        ],
+        "write_codes": [
+          1,
+          2,
+          3
+        ]
+      },
+      "sensor": {
+        "tuning_degrees": []
+      },
+      "power": {
+        "power_off_minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "warning_levels": [
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
+    },
+    "tuf-gaming-mini-miku": {
+      "id": "tuf-gaming-mini-miku",
+      "save_command": "50 03",
+      "led_zones": {
+        "zones": [
+          "logo"
+        ],
+        "modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "rainbow",
+          "react",
+          "comet",
+          "battery",
+          "off"
+        ],
+        "write_modes": [
+          "static",
+          "breathing",
+          "color-cycle",
+          "react",
+          "battery",
+          "off"
+        ]
+      },
+      "dpi": {
+        "stages": 4,
+        "min": 100,
+        "max": 12000,
+        "step": 50,
+        "stage_count": false,
+        "colors": false
+      },
+      "polling": {
+        "write_hz": [
+          125,
+          250,
+          500,
+          1000
+        ],
+        "write_codes": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "sensor": {
+        "tuning_degrees": []
       },
       "power": {
         "power_off_minutes": [

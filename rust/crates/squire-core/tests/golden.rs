@@ -255,7 +255,7 @@ fn builders() {
                             one(c.sensor().unwrap().snapping_command(a[0].as_bool().unwrap()))
                         }
                         ("sensor", "tuning_command") => one(c.sensor().unwrap().tuning_command(int(&a[0]))),
-                        ("dpi", "command") => one(c.dpi().unwrap().command(int(&a[0]), int(&a[1]), s(&a[2]))),
+                        ("dpi", "command") => one(c.dpi().unwrap().command(int(&a[0]), int(&a[1]), Some(s(&a[2])))),
                         ("dpi", "active_stage_command") => one(c.dpi().unwrap().active_stage_command(int(&a[0]))),
                         ("dpi", "stage_count_command") => one(c.dpi().unwrap().stage_count_command(int(&a[0]))),
                         ("led_zones", "command") => {
@@ -755,7 +755,7 @@ fn protocol_writes() {
             "dpi_command" => (
                 mouse_id,
                 3,
-                one(mouse.dpi().unwrap().command(int(&a[0]), int(&a[1]), s(&a[2]))),
+                one(mouse.dpi().unwrap().command(int(&a[0]), int(&a[1]), Some(s(&a[2])))),
             ),
             "active_stage_command" => (mouse_id, 3, one(mouse.dpi().unwrap().active_stage_command(int(&a[0])))),
             "stage_count_command" => (mouse_id, 3, one(mouse.dpi().unwrap().stage_count_command(int(&a[0])))),

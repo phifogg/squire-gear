@@ -1,5 +1,5 @@
-//! Editor for the DPI stages: value + colour per stage, the active stage, the stage count. Range, step and number of
-//! stages come from the model's dpi capability.
+//! Editor for the DPI stages: value + colour per stage, the active stage, the stage count. Range, step, number of
+//! stages and whether they have colours come from the model's dpi capability.
 
 use std::rc::Rc;
 
@@ -36,7 +36,7 @@ impl Window {
             } else {
                 "not on the DPI button".to_owned()
             };
-            if !logic::can_edit_dpi(s, stage) {
+            if !logic::can_edit_dpi(&caps, s, stage) {
                 if let Some(xy) = s.dpi_xy.get(i) {
                     if !note.is_empty() {
                         note.push_str(" · ");
@@ -47,7 +47,9 @@ impl Window {
                 if !note.is_empty() {
                     row.set_subtitle(&note);
                 }
-                row.add_suffix(&widgets::swatch(s.dpi_colors.get(i).map_or("none", String::as_str)));
+                if dpi.colors {
+                    row.add_suffix(&widgets::swatch(s.dpi_colors.get(i).map_or("none", String::as_str)));
+                }
                 group.add(&row);
                 continue;
             }
@@ -68,20 +70,29 @@ impl Window {
             if !note.is_empty() {
                 spin.set_subtitle(&note);
             }
-            let button = widgets::color_button(&p.dpi_colors[i]);
-            button.set_tooltip_text(Some("Stage colour"));
+            // a model without stage colours has no button
+            let button = p.dpi_colors.get(i).filter(|_| dpi.colors).map(|c| {
+                let button = widgets::color_button(c);
+                button.set_tooltip_text(Some("Stage colour"));
+                button
+            });
             let edit = {
                 let (this, dev, step) = (Rc::clone(self), device.to_owned(), dpi.step);
-                let (spin, button) = (spin.downgrade(), button.downgrade());
+                let (spin, button) = (spin.downgrade(), button.as_ref().map(|b| b.downgrade()));
                 move || {
-                    let (Some(spin), Some(button)) = (spin.upgrade(), button.upgrade()) else {
-                        return;
+                    let Some(spin) = spin.upgrade() else { return };
+                    let color = match &button {
+                        Some(weak) => match weak.upgrade() {
+                            Some(button) => Some(widgets::rgba_hex(&button.rgba())),
+                            None => return,
+                        },
+                        None => None,
                     };
                     let value = (spin.value() / f64::from(step)).round() as i64 * i64::from(step);
                     let edit = Edit::Dpi {
                         stage: stage.into(),
                         dpi: value,
-                        color: Some(widgets::rgba_hex(&button.rgba())),
+                        color,
                     };
                     this.edit_mouse_setting(&dev, |pending, _, s| {
                         pending.edit_other(s, &format!("dpi_{stage}"), edit)
@@ -90,8 +101,10 @@ impl Window {
             };
             let on_value = edit.clone();
             spin.connect_value_notify(move |_| on_value());
-            button.connect_rgba_notify(move |_| edit());
-            spin.add_suffix(&button);
+            if let Some(button) = button {
+                button.connect_rgba_notify(move |_| edit());
+                spin.add_suffix(&button);
+            }
             group.add(&spin);
         }
         let stages: Vec<String> = (1..=dpi.stages).map(|n| format!("Stage {n}")).collect();

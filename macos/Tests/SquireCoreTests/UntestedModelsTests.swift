@@ -61,4 +61,25 @@ import Testing
         #expect(other.activeStage == 4 && other.stageCount == nil, "no stage count write for this model")
         #expect(SettingsEditing.editDPIStages(OtherEdits(), s, active: 4, caps: UI.mouse).stageCount == 4)
     }
+
+    /// A mouse whose DPI stages have no colour (Gladius III Wireless): a stage is edited by its value alone, and
+    /// the change carries no colour.
+    @Test func aMouseWithoutStageColours() throws {
+        let id = "gladius-iii-wireless"
+        let model = try #require(UI.models.model(id: id))
+        let caps = try #require(MouseCapabilities(model: model, options: UI.options(id)))
+        #expect(!caps.dpi.colors && UI.mouse.dpi.colors)
+        #expect(caps.sensor.tuningDegrees.isEmpty, "no angle tuning")
+
+        var s = UI.mouseSettings
+        s.dpiColors = []
+        #expect(SettingsEditing.canEditDPI(s, stage: 1, colors: false))
+        #expect(!SettingsEditing.canEditDPI(s, stage: 1), "a model with colours needs the colour read")
+        let other = SettingsEditing.edit(OtherEdits(), s, caps: caps) { $0.dpi[1] = DPIStage(dpi: 1600, color: nil) }
+        let changes = SettingsEditing.changes(s, pending: [:], other: other, caps: caps)
+        #expect(changes == [.dpi(stage: 1, DPIStage(dpi: 1600, color: nil))])
+        let after = changes[0].applied(to: s, caps: caps)
+        #expect(after.dpiXY[0] == [1600, 1600] && after.dpiColors.isEmpty)
+        #expect(changes[0].matches(after, caps: caps))
+    }
 }

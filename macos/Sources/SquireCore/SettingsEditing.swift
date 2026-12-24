@@ -118,9 +118,9 @@ public enum SettingsEditing {
         if let degrees = other.angleTuning { p.angleTuning = degrees }
         if let value = other.liftoff { p.liftoff = value }
         if let hz = other.polling { p.pollingHz = hz }
-        for (stage, value) in other.dpi where stage - 1 < p.dpiXY.count && stage - 1 < p.dpiColors.count {
+        for (stage, value) in other.dpi where stage - 1 < p.dpiXY.count {
             p.dpiXY[stage - 1] = [value.dpi, value.dpi]
-            p.dpiColors[stage - 1] = value.color
+            if let color = value.color, stage - 1 < p.dpiColors.count { p.dpiColors[stage - 1] = color }
             if stage - 1 < p.dpi.count { p.dpi[stage - 1] = value.dpi }
         }
         if let stage = other.activeStage { p.dpiStage = stage }
@@ -157,10 +157,11 @@ public enum SettingsEditing {
         return o
     }
 
-    /// A stage with separate X/Y values is shown only: the write sets both alike.
-    public static func canEditDPI(_ s: MouseSettings, stage: Int) -> Bool {
+    /// A stage with separate X/Y values is shown only: the write sets both alike. On a model with stage colours
+    /// (`colors`) the stage's colour must have been read too.
+    public static func canEditDPI(_ s: MouseSettings, stage: Int, colors: Bool = true) -> Bool {
         let i = stage - 1
-        return i < s.dpiXY.count && i < s.dpiColors.count && s.dpiXY[i][0] == s.dpiXY[i][1]
+        return i < s.dpiXY.count && (!colors || i < s.dpiColors.count) && s.dpiXY[i][0] == s.dpiXY[i][1]
     }
 
     /// Active stage or stage count; they stay consistent (a stage beyond the count raises the count, a count below

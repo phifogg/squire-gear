@@ -5,6 +5,8 @@
 //! `angle_snapping` and `angle_tuning`:
 //! - snapping: `<prefix> <field> 00 <0|1>`, 5 bytes;
 //! - tuning: `<prefix> <field> 00 <lo> <hi>`, 6 bytes, a signed little-endian value from min to max in steps.
+//!
+//! A model without angle tuning has neither the `angle_tuning` command nor its offset and range.
 
 use serde::Deserialize;
 use serde_json::json;
@@ -24,7 +26,8 @@ const TUNING: &str = "angle_tuning";
 #[serde(deny_unknown_fields)]
 pub struct SensorParams {
     offsets: SensorOffsets,
-    angle_tuning: Tuning,
+    /// absent on a model without angle tuning
+    angle_tuning: Option<Tuning>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -32,7 +35,7 @@ pub struct SensorParams {
 struct SensorOffsets {
     debounce: usize,
     angle_snapping: usize,
-    angle_tuning: usize,
+    angle_tuning: Option<usize>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -48,7 +51,9 @@ pub struct Sensor {
     prefixes: Vec<Vec<u8>>,
     write_prefix: Vec<u8>,
     snapping_field: u8,
-    tuning_field: u8,
+    /// `None`: the model has no angle tuning
+    tuning_field: Option<u8>,
+    /// empty without angle tuning
     tuning_degrees: Vec<i32>,
     offsets: SensorOffsets,
     confirmed: Confirmed,
@@ -57,14 +62,24 @@ pub struct Sensor {
 impl Sensor {
     /// Builds the capability from its parameters and the device's commands.
     pub(crate) fn new(params: &SensorParams, device: &Device, confirmed: Confirmed) -> Result<Self, Refused> {
-        let t = &params.angle_tuning;
-        let step = usize::try_from(t.step).map_err(|_| Refused("sensor: angle tuning step below 1".into()))?;
+        let tuning_degrees = match &params.angle_tuning {
+            Some(t) => {
+                let step = usize::try_from(t.step).map_err(|_| Refused("sensor: angle tuning step below 1".into()))?;
+                (t.min..=t.max).step_by(step.max(1)).collect()
+            }
+            None => Vec::new(),
+        };
+        let tuning = params.angle_tuning.is_some();
         Ok(Sensor {
-            prefixes: prefixes_of(device, &[SNAPPING, TUNING])?,
+            prefixes: if tuning {
+                prefixes_of(device, &[SNAPPING, TUNING])?
+            } else {
+                prefixes_of(device, &[SNAPPING])?
+            },
             write_prefix: one_prefix(device, SNAPPING)?[..2].to_vec(),
             snapping_field: field_byte(device, SNAPPING)?,
-            tuning_field: field_byte(device, TUNING)?,
-            tuning_degrees: (t.min..=t.max).step_by(step.max(1)).collect(),
+            tuning_field: tuning.then(|| field_byte(device, TUNING)).transpose()?,
+            tuning_degrees,
             offsets: params.offsets.clone(),
             confirmed,
         })
@@ -84,14 +99,27 @@ impl Sensor {
 
     /// Angle tuning in degrees.
     pub fn tuning_command(&self, degrees: i64) -> Result<Vec<u8>, Refused> {
+        let Some(field) = self.tuning_field else {
+            return Err(Refused("this model has no angle tuning".into()));
+        };
         let value = i32::try_from(degrees)
             .ok()
             .filter(|d| self.tuning_degrees.contains(d))
-            .ok_or_else(|| Refused(format!("angle tuning {degrees}° is not one of -20..20 in steps of 5")))?;
+            .ok_or_else(|| Refused(format!("angle tuning {degrees}° is not one of {}", self.tuning_text())))?;
         let mut command = self.write_prefix.clone();
-        command.extend([self.tuning_field, 0x00]);
+        command.extend([field, 0x00]);
         command.extend((value as i16).to_le_bytes());
         self.confirmed.checked(command.clone(), self.allows(&command))
+    }
+
+    /// The model's tuning values as text: `-20..20 in steps of 5`.
+    fn tuning_text(&self) -> String {
+        let d = &self.tuning_degrees;
+        match (d.first(), d.last()) {
+            (Some(lo), Some(hi)) if d.len() > 1 => format!("{lo}..{hi} in steps of {}", d[1] - d[0]),
+            (Some(only), _) => only.to_string(),
+            _ => "none".into(),
+        }
     }
 
     /// Set angle snapping; the read-back must show it.
@@ -127,7 +155,7 @@ impl Capability for Sensor {
     fn allows(&self, command: &[u8]) -> bool {
         match command {
             [_, _, field, 0x00, on] if *field == self.snapping_field => *on <= 1,
-            [_, _, field, 0x00, lo, hi] if *field == self.tuning_field => {
+            [_, _, field, 0x00, lo, hi] if Some(*field) == self.tuning_field => {
                 self.tuning_degrees.contains(&i32::from(i16::from_le_bytes([*lo, *hi])))
             }
             _ => false,
@@ -144,6 +172,6 @@ impl Capability for Sensor {
         m.debounce_index = Some(debounce);
         m.debounce_ms = (1..=7).contains(&debounce).then(|| 4 + 4 * debounce);
         m.angle_snapping = Some(p[o.angle_snapping] == 1);
-        m.angle_tuning = Some(i32::from(u16_at(p, o.angle_tuning) as i16));
+        m.angle_tuning = o.angle_tuning.map(|at| i32::from(u16_at(p, at) as i16));
     }
 }
