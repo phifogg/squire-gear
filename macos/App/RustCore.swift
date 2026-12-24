@@ -96,6 +96,13 @@ enum RustCore {
         return order.compactMap { id in merged.first { $0.device == id } }
     }
 
+    /// The models the menu bar shows for these readings, in devices.json order: those found, and the first model
+    /// of a kind with none found (the core's rule, as the Linux and Windows trays). Without the core: none.
+    static func shownModels(_ batteries: [Battery]) -> [DeviceModel] {
+        guard let core else { return [] }
+        return core.shownModels(batteries: batteries.map(BatteryReading.init)).compactMap { models.model(id: $0) }
+    }
+
     /// The low-battery notices of one poll and the devices notified from now on.
     static func lowBattery(_ batteries: [Battery], notified: Set<String>) -> (notices: [LowBatteryNotice], notified: Set<String>) {
         let check = SquireCore_lowBattery(batteries.map(BatteryReading.init), notified.sorted())

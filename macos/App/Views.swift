@@ -30,8 +30,9 @@ struct MenuBarLabel: View {
 
     private var percentages: some View {
         HStack(spacing: 8) {
-            // one part per model in devices.json order ("–" while it is not found), like the Linux tray label
-            ForEach(RustCore.models.devices, id: \.id) { model in
+            // one part per model shown: those found, and the first of a kind with none found ("–"), like the
+            // Linux tray label
+            ForEach(RustCore.shownModels(store.batteries), id: \.id) { model in
                 part(model.batteryKind == .keyboard ? "keyboard" : "computermouse",
                      store.batteries.first { $0.device == model.id })
             }
