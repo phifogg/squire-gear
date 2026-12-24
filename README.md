@@ -92,7 +92,7 @@ keyboards show their battery level only.
 | ROG Strix Scope II 96 RX Wireless | keyboard | battery level |
 
 `squire --models` lists them. If you own one, please tell us what works: **Report…** on the device's page in the
-settings window (Linux, Windows) or `squire --report` fills in a GitHub issue with what Squire read and how its
+settings window or `squire --report` fills in a GitHub issue with what Squire read and how its
 writes read back on your computer (kept in `device-report.json` in Squire's state folder). Squire sends nothing:
 you check the report and submit it on github.com. A report moves the model, or the features that work, to the
 tested list.
