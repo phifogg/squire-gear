@@ -21,8 +21,9 @@
 
   <description>
     <p>
-      Squire shows battery level and charging state of the ASUS ROG Falchion RX Low Profile keyboard and the
-      ASUS ROG Keris II Origin mouse, through the ROG Omni receiver, the USB cable or Bluetooth.
+      Squire shows battery level and charging state of ASUS ROG keyboards and mice, through the ROG Omni
+      receiver, the USB cable or Bluetooth. Tested with the Falchion RX Low Profile keyboard and the Keris II Origin
+      mouse; Keris, Harpe, Gladius and Strix Impact mice and Azoth and Strix Scope keyboards are untested.
     </p>
     <p>
       The battery display only reads. The settings window changes the mouse's lights, DPI, sensor and power
@@ -39,6 +40,18 @@
     <modalias>usb:v0B05p1ACE*</modalias>
     <modalias>usb:v0B05p1B04*</modalias>
     <modalias>usb:v0B05p1C0C*</modalias>
+    <modalias>usb:v0B05p1D4C*</modalias>
+    <modalias>usb:v0B05p1B16*</modalias>
+    <modalias>usb:v0B05p1B63*</modalias>
+    <modalias>usb:v0B05p1A92*</modalias>
+    <modalias>usb:v0B05p1B67*</modalias>
+    <modalias>usb:v0B05p1A70*</modalias>
+    <modalias>usb:v0B05p1A66*</modalias>
+    <modalias>usb:v0B05p1A83*</modalias>
+    <modalias>usb:v0B05p1B3F*</modalias>
+    <modalias>usb:v0B05p1CEF*</modalias>
+    <modalias>usb:v0B05p1AAE*</modalias>
+    <modalias>usb:v0B05p1B78*</modalias>
   </provides>
   <categories>
     <category>Utility</category>

@@ -1,9 +1,10 @@
 Squire for Windows
 ==================
 
-Battery level of ASUS ROG keyboards and mice in the Windows tray, and a window for their lights and settings: the
-ROG Falchion RX Low Profile and the ROG Keris II Origin, via the ROG Omni receiver or the cable (over Bluetooth
-the battery level only).
+Battery level of ASUS ROG keyboards and mice in the Windows tray, and a window for their lights and settings,
+via the ROG Omni receiver or the cable (over Bluetooth the battery level only). Tested with the ROG Falchion RX
+Low Profile and the ROG Keris II Origin; Keris, Harpe, Gladius and Strix Impact mice and Azoth and Strix Scope
+keyboards are untested (see Devices on the web page).
 https://github.com/phifogg/squire-gear
 
 Files

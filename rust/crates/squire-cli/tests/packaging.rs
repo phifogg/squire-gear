@@ -392,3 +392,33 @@ fn readme_lists_every_model_by_status() {
     let names: Vec<String> = untested.iter().map(|d| d.name().to_owned()).collect();
     assert_eq!(tables[1], names, "untested rows in devices.json's order");
 }
+
+/// Every cable route in devices.json (tested or untested): a udev line for its pid and interface, so the cable works
+/// without root, and a modalias in the metainfo, so App Center offers Squire for that device.
+#[test]
+fn every_cable_route_has_a_udev_rule_and_a_modalias() {
+    let devices: serde_json::Value = serde_json::from_str(&read("devices.json")).expect("devices.json");
+    let rules = read("linux/70-squire-gear.rules");
+    let metainfo = read("linux/packaging/io.github.phifogg.Squire.metainfo.xml");
+    let mut checked = 0;
+    for model in devices["devices"].as_array().expect("devices") {
+        for route in model["routes"].as_array().expect("routes") {
+            if route["connection"] != "wired" {
+                continue;
+            }
+            let pid = route["pid"].as_str().expect("pid");
+            let interface = route["interface"].as_u64().expect("interface");
+            let rule = format!(
+                "ENV{{ID_MODEL_ID}}==\"{pid}\", ENV{{ID_USB_INTERFACE_NUM}}==\"{interface:02}\", TAG+=\"uaccess\""
+            );
+            assert!(
+                rules.contains(&rule),
+                "70-squire-gear.rules lacks {pid} interface {interface}"
+            );
+            let alias = format!("<modalias>usb:v0B05p{}*</modalias>", pid.to_uppercase());
+            assert!(metainfo.contains(&alias), "metainfo lacks {alias}");
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 14, "cable routes in devices.json");
+}
