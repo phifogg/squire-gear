@@ -164,14 +164,8 @@
         "power"
       ],
       "firmware_source": true,
-      "untested": [
-        "led_zones",
-        "dpi",
-        "polling",
-        "sensor",
-        "power"
-      ],
-      "source": "g-helper"
+      "untested": [],
+      "source": null
     },
     {
       "id": "gladius-iii-aimpoint",
