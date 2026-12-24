@@ -10,7 +10,7 @@ use squire_core::settings::{Led, MouseSettings, Settings};
 
 use super::mouse_logic::{self as logic, MouseCaps, Pending};
 use super::{MousePage, Page};
-use crate::drawings::{self, mouse as drawing};
+use crate::drawings::mouse as drawing;
 use crate::widgets::{self, texture, value_row};
 use crate::window::Window;
 
@@ -62,25 +62,26 @@ impl Window {
             )
         };
         let title = widgets::stage_title(&shown.settings.name, shown.battery.as_ref());
-        if self.options.plain || !drawings::has_drawing(&shown.device) {
+        let art = drawing::layout(&shown.device).filter(|_| !self.options.plain);
+        let (Some(art), Some(svg)) = (art, drawing::svg(&shown.device, &preview)) else {
             let cards: Vec<gtk::Button> = caps
                 .page_zones()
                 .iter()
                 .map(|(zone, t)| self.mouse_card(shown, zone, t, 190))
                 .collect();
             return widgets::plain_stage(&title, &cards, drawing::STAGE_W);
-        }
+        };
         let fixed = gtk::Fixed::new();
         fixed.set_size_request(drawing::STAGE_W, drawing::STAGE_H);
         fixed.put(&title, 32.0, 24.0);
-        let (x, y, w, h) = drawing::DRAWING;
-        let picture = gtk::Picture::for_paintable(&texture(&drawing::mouse_svg(&preview)));
+        let (x, y, w, h) = art.drawing;
+        let picture = gtk::Picture::for_paintable(&texture(&svg));
         picture.set_size_request(w, h);
         picture.set_can_shrink(true);
-        picture.set_alternative_text(Some("Top view of the mouse with its three light zones"));
+        picture.set_alternative_text(Some(art.alt));
         fixed.put(&picture, f64::from(x), f64::from(y));
         self.live.borrow_mut().drawing = Some(picture);
-        for (zone, lx, ly, lw) in drawing::LINES {
+        for &(zone, lx, ly, lw) in art.lines {
             let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             line.add_css_class("squire-line");
             if zone == selected {
@@ -89,7 +90,7 @@ impl Window {
             line.set_size_request(lw, 1);
             fixed.put(&line, f64::from(lx), f64::from(ly));
         }
-        for (zone, hx, hy, hw, hh) in drawing::HOTSPOTS {
+        for &(zone, hx, hy, hw, hh) in art.hotspots {
             let spot = gtk::Button::builder().tooltip_text(logic::zone_title(zone)).build();
             spot.add_css_class("squire-hotspot");
             if zone == selected {
@@ -101,11 +102,12 @@ impl Window {
             spot.connect_clicked(move |_| this.select_mouse_zone(&device, zone));
             fixed.put(&spot, f64::from(hx), f64::from(hy));
         }
-        for (zone, cx, cy) in drawing::CALLOUTS {
+        for &(zone, cx, cy) in art.callouts {
             let card = self.mouse_card(shown, zone, &logic::card_title(zone), 150);
             fixed.put(&card, f64::from(cx), f64::from(cy));
         }
-        let chips: Vec<gtk::Button> = drawing::CHIPS
+        let chips: Vec<gtk::Button> = art
+            .chips
             .iter()
             .map(|zone| self.mouse_card(shown, zone, &logic::card_title(zone), 190))
             .collect();
@@ -202,8 +204,8 @@ impl Window {
         };
         let preview = page.pending.preview(&page.caps, s);
         let live = self.live.borrow();
-        if let Some(picture) = &live.drawing {
-            picture.set_paintable(Some(&texture(&drawing::mouse_svg(&preview))));
+        if let (Some(picture), Some(svg)) = (&live.drawing, drawing::svg(device, &preview)) {
+            picture.set_paintable(Some(&texture(&svg)));
         }
         for (zone, label) in &live.value_labels {
             label.set_label(&logic::zone_summary(&page.caps, &preview, zone));
