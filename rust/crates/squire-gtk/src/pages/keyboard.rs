@@ -1,7 +1,7 @@
 //! The keyboard page: the drawing (one lighting hotspot over the keys, or click / drag painting for per-key colours)
 //! with the Lighting card above it, the Profile / Layout / Power cards below and, on the right, the editor of the
-//! selected card (kb_lighting with per_key, kb_power) or the values read. A model without a drawing gets the plain
-//! stage.
+//! selected card (kb_lighting with per_key, kb_power) or the values read. A controller's page is this one with a
+//! still picture and its Power card below. A model without a drawing gets the plain stage.
 
 use std::rc::Rc;
 
@@ -12,7 +12,7 @@ use squire_core::settings::{KeyboardSettings, Settings};
 
 use super::keyboard_logic::{self as logic, Keys};
 use super::{KeyboardPage, Page};
-use crate::drawings::{self, keyboard as drawing, mouse::STAGE_H, mouse::STAGE_W};
+use crate::drawings::{self, gamepad, keyboard as drawing, mouse::STAGE_H, mouse::STAGE_W};
 use crate::widgets::{self, texture, value_row};
 use crate::window::Window;
 
@@ -84,6 +84,9 @@ impl Window {
     }
 
     fn keyboard_svg(&self, device: &str, k: &KeyboardSettings) -> Option<String> {
+        if let Some(svg) = drawings::gamepad::svg(device) {
+            return Some(svg); // a still picture: nothing on it changes with an edit
+        }
         let page = self.keyboard_page(device)?;
         let (preview, light) = logic::preview(k, &page.pending, page.known.as_ref());
         let keys = logic::shown_keys(&page.pending, page.keys_active.as_ref(), page.per_key_mode());
@@ -108,6 +111,23 @@ impl Window {
         let fixed = gtk::Fixed::new();
         fixed.set_size_request(STAGE_W, STAGE_H);
         fixed.put(&title, 32.0, 24.0);
+        if let Some(svg) = drawings::gamepad::svg(&shown.device) {
+            // a controller: the picture, its settings as cards below
+            let picture = gtk::Picture::for_paintable(&texture(&svg));
+            picture.set_size_request(gamepad::GP_W, gamepad::GP_H);
+            picture.set_can_shrink(true);
+            picture.set_alternative_text(Some(gamepad::ALT));
+            fixed.put(
+                &picture,
+                f64::from((STAGE_W - gamepad::GP_W) / 2),
+                f64::from(gamepad::GP_Y),
+            );
+            self.live.borrow_mut().drawing = Some(picture);
+            let cards: Vec<gtk::Button> = zones.iter().map(|z| self.keyboard_card(shown, z, 190)).collect();
+            let row = widgets::chip_row("Pick a setting:", &cards, STAGE_W - 64);
+            fixed.put(&row, 32.0, 520.0);
+            return fixed.upcast();
+        }
         let (x, y) = (f64::from((STAGE_W - drawing::KB_W) / 2), 230.0);
         let svg = self.keyboard_svg(&shown.device, &shown.settings).unwrap_or_default();
         let picture = gtk::Picture::for_paintable(&texture(&svg));

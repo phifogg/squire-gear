@@ -52,6 +52,8 @@ impl PowerParams {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Keep {
+    /// Its key in the change's values (`full_charge_light`).
+    name: String,
     offset: usize,
     #[serde(deserialize_with = "hex::de_bytes")]
     values: Vec<u8>,
@@ -169,6 +171,20 @@ impl Power {
         &self.warning_levels
     }
 
+    /// Whether `reply` (the `read`'s reply, from the echoed command on) holds a delay code and a warning level the
+    /// model offers: only then can a window write both back.
+    pub fn writable(&self, reply: &[u8]) -> bool {
+        let code = reply.get(self.offset).copied();
+        let level = reply.get(self.warning_offset).copied();
+        code.is_some_and(|c| delay_of(&self.delays, c).is_some())
+            && level.is_some_and(|l| self.warning_levels.contains(&l))
+    }
+
+    /// The read the values come from (`battery`).
+    pub fn read(&self) -> &str {
+        &self.read
+    }
+
     /// The write for a delay (`None` = never) and a warning level; refused for values the model does not offer,
     /// and for a layout that keeps a byte (its write needs the value read: [`Power::change`]).
     pub fn command(&self, minutes: Option<i64>, low_warning: i64) -> Result<Vec<u8>, Refused> {
@@ -208,21 +224,24 @@ impl Power {
         self.confirmed.checked(command.clone(), self.allows(&command))
     }
 
-    /// The edited values as a model's settings show them; with a kept byte also that byte (`kept`, from the
-    /// read's raw reply).
+    /// The edited values as a model's settings show them; with a kept byte also that byte (under its name, from
+    /// the read's raw reply).
     fn extract(&self) -> Extract {
-        let (read, keep) = (self.read.clone(), self.keep.as_ref().map(|k| k.offset));
+        let (read, keep) = (
+            self.read.clone(),
+            self.keep.as_ref().map(|k| (k.name.clone(), k.offset)),
+        );
         Arc::new(move |s| match s {
             Settings::Mouse(m) => json!({"power_off_minutes": m.power_off_minutes, "low_warning": m.low_warning}),
             Settings::Keyboard(k) => {
                 let mut value = json!({"sleep_minutes": k.sleep_minutes, "low_warning": k.low_warning});
-                if let Some(offset) = keep {
+                if let Some((name, offset)) = &keep {
                     let byte = s
                         .raw()
                         .get(&read)
                         .and_then(|r| hex::parse(r))
-                        .and_then(|r| r.get(offset).copied());
-                    value["kept"] = byte.map_or(Value::Null, |b| json!(b));
+                        .and_then(|r| r.get(*offset).copied());
+                    value[name.as_str()] = byte.map_or(Value::Null, |b| json!(b));
                 }
                 value
             }
@@ -245,9 +264,11 @@ impl Power {
         }
         let me = self.clone_for_build();
         let wanted = delay("sleep_minutes");
+        let name = self.keep.as_ref().map(|k| k.name.clone()).unwrap_or_default();
+        let key = name.clone();
         Ok(Change::new(
             Arc::new(move |before: &Value| {
-                let kept = before["kept"]
+                let kept = before[key.as_str()]
                     .as_u64()
                     .and_then(|b| u8::try_from(b).ok())
                     .ok_or_else(|| Refused("power: the byte to keep was not read".into()))?;
@@ -257,8 +278,8 @@ impl Power {
             self.extract(),
             Arc::new(move |after, before| {
                 let mut w = wanted.clone();
-                w["kept"] = before["kept"].clone();
-                !before["kept"].is_null() && *after == w
+                w[name.as_str()] = before[name.as_str()].clone();
+                !before[name.as_str()].is_null() && *after == w
             }),
         ))
     }

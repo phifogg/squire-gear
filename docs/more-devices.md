@@ -134,8 +134,10 @@ Gear Link (gearlink.asus.com, bundle `view/7314` 1.00.34, read 2026-12-24; facts
   (the GC701 has a 5-byte layout: `<sleep> 00 <low %> 00 <light>`), then the page saves the profile 500 ms after
   the last change with `makeCommand(82, 1, 0)` = `52 01 00 00` (the gamepad's save, not the mouse's 50 03).
   Options: sleep 1/2/3/5/10 min / never (codes 00..04, ff: the mice' table), low battery never (0) / 10..50 %;
-  defaults 20 %, 3 min; the light is sent as read. In Squire since 2026-12-24 (approved, untested; the power
-  capability with devices.json `layout`, `keep` and `save`; CLI only). Polling: read `12 07 00 00` [4], write
+  defaults 20 %, 3 min; the light is sent as read. In Squire since 2026-12-24 (the power capability with
+  devices.json `layout`, `keep` and `save`); confirmed by #101 the same day (5 min + 30 %, back to 3 min + 20 %,
+  saved; Gear Link showed each change; protocol.json `user_reports.raikiri-ii.writes`). The settings windows edit
+  it on the controller's Power card. Polling: read `12 07 00 00` [4], write
   `51 0d 00 00 <index>`. Not for now.
 
 Squire side: `kind: "gamepad"` (icons on all three platforms, wording), battery + low-battery warning, a status

@@ -62,20 +62,44 @@ import Testing
         #expect(SettingsEditing.editDPIStages(OtherEdits(), s, active: 4, caps: UI.mouse).stageCount == 4)
     }
 
-    /// A game controller (Raikiri II): from Gear Link's web page, the battery read confirmed (#101), its power
-    /// write untested (command line only); the window calls it "controller", shows its status page and keeps its
-    /// reading (a gamepad battery used to be dropped as an unknown kind).
-    @Test func aBatteryOnlyGamepad() throws {
+    /// A game controller (Raikiri II): from Gear Link's web page, every command confirmed (#101), so no banner; the
+    /// window calls it "controller" and keeps its reading (a gamepad battery used to be dropped as an unknown kind).
+    @Test func aGamepad() throws {
         let model = try #require(UI.models.model(id: "raikiri-ii"))
         #expect(model.batteryKind == .gamepad && model.capabilities == ["battery", "power"] && model.noun == "controller")
         #expect(KeyboardZone.zones(model).isEmpty)
-        #expect(try #require(DeviceNotes.untestedBanner(model)).contains("come from ASUS Gear Link's web page."))
-        #expect(DeviceNotes.batteryOnly(model).text.hasPrefix("Squire reads this controller's battery"))
+        #expect(DeviceNotes.untestedBanner(model) == nil)
         #expect(Battery.Kind.gamepad.symbol == "gamecontroller")
         let json = #"{"device": "raikiri-ii", "kind": "gamepad", "name": "ROG Raikiri II Xbox Wireless", "#
             + #""connection": "dongle", "percent": 55, "status": "ok"}"#
         let b = try JSONDecoder().decode(Battery.self, from: Data(json.utf8))
         #expect(b.kind == .gamepad && b.percent == 55)
+    }
+
+    /// The controller's page: sleep and warning are one write (the core's `power` edit), pending together and
+    /// dropped once both are back to what the controller has; same as squire-ui's keyboard_logic.rs.
+    @Test func aControllerWritesSleepAndWarningTogether() throws {
+        let model = try #require(UI.models.model(id: "raikiri-ii"))
+        let caps = try #require(ControllerCapabilities(model: model, options: UI.options("raikiri-ii")))
+        #expect(caps.sleepMinutes == [1, 2, 3, 5, 10, nil])
+        #expect(caps.warningChoices == [10, 20, 30, 40, 50, 0])
+        #expect(ControllerCapabilities(model: try #require(UI.models.model(id: "keris-ii-origin")),
+                                       options: UI.options("keris-ii-origin")) == nil, "a mouse is no controller")
+        var k = KeyboardSettings(status: .ok)
+        k.sleepMinutes = 3
+        k.lowWarning = 20
+        #expect(ControllerEditing.canEdit(k, caps: caps))
+        var p = ControllerEditing.editSleep(k, nil, 5)
+        p = ControllerEditing.editWarning(k, p, 30)
+        #expect(p == ControllerPower(minutes: 5, warning: 30))
+        #expect(ControllerEditing.preview(k, p).lowWarning == 30)
+        #expect(ControllerEditing.applyStatus(p).hasPrefix("Not sent yet: Sleep and low-battery warning. Apply writes it to the controller"))
+        #expect(ControllerEditing.applyStatus(nil).hasPrefix("Showing the values read from the controller"))
+        p = ControllerEditing.editSleep(k, p, 3)
+        #expect(ControllerEditing.editWarning(k, p, 20) == nil, "back to what the controller has")
+        #expect(ControllerEditing.editSleep(k, nil, nil) == ControllerPower(minutes: nil, warning: 20), "never sleep")
+        k.lowWarning = 25
+        #expect(!ControllerEditing.canEdit(k, caps: caps), "not a level Gear Link offers")
     }
 
     /// A mouse on its own USB dongle: the core says "dongle", the window says "USB receiver".

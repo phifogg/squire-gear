@@ -780,8 +780,8 @@ fn change_mouse(page: &mut MousePage, s: &MouseSettings, change: Change) {
 
 fn change_keyboard(page: &mut KeyboardPage, k: &KeyboardSettings, change: Change) {
     match change {
-        Change::Sleep(minutes) => page.pending.edit_sleep(k, minutes),
-        Change::Warning(percent) => page.pending.edit_warning(k, percent),
+        Change::Sleep(minutes) => page.edit_sleep(k, minutes),
+        Change::Warning(percent) => page.edit_warning(k, percent),
         Change::Effect(e) if e == PER_KEY => page.start_per_key(k),
         Change::Effect(effect) => page.choose_effect(k, &effect),
         Change::Percent(Field::Light, percent) => page.edit_light(k, |l| l.brightness = percent),

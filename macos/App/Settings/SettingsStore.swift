@@ -7,6 +7,8 @@ import SquireCore
 enum DevicePage {
     case mouse(MousePageState)
     case keyboard(KeyboardPageState)
+    /// A game controller: its sleep and low-battery warning.
+    case controller(ControllerPageState)
     /// A model whose settings Squire does not know: its battery level only (a status page, nothing to apply).
     case batteryOnly(DeviceModel)
 
@@ -14,6 +16,7 @@ enum DevicePage {
         switch self {
         case .mouse(let page): return page.model
         case .keyboard(let page): return page.model
+        case .controller(let page): return page.model
         case .batteryOnly(let model): return model
         }
     }
@@ -22,6 +25,7 @@ enum DevicePage {
         switch self {
         case .mouse(let page): return page.settings?.status
         case .keyboard(let page): return page.settings?.status
+        case .controller(let page): return page.settings?.status
         case .batteryOnly: return nil
         }
     }
@@ -29,6 +33,7 @@ enum DevicePage {
         switch self {
         case .mouse: return .mouse
         case .keyboard: return .keyboard
+        case .controller: return .gamepad
         case .batteryOnly(let model): return model.batteryKind ?? .keyboard
         }
     }
@@ -37,6 +42,7 @@ enum DevicePage {
         switch self {
         case .mouse(let page): return page.settings.flatMap { try? JSONEncoder().encode($0) }
         case .keyboard(let page): return page.settings.flatMap { try? JSONEncoder().encode($0) }
+        case .controller(let page): return page.settings.flatMap { try? JSONEncoder().encode($0) }
         case .batteryOnly: return nil
         }
     }
@@ -75,6 +81,7 @@ final class SettingsStore: ObservableObject {
         switch pages[model] {
         case .mouse(let p): return p.settings?.firmware
         case .keyboard(let p): return p.settings?.firmware
+        case .controller(let p): return p.settings?.firmware
         case .batteryOnly, nil: return nil
         }
     }
@@ -102,6 +109,8 @@ final class SettingsStore: ObservableObject {
                 pages[model.id] = .mouse(MousePageState(caps: caps))
             } else if let caps = RustCore.keyboards[model.id] {
                 pages[model.id] = .keyboard(KeyboardPageState(caps: caps))
+            } else if let caps = RustCore.controllers[model.id] {
+                pages[model.id] = .controller(ControllerPageState(caps: caps))
             } else if model.batteryKind != nil {
                 pages[model.id] = .batteryOnly(model)
             }
@@ -114,6 +123,7 @@ final class SettingsStore: ObservableObject {
             switch page {
             case .mouse(let p): changes = p.objectWillChange
             case .keyboard(let p): changes = p.objectWillChange
+            case .controller(let p): changes = p.objectWillChange
             case .batteryOnly: continue
             }
             forwarding.append(changes.sink { [weak self] in self?.objectWillChange.send() })
@@ -158,6 +168,7 @@ final class SettingsStore: ObservableObject {
             switch pages[id] {
             case .mouse: return (id, .mouse)
             case .keyboard: return (id, .keyboard)
+            case .controller: return (id, .gamepad)
             case .batteryOnly, nil: return nil
             }
         }
@@ -165,6 +176,7 @@ final class SettingsStore: ObservableObject {
             var batteries: [Battery] = []
             var mice: [String: MouseSettings] = [:]
             var keyboards: [String: KeyboardSettings] = [:]
+            var controllers: [String: KeyboardSettings] = [:]
             if demo {
                 let data = RustCore.demo()
                 batteries = data?.batteries ?? []
@@ -179,7 +191,9 @@ final class SettingsStore: ObservableObject {
                     case .keyboard:
                         keyboards[id] = json.flatMap { try? JSONDecoder().decode(KeyboardSettings.self, from: $0) }
                             ?? KeyboardSettings(status: missing)
-                    case .gamepad: break   // battery only: never in kinds
+                    case .gamepad:
+                        controllers[id] = json.flatMap { try? JSONDecoder().decode(KeyboardSettings.self, from: $0) }
+                            ?? KeyboardSettings(status: missing)
                     }
                 }
             } else {
@@ -189,15 +203,18 @@ final class SettingsStore: ObservableObject {
                     switch kind {
                     case .mouse: mice[id] = MousePageState.read(id)
                     case .keyboard: keyboards[id] = KeyboardPageState.read(id)
-                    case .gamepad: break   // battery only: never in kinds
+                    case .gamepad: controllers[id] = ControllerPageState.read(id)
                     }
                 }
             }
-            DispatchQueue.main.async { self.loaded(batteries, mice: mice, keyboards: keyboards) }
+            DispatchQueue.main.async {
+                self.loaded(batteries, mice: mice, keyboards: keyboards, controllers: controllers)
+            }
         }
     }
 
-    private func loaded(_ batteries: [Battery], mice: [String: MouseSettings], keyboards: [String: KeyboardSettings]) {
+    private func loaded(_ batteries: [Battery], mice: [String: MouseSettings], keyboards: [String: KeyboardSettings],
+                        controllers: [String: KeyboardSettings]) {
         loading = false
         hasRead = true
         // Over Bluetooth only the menu bar's reading exists (no settings): show that level in the sidebar.
@@ -208,6 +225,7 @@ final class SettingsStore: ObservableObject {
             switch page {
             case .mouse(let p): if let s = mice[id] { p.load(s, battery: self.batteries[id]) }
             case .keyboard(let p): if let k = keyboards[id] { p.load(k, battery: self.batteries[id], demo: demo) }
+            case .controller(let p): if let k = controllers[id] { p.load(k, battery: self.batteries[id]) }
             case .batteryOnly: break
             }
         }
@@ -220,6 +238,7 @@ final class SettingsStore: ObservableObject {
         switch page {
         case .mouse(let p): return p.isDirty
         case .keyboard(let p): return p.isDirty
+        case .controller(let p): return p.isDirty
         case .batteryOnly, nil: return false
         }
     }
@@ -229,6 +248,7 @@ final class SettingsStore: ObservableObject {
         switch page {
         case .mouse(let p): return p.applyStatus
         case .keyboard(let p): return p.applyStatus
+        case .controller(let p): return p.applyStatus
         case .batteryOnly, nil: return ""
         }
     }
@@ -237,6 +257,7 @@ final class SettingsStore: ObservableObject {
         switch page {
         case .mouse(let p): return p.plannedPackets
         case .keyboard(let p): return p.plannedPackets
+        case .controller(let p): return p.plannedPackets
         case .batteryOnly, nil: return []
         }
     }
@@ -245,6 +266,7 @@ final class SettingsStore: ObservableObject {
         switch page {
         case .mouse(let p): p.revert()
         case .keyboard(let p): p.revert()
+        case .controller(let p): p.revert()
         case .batteryOnly, nil: break
         }
     }
@@ -262,6 +284,8 @@ final class SettingsStore: ObservableObject {
             let work = p.edits.changes(p.caps)
             let lastSaved = work.lastIndex(where: \.isSaved)
             edits = work.enumerated().map { (Edit($1), $0 == lastSaved) }
+        case .controller(let p):
+            edits = p.changes.map { (Edit($0), true) }
         case .batteryOnly:
             return
         }
@@ -317,6 +341,17 @@ final class SettingsStore: ObservableObject {
                     self.applying = false
                     self.finish(p.applied(results, demo: demo),
                                 success: onlyKeys ? "Sent to the keyboard (not stored on it)" : "Saved to the keyboard")
+                }
+            }
+        case .controller(let p):
+            guard let power = p.pending else { return }
+            applying = true
+            let id = p.id
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = ControllerPageState.write(power, device: id, demo: demo)
+                DispatchQueue.main.async {
+                    self.applying = false
+                    self.finish(p.applied(power, result), success: "Saved to the controller")
                 }
             }
         case .batteryOnly, nil:

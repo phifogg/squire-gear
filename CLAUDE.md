@@ -20,10 +20,12 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
   Harpe II Ace (issue #99): cable 1c69, its own SpeedNova 8K receiver 1ad0 (Omni-like, report ID 03; no Omni),
   Bluetooth 1c6c; every read and write confirmed by the reporter (protocol.json `user_reports`; the wheel is zone
   00 for writes too, not G-Helper's 01).
-- Game controller (kind `gamepad`, #101; facts from ASUS Gear Link's web page, source `gear-link`; the battery read
-  confirmed by the reporter, protocol.json `user_reports`): ROG Raikiri II Xbox Wireless, battery only, in PC mode via its dongle 1c92 and the cable 1c91 (interface 4, report ID
-  b0 on both: a cable / dongle route may name its `report_id`). A gamepad reuses the keyboard's settings and page
-  (no zones = the status page), is called "controller" in texts.
+- Game controller (kind `gamepad`, #101; facts from ASUS Gear Link's web page, source `gear-link`; every command
+  confirmed by the reporter, protocol.json `user_reports`): ROG Raikiri II Xbox Wireless, battery, sleep and
+  low-battery warning, in PC mode via its dongle 1c92 and the cable 1c91 (interface 4, report ID b0 on both: a
+  cable / dongle route may name its `report_id`). A gamepad reuses the keyboard's settings; its page is the
+  keyboard's with one card, Power (squire-ui: sleep + warning pending together, one `Edit::Power`; Mac: its own
+  ControllerPage), and it is called "controller" in texts.
 
 ## Layout
 ```
@@ -54,7 +56,7 @@ macos/             SwiftPM package (SquireCore + its tests) + XcodeGen app proje
                        (CoreBluetooth, GATT 2A19 only; models and the level rule from the core); Settings/ = the
                        settings window like squire-gtk's: SettingsWindow
                        (controller, sidebar, status pages, apply bar), SettingsStore (pages, batteries and the
-                       device shown keyed by model id), Pages/ (Mouse, Keyboard: view + page state per model id,
+                       device shown keyed by model id), Pages/ (Mouse, Keyboard, Controller: view + page state per model id,
                        built from that model's capabilities),
                        Editors/ (one per capability), Drawings/ (per model id; Drawings.swift = registry, --plain),
                        Widgets.swift. LED zones are still a fixed Swift enum (logo / wheel / side): another zone
@@ -254,11 +256,12 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
     `51 31 09 00 <1..count>`, stage count `51 31 0a 00 <1..4>` (12 00 [11] / [18]; never active > count). Squire
     writes only the changed field, never the whole block like AC.
   - Not approved: debounce `51 31 05`, mouse `51 36`, `51 29` (OpenRGB per-LED direct).
-- Approved, untested controller writes (Raikiri II, 2026-12-24, ASUS Gear Link's `setPowerConfig`, #101): power
-  `51 05 00 00 <sleep code> <warning %> <full-charge light>` (sleep codes as the mice', ff never; warning 0 =
-  never or 10..50 step 10; the light 00/01 sent as the battery read right before shows it, [11]; read back
-  `12 04 00 00` [5], [6]), save `52 01` (Gear Link's `makeCommand(82, 1)`, not 50 03). The power capability's
-  devices.json `layout` / `keep` / `save` describe it; CLI only (`--device raikiri-ii --set-power`) until confirmed.
+- Approved + confirmed controller writes (Raikiri II, approved 2026-12-24, ASUS Gear Link's `setPowerConfig`,
+  confirmed by #101 with Gear Link showing the values): power `51 05 00 00 <sleep code> <warning %> <full-charge
+  light>` (sleep codes as the mice', ff never; warning 0 = never or 10..50 step 10; the light 00/01 sent as the
+  battery read right before shows it, [11], named `full_charge_light`; read back `12 04 00 00` [5], [6]), save
+  `52 01` (Gear Link's `makeCommand(82, 1)`, not 50 03). The power capability's devices.json `layout` / `keep` /
+  `save` describe it.
 - Approved + confirmed keyboard writes (AC captures, protocol.json `keyboard_writes`):
   - Sleep `51 38 00 00 <code>` (12 01 [6]); warning `51 3a 00 00 <%>` (10..50; never = 00; [9]). G-Helper's `51 37`
     is wrong for the Falchion.

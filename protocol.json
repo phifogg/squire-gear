@@ -1758,6 +1758,40 @@
           "reply": "b0 12 04 00 00 61 02 14 45 10 01 00",
           "expect": {"percent": 97, "charging": true, "low_warning": 20},
           "notes": "Cable 1c91 interface 4, also report ID b0. [7..8]=0x1045 4165 mV, [9]=01 charging (Gear Link: charging)."
+        },
+        {
+          "connection": "dongle",
+          "read": "battery",
+          "reply": "b0 12 04 00 00 5e 02 14 19 10 00 00",
+          "expect": {"percent": 94, "charging": false, "low_warning": 20, "sleep_minutes": 3},
+          "notes": "#101, --report after the saved write: [4]=0x5e 94 %, [5]=02 sleep 3 min, [6]=0x14 20 %, [7..8]=0x1019 4121 mV. The report's own reply ends at [9]; [10..11] padded."
+        }
+      ],
+      "writes": [
+        {
+          "connection": "dongle",
+          "sent": "b0 51 05 00 00 03 1e 00",
+          "before": {"sleep_minutes": 3, "low_warning": 20, "full_charge_light": 0},
+          "after": {"sleep_minutes": 5, "low_warning": 30, "full_charge_light": 0},
+          "result": "ok",
+          "notes": "#101, 2026-12-24, Squire 0.13.0+raikiri-ii (Release run 51642342557), squire --set-power 5 30 --untested: Gear Link then showed sleep 5 min and low battery 30 %. The full-charge light (off, [11] = 00) was sent back as read."
+        },
+        {
+          "connection": "dongle",
+          "sent": "b0 51 05 00 00 02 14 00",
+          "before": {"sleep_minutes": 5, "low_warning": 30, "full_charge_light": 0},
+          "after": {"sleep_minutes": 3, "low_warning": 20, "full_charge_light": 0},
+          "result": "ok",
+          "notes": "#101: back to 3 min and 20 %; Gear Link showed the old values again."
+        },
+        {
+          "connection": "dongle",
+          "sent": "b0 51 05 00 00 02 14 00",
+          "save": "b0 52 01",
+          "before": {"sleep_minutes": 3, "low_warning": 20, "full_charge_light": 0},
+          "after": {"sleep_minutes": 3, "low_warning": 20, "full_charge_light": 0},
+          "result": "saved",
+          "notes": "#101: the same with --save; 52 01 echoed. Power and save confirmed in devices.json (confirmed_by #101)."
         }
       ]
     },

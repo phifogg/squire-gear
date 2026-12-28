@@ -84,6 +84,9 @@ impl Page {
             Self::Mouse(_) => {
                 "Lights, DPI, sensor and power settings can be changed. Nothing is sent until you click Apply."
             }
+            Self::Keyboard(p) if p.caps.lighting().is_none() => {
+                "Sleep and the low-battery warning can be changed. Nothing is sent until you click Apply."
+            }
             Self::Keyboard(_) => {
                 "Lighting, sleep and the low-battery warning can be changed. Nothing is sent until you click Apply."
             }
@@ -162,7 +165,7 @@ impl Page {
     pub fn apply_status(&self, s: &Settings) -> String {
         match (self, s) {
             (Self::Mouse(p), Settings::Mouse(s)) => mouse_logic::apply_status(&p.caps, s, &p.pending),
-            (Self::Keyboard(p), Settings::Keyboard(_)) => keyboard_logic::apply_status(&p.pending),
+            (Self::Keyboard(p), Settings::Keyboard(_)) => keyboard_logic::apply_status(&p.pending, self.noun()),
             _ => String::new(),
         }
     }
@@ -187,7 +190,7 @@ impl Page {
     /// The toast after a successful Apply of `work`.
     pub fn success_title(&self, work: &[Work]) -> String {
         match self {
-            Self::Keyboard(_) => keyboard::KeyboardPage::success_title(work),
+            Self::Keyboard(_) => keyboard::KeyboardPage::success_title(work, self.noun()),
             Self::Mouse(_) => format!("Saved to the {}", self.noun()),
         }
     }
@@ -367,19 +370,24 @@ mod tests {
         assert!(text.starts_with("Squire reads this keyboard's battery"));
     }
 
-    /// A gamepad gets the battery-only status page, worded for a controller.
+    /// A gamepad gets the keyboard's page with one card, Power (sleep and warning, written together), worded for
+    /// a controller; every command is confirmed (#101), so no banner.
     #[test]
-    fn a_gamepad_has_a_battery_only_page() {
+    fn a_gamepad_has_a_power_page() {
         let models = crate::core::models();
         let pad = models.iter().find(|m| m.id == "raikiri-ii").unwrap();
         let page = Page::new(pad).unwrap();
-        assert!(!page.has_settings());
+        assert!(page.has_settings());
         assert_eq!(page.noun(), "controller");
-        // the battery read is confirmed (#101), the power write not yet: the banner names Gear Link's page
-        let banner = untested_banner(pad).unwrap();
-        assert!(banner.contains("come from ASUS Gear Link's web page."), "{banner}");
-        let (_, text) = battery_only_text(pad);
-        assert!(text.starts_with("Squire reads this controller's battery"), "{text}");
+        assert_eq!(untested_banner(pad), None);
+        assert!(page
+            .banner()
+            .starts_with("Sleep and the low-battery warning can be changed."));
+        let Page::Keyboard(p) = &page else {
+            panic!("a keyboard-shaped page")
+        };
+        assert_eq!(p.caps.zones(), ["kb_power"]);
+        assert_eq!(p.selected, "kb_power");
         assert_eq!(
             page.status_text("asleep"),
             (

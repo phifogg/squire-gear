@@ -720,7 +720,7 @@ fn a_gamepad_on_its_dongle_answers_with_report_b0() {
 
 /// The Raikiri II's power write (Gear Link's `setPowerConfig`): `51 05 00 00 <sleep> <warning %> <full-charge
 /// light>`, the light sent as the battery read just before shows it; read back from that read's [5] / [6]; saved
-/// with the controller's own `52 01` (not the mouse's 50 03). Untested: only once accepted.
+/// with the controller's own `52 01` (not the mouse's 50 03). Confirmed by #101 (protocol.json `user_reports`).
 #[test]
 fn a_gamepad_power_write_keeps_its_full_charge_light_and_saves_with_52_01() {
     // the controller: sleep 3 min (02), warning 20 %, full-charge light on (01)
@@ -752,22 +752,16 @@ fn a_gamepad_power_write_keeps_its_full_charge_light_and_saves_with_52_01() {
     assert!(power.change(Some(4), 20).is_err(), "not a delay Gear Link offers");
     assert!(power.command(Some(5), 30).is_err(), "the light byte needs a read first");
     let change = power.change(Some(5), 30).unwrap();
-    assert!(
-        s.write_verified(&fake, &change, "raikiri-ii", true, false).is_err(),
-        "untested"
-    );
-
-    s.accept_untested("raikiri-ii");
     let result = s.write_verified(&fake, &change, "raikiri-ii", true, false).unwrap();
     assert_eq!(result.status, "ok", "{result:?}");
     assert!(result.saved);
     assert_eq!(
         result.before,
-        Some(json!({"sleep_minutes": 3, "low_warning": 20, "kept": 1}))
+        Some(json!({"sleep_minutes": 3, "low_warning": 20, "full_charge_light": 1}))
     );
     assert_eq!(
         result.after,
-        Some(json!({"sleep_minutes": 5, "low_warning": 30, "kept": 1}))
+        Some(json!({"sleep_minutes": 5, "low_warning": 30, "full_charge_light": 1}))
     );
     let writes: Vec<String> = fake
         .sent
@@ -782,7 +776,7 @@ fn a_gamepad_power_write_keeps_its_full_charge_light_and_saves_with_52_01() {
     let result = s.write_verified(&fake, &never, "raikiri-ii", false, false).unwrap();
     assert_eq!(
         result.after,
-        Some(json!({"sleep_minutes": null, "low_warning": 0, "kept": 1}))
+        Some(json!({"sleep_minutes": null, "low_warning": 0, "full_charge_light": 1}))
     );
 }
 

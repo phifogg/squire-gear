@@ -369,10 +369,8 @@
         "power"
       ],
       "firmware_source": false,
-      "untested": [
-        "power"
-      ],
-      "source": "gear-link"
+      "untested": [],
+      "source": null
     }
   ],
   "options": {

@@ -186,9 +186,33 @@ impl KeyboardPage {
             .collect()
     }
 
+    /// Sleep chosen: a controller writes it together with its warning.
+    pub fn edit_sleep(&mut self, k: &KeyboardSettings, minutes: Option<u8>) {
+        if self.caps.power().is_some() {
+            self.pending.edit_power(k, Some(minutes), None);
+        } else {
+            self.pending.edit_sleep(k, minutes);
+        }
+    }
+
+    /// Warning chosen: a controller writes it together with its sleep.
+    pub fn edit_warning(&mut self, k: &KeyboardSettings, percent: u8) {
+        if self.caps.power().is_some() {
+            self.pending.edit_power(k, None, Some(percent));
+        } else {
+            self.pending.edit_warning(k, percent);
+        }
+    }
+
     /// A written change becomes the value read.
     pub fn accept(&mut self, k: &mut KeyboardSettings, work: &Work) {
         match work.key.as_str() {
+            "power" => {
+                if let Some((sleep, warning)) = self.pending.power.take() {
+                    k.sleep_minutes = sleep;
+                    k.low_warning = Some(warning);
+                }
+            }
             "kb_sleep" => {
                 if let Some(sleep) = self.pending.sleep.take() {
                     k.sleep_minutes = sleep;
@@ -213,12 +237,12 @@ impl KeyboardPage {
         }
     }
 
-    /// The toast after Apply.
-    pub fn success_title(work: &[Work]) -> String {
+    /// The toast after Apply; `noun`: "keyboard" or "controller".
+    pub fn success_title(work: &[Work], noun: &str) -> String {
         if work.iter().all(|w| w.key == "kb_keys") {
-            "Sent to the keyboard (not stored on it)".into()
+            format!("Sent to the {noun} (not stored on it)")
         } else {
-            "Saved to the keyboard".into()
+            format!("Saved to the {noun}")
         }
     }
 

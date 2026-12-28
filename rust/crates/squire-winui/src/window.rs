@@ -951,6 +951,15 @@ impl SettingsWindow {
             return plain_stage(&k.name, battery, zones.iter().map(|z| card(z, 190.0)).collect());
         }
         let mut stage = Stage::new(&k.name, battery);
+        if let Some(svg) = drawings::gamepad::svg(device) {
+            // a controller: a still picture, its settings as cards below
+            use drawings::gamepad::{ALT, GP_H, GP_W, GP_Y};
+            if let Some(image) = self.picture(svg) {
+                stage.picture(image, ALT, (mouse_drawing::STAGE_W - GP_W) / 2, GP_Y, GP_W, GP_H);
+            }
+            stage.chips("Pick a setting:", zones.iter().map(|z| card(z, 190.0)).collect());
+            return stage.into();
+        }
         let (x, y) = ((mouse_drawing::STAGE_W - kb_drawing::KB_W) / 2, 230);
         if let Some(image) = self.picture(kb_drawing::keyboard_svg(&page.caps, k, light, keys)) {
             stage.picture(

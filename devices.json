@@ -1167,8 +1167,8 @@
       ],
       "commands": [
         {"name": "battery", "bytes": "12 04 00 00", "status": "confirmed", "approved": "2026-12-24", "source": "gear-link", "confirmed_by": "#101"},
-        {"name": "power", "write": true, "prefixes": ["51 05"], "status": "untested", "approved": "2026-12-24", "source": "gear-link"},
-        {"name": "save", "write": true, "prefixes": ["52 01"], "status": "untested", "approved": "2026-12-24", "source": "gear-link"}
+        {"name": "power", "write": true, "prefixes": ["51 05"], "status": "confirmed", "approved": "2026-12-24", "source": "gear-link", "confirmed_by": "#101"},
+        {"name": "save", "write": true, "prefixes": ["52 01"], "status": "confirmed", "approved": "2026-12-24", "source": "gear-link", "confirmed_by": "#101"}
       ],
       "capabilities": {
         "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
@@ -1182,7 +1182,7 @@
           ],
           "warning_levels": [0, 10, 20, 30, 40, 50],
           "layout": ["00", "00", "delay", "warning", "keep"],
-          "keep": {"offset": 11, "values": "00 01"},
+          "keep": {"name": "full_charge_light", "offset": 11, "values": "00 01"},
           "save": "save"
         }
       }
