@@ -3,7 +3,7 @@
 use serde::Serialize;
 use squire_core::battery::Battery;
 use squire_core::capabilities::DeviceCapabilities;
-use squire_core::registry::Registry;
+use squire_core::registry::{Kind, Registry};
 use squire_core::settings::{warning_text, KeyboardSettings, MouseSettings};
 use squire_core::text;
 
@@ -124,8 +124,8 @@ pub fn swiftbar(results: &[Battery]) -> String {
     lines.join("\n")
 }
 
-/// `--keyboard-settings`.
-pub fn keyboard_settings(s: &KeyboardSettings) -> String {
+/// `--keyboard-settings` (a controller's too: power and its light zones, no layout).
+pub fn keyboard_settings(s: &KeyboardSettings, caps: &DeviceCapabilities) -> String {
     if s.status != "ok" {
         return format!("{}: {}", s.name, s.status);
     }
@@ -141,6 +141,38 @@ pub fn keyboard_settings(s: &KeyboardSettings) -> String {
     let sleep = s
         .sleep_minutes
         .map_or_else(|| "never sleeps".to_owned(), |m| format!("sleep after {m} min"));
+    let power = format!(
+        "  Power:        {sleep}, low-battery warning {}",
+        warning_text(s.low_warning)
+    );
+    if caps.kind() == Kind::Gamepad {
+        let mut lines = vec![format!("{} ({}){firmware}{receiver}", s.name, s.connection), power];
+        let zones = caps.pad_lighting().map(|l| l.read_zones()).unwrap_or_default();
+        if let Some(shared) = s.lights_shared {
+            lines.push(format!(
+                "  Lights:       {}",
+                if shared {
+                    "one setting for all zones"
+                } else {
+                    "a setting per zone"
+                }
+            ));
+        }
+        for zone in zones {
+            if let Some(l) = s.lights.get(zone) {
+                lines.push(format!(
+                    "  Light {zone:<6}  {}, {} %, {}, speed {}, {}{}",
+                    l.effect,
+                    l.brightness,
+                    l.color,
+                    l.speed,
+                    l.direction,
+                    if l.random { ", random colours" } else { "" }
+                ));
+            }
+        }
+        return lines.join("\n");
+    }
     [
         format!(
             "{} ({}){firmware}{receiver}, profile {}",
@@ -156,10 +188,7 @@ pub fn keyboard_settings(s: &KeyboardSettings) -> String {
             "  Lighting:     {} (the colour cannot be read)",
             text::opt(s.light_mode.as_deref())
         ),
-        format!(
-            "  Power:        {sleep}, low-battery warning {}",
-            warning_text(s.low_warning)
-        ),
+        power,
     ]
     .join("\n")
 }
@@ -312,5 +341,38 @@ mod tests {
     #[test]
     fn swiftbar_nothing_found() {
         assert!(swiftbar(&[]).contains("No ASUS devices"));
+    }
+
+    /// A controller's settings: power and its light zones, no keyboard layout or lighting line.
+    #[test]
+    fn a_controller_shows_power_and_its_lights() {
+        use squire_core::capabilities::DeviceCapabilities;
+        use squire_core::registry::Registry;
+        use squire_core::settings::{KeyboardSettings, PadLight};
+        let registry = Registry::bundled().unwrap();
+        let caps = DeviceCapabilities::new(registry.by_id("raikiri-ii").unwrap()).unwrap();
+        let mut s = KeyboardSettings::new("ROG Raikiri II Xbox Wireless", "dongle");
+        s.sleep_minutes = Some(3);
+        s.low_warning = Some(20);
+        s.lights_shared = Some(false);
+        s.lights.insert(
+            "logo".into(),
+            PadLight {
+                effect: "static".into(),
+                brightness: 50,
+                color: "#ff0000".into(),
+                direction: "clockwise".into(),
+                random: false,
+                speed: "normal".into(),
+            },
+        );
+        let out = super::keyboard_settings(&s, &caps);
+        assert_eq!(
+            out,
+            "ROG Raikiri II Xbox Wireless (dongle)\n\
+             \x20 Power:        sleep after 3 min, low-battery warning 20 %\n\
+             \x20 Lights:       a setting per zone\n\
+             \x20 Light logo    static, 50 %, #ff0000, speed normal, clockwise"
+        );
     }
 }

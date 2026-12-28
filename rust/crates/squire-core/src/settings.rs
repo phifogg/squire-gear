@@ -17,6 +17,23 @@ pub struct Led {
     pub color: String,
 }
 
+/// One light zone of a controller as read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PadLight {
+    /// Effect name from devices.json, or `0x..` for a byte the model does not name.
+    pub effect: String,
+    /// Brightness in %.
+    pub brightness: u8,
+    /// `#rrggbb`.
+    pub color: String,
+    /// Direction name (`clockwise`, `counter-clockwise`), or `0x..`.
+    pub direction: String,
+    /// Random colours on.
+    pub random: bool,
+    /// Speed name (`slow`, `normal`, `fast`), or `0x..`.
+    pub speed: String,
+}
+
 /// The mouse's settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MouseSettings {
@@ -99,6 +116,12 @@ pub struct KeyboardSettings {
     pub firmware: Option<String>,
     /// The receiver's firmware (Omni or the model's own receiver).
     pub receiver_firmware: Option<String>,
+    /// A controller's light zones (zone name -> what it shows); empty for a keyboard, and then not printed.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub lights: IndexMap<String, PadLight>,
+    /// Whether a controller's light zones share one setting; `None` unread (and not printed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lights_shared: Option<bool>,
     /// Read name -> reply hex (or the status of a read that failed), in the order read.
     pub raw: IndexMap<String, String>,
 }
@@ -152,6 +175,8 @@ impl KeyboardSettings {
             low_warning: None,
             firmware: None,
             receiver_firmware: None,
+            lights: IndexMap::new(),
+            lights_shared: None,
             raw: IndexMap::new(),
         }
     }

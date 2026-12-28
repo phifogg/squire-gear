@@ -35,6 +35,17 @@ const OFFSETS: &[(&str, &[(&str, i64)])] = &[
     ("polling", &[("polling", 1)]),
     ("sensor", &[("debounce", 1), ("angle_snapping", 1), ("angle_tuning", 2)]),
     ("surface", &[("surface", 1), ("liftoff", 1), ("params", 3)]),
+    (
+        "pad_lighting",
+        &[
+            ("effect", 1),
+            ("brightness", 1),
+            ("color", 3),
+            ("direction", 1),
+            ("random", 1),
+            ("speed", 1),
+        ],
+    ),
 ];
 
 /// Every problem in a parsed devices.json; empty = fine.
@@ -374,6 +385,7 @@ fn capability_checker(name: &str) -> Option<CapabilityCheck> {
         "kb_sleep" => check_kb_sleep,
         "kb_warning" => check_kb_warning,
         "per_key" => check_per_key,
+        "pad_lighting" => check_pad_lighting,
         _ => return None,
     })
 }
@@ -500,6 +512,50 @@ fn check_led_zones(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value
     {
         c.field(m, "writable", &format!("{w}.modes[{i}]"), Type::Bool, Spec::REQUIRED);
     }
+}
+
+/// A controller's light zones: zones with an index (one, the shared zone, without a read), effects, speeds with a
+/// default, directions, and the read that shows whether the zones share one setting.
+fn check_pad_lighting(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>) {
+    check_offsets(c, cap, w, "pad_lighting");
+    c.command_ref(cap, "write", w, commands, true, true);
+    if let Some(shared) = c.field(cap, "shared", w, Type::Dict, Spec::REQUIRED) {
+        let sw = format!("{w}.shared");
+        c.command_ref(shared, "read", &sw, commands, false, true);
+        c.offset(shared, "offset", &sw, true);
+    }
+    let zones = c.items(cap, "zones", w, true, 2);
+    for (i, z) in zones.iter().enumerate() {
+        let zw = format!("{w}.zones[{i}]");
+        c.field(z, "name", &zw, Type::Str, Spec::REQUIRED);
+        c.field(z, "index", &zw, Type::Str, Spec::REQUIRED.pattern(hex2));
+        c.command_ref(z, "read", &zw, commands, false, false);
+    }
+    if zones.iter().filter(|z| z.get("read").is_none()).count() != 1 {
+        c.fail(&format!("{w}.zones"), "exactly one zone (the shared one) has no read");
+    }
+    c.unique(&values_of(&zones, "name"), &format!("{w}.zones"), "name");
+    c.unique(&values_of(&zones, "index"), &format!("{w}.zones"), "index");
+    for (i, e) in c
+        .named_values(cap, "effects", w, "name", Type::Str, false)
+        .into_iter()
+        .enumerate()
+    {
+        let ew = format!("{w}.effects[{i}]");
+        c.field(e, "writable", &ew, Type::Bool, Spec::REQUIRED);
+        c.field(e, "all_only", &ew, Type::Bool, Spec::OPTIONAL);
+        c.field(e, "direction", &ew, Type::Bool, Spec::OPTIONAL);
+    }
+    let speeds = c.named_values(cap, "speeds", w, "name", Type::Str, false);
+    if let Some(default) = c.str_field(cap, "default_speed", w, Spec::REQUIRED) {
+        if !speeds
+            .iter()
+            .any(|s| s.get("name").and_then(Value::as_str) == Some(default.as_str()))
+        {
+            c.fail(w, format!("default_speed {} is not a speed", repr_str(&default)));
+        }
+    }
+    c.named_values(cap, "directions", w, "name", Type::Str, false);
 }
 
 fn check_dpi(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>) {

@@ -51,8 +51,8 @@ fn change(
         || args.set_kb_keys.is_some()
         || args.set_kb_sleep.is_some()
         || args.set_kb_warning.is_some();
-    // power is a mouse's or a controller's (the controller only when --device names it)
-    let gamepad = args.set_power.is_some()
+    // power and lights are a mouse's or a controller's (the controller only when --device names it)
+    let gamepad = (args.set_power.is_some() || args.set_led.is_some())
         && args
             .device
             .as_deref()
@@ -71,6 +71,17 @@ fn change(
     let on_keyboard = |c: Change| Ok(Some((c, keyboard.clone(), Followup::Nothing)));
     if let Some(zone) = &args.set_led {
         let color = args.color.as_deref().unwrap_or("#ffffff");
+        if let Some(lights) = m.pad_lighting() {
+            let change = lights.change(
+                zone,
+                &args.mode,
+                args.brightness,
+                color,
+                args.speed.as_deref(),
+                args.direction.as_deref(),
+            )?;
+            return on_mouse(change);
+        }
         let leds = m.led_zones().ok_or_else(|| missing("LED zones"))?;
         return on_mouse(leds.change(zone, &args.mode, args.brightness, color)?);
     }

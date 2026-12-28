@@ -22,7 +22,7 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
   00 for writes too, not G-Helper's 01).
 - Game controller (kind `gamepad`, #101; facts from ASUS Gear Link's web page, source `gear-link`; every command
   confirmed by the reporter, protocol.json `user_reports`): ROG Raikiri II Xbox Wireless, battery, sleep and
-  low-battery warning, in PC mode via its dongle 1c92 and the cable 1c91 (interface 4, report ID b0 on both: a
+  low-battery warning (lights: untested, command line only, see Rules), in PC mode via its dongle 1c92 and the cable 1c91 (interface 4, report ID b0 on both: a
   cable / dongle route may name its `report_id`). A gamepad reuses the keyboard's settings; its page is the
   keyboard's with one card, Power (squire-ui: sleep + warning pending together, one `Edit::Power`; Mac: its own
   ControllerPage), and it is called "controller" in texts.
@@ -166,7 +166,7 @@ capability. The layers live in Rust (squire-core + squire-io); squire-gtk and Sq
    The model id (`keris-ii-origin`) keys all state and UI (targets, batteries, sessions, capability maps, readers,
    SettingsStore); `kind` (keyboard / mouse / gamepad) is only for icons and wording.
 5. **Capabilities = code**: one module per capability (battery, profile, led_zones, dpi, polling, sensor, surface,
-   power, kb_profile, kb_layout, kb_lighting, kb_sleep, kb_warning, per_key) with reads, parser, builders, byte
+   power, kb_profile, kb_layout, kb_lighting, kb_sleep, kb_warning, per_key, pad_lighting) with reads, parser, builders, byte
    check, read-back Change. A device's write allowlist = confirmed prefix + the owning capability's `allows()`
    (longest prefix wins: `51 31 04` polling, `51 31 06/0b` sensor, `51 31 00..03/09/0a` dpi).
 UI: a page per model holds its capabilities (Linux: the core's `DeviceCapabilities` and options, `MouseCaps` /
@@ -262,6 +262,14 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   battery read right before shows it, [11], named `full_charge_light`; read back `12 04 00 00` [5], [6]), save
   `52 01` (Gear Link's `makeCommand(82, 1)`, not 50 03). The power capability's devices.json `layout` / `keep` /
   `save` describe it.
+  Lights (approved 2026-12-28, untested, Gear Link's `setLighting`; command line only: `capabilities::CLI_ONLY`
+  keeps them off the window's untested banner): reads `12 03 00 00` ([4] 00 = one setting for all zones) and
+  `12 03 <01 left / 02 right / 03 logo> 00` ([4] effect, [5] brightness, [6..8] RGB, [9] direction, [10] random,
+  [11] speed); write `51 04 <zone, 00 = all> 00 <effect> <brightness %> <r g b> <direction> 00 <speed>` (effects
+  static 00, breathing 01, colour cycle 02, reactive 04, off f0 = brightness and colour 0; rainbow 03 / comet 05
+  only to zone 00, with direction 00 / 01, else 00; speed slow 5a / normal 2d / fast 14; random never), read back
+  per zone (zone 00: every zone), saved with `52 01`. Not approved: `51 08` (Aura Sync), `51 09` (test buzz),
+  `52 00` (switch profile), `52 02` (reset profiles).
 - Approved + confirmed keyboard writes (AC captures, protocol.json `keyboard_writes`):
   - Sleep `51 38 00 00 <code>` (12 01 [6]); warning `51 3a 00 00 <%>` (10..50; never = 00; [9]). G-Helper's `51 37`
     is wrong for the Falchion.

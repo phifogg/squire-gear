@@ -137,8 +137,32 @@ Gear Link (gearlink.asus.com, bundle `view/7314` 1.00.34, read 2026-12-24; facts
   defaults 20 %, 3 min; the light is sent as read. In Squire since 2026-12-24 (the power capability with
   devices.json `layout`, `keep` and `save`); confirmed by #101 the same day (5 min + 30 %, back to 3 min + 20 %,
   saved; Gear Link showed each change; protocol.json `user_reports.raikiri-ii.writes`). The settings windows edit
-  it on the controller's Power card. Polling: read `12 07 00 00` [4], write
-  `51 0d 00 00 <index>`. Not for now.
+  it on the controller's Power card. Gear Link's Power page for the Raikiri II offers only sleep and warning: it
+  never changes the full-charge light (always sent as read).
+- Gear Link's Raikiri II page (bundle 1.00.34, read again 2026-12-28; facts only, nothing sent) has five sections:
+  device info, settings (tabs: trigger, stick, button settings, vibration), lighting, power, calibration. Every
+  change is saved by the page ~500 ms later with `52 01 00 00` (its auto-save). Not on the page: polling rate (the
+  shared code has `12 07 00 00` [4] / `51 0d 00 00 <index>`, index 0..6 = 125..8000 Hz, but the Raikiri page never
+  calls it).
+- Lighting (`va` class): zones left 1, right 2, logo 3, all 0 (the GC701 numbers them 0 all, 1 logo, 2 left, 3
+  right). Read `12 03 <zone> 00` -> [4] effect, [5] brightness 0..100, [6..8] RGB, [9] direction (0 clockwise, 1
+  counter-clockwise), [10] random colour (01), [11] speed (slow 5a, normal 2d, fast 14); `12 03 00 00` [4] = zone
+  mode (00 one setting for all zones, else per zone). Write `51 04 <zone> 00 <effect> <brightness> <r g b> <direction>
+  <random> <speed>`; in "all" mode the page writes zone 0 once, per zone each of 1..3. Effects: static 00, breathing
+  01, colour cycle 02, rainbow 03, reactive 04, comet 05, battery 06, off f0; per zone only static, breathing, colour
+  cycle, reactive (rainbow / comet need all zones). Defaults per profile: rainbow, static, breathing, colour cycle,
+  reactive at 50 %. The page sends lighting writes without waiting for an echo (`sendCommand`) and checks by reading
+  `12 03` back. Aura Sync ("SW mode", read `12 00 03 00`, write `51 08 00 00 <0/1>`) is a host-driven mode: not for Squire.
+  In Squire since 2026-12-28 as untested commands, command line only (`squire --device raikiri-ii --untested
+  --set-led <all|left|right|logo> --mode ... [--brightness] [--color] [--speed] [--direction]`, `--keyboard-settings`
+  shows the zones): Squire waits for the echo (the power write `51 05` echoed, #101) and reads each zone back.
+- Vibration (`ma` class; the page's motors: top and bottom): read `12 02 00 00` -> [4] bottom left, [5] bottom
+  right, [6] top left, [7] top right, 0..100 %. Write `51 03 <motor> 00 <level %>` (motor 00 bottom left, 01 bottom
+  right, 02 top left, 03 top right), sent without waiting for an echo. `51 09 <motor> 00 <level>` = a test buzz.
+- Buttons, triggers, sticks: reads `12 01 <part> 00` (00 all, 01 trigger zones, 0e front, 0f F keys, 10 d-pad, 11
+  ABXY, 12 LB/RB/triggers, 13 menu/view, 14 rapid fire), rapid fire written with `51 0f 00 00 ...`; the mapping
+  and calibration writes not looked at in detail. Larger than lighting.
+- Not to send: `52 00 <profile 0..4>` (switch profile, like the mice' 50 02), `52 02` (reset all profiles).
 
 Squire side: `kind: "gamepad"` (icons on all three platforms, wording), battery + low-battery warning, a status
 page like the battery-only keyboards, the firmware check (Gear Link 7314). Routes: the dongle (1c92 interface 4)

@@ -99,7 +99,7 @@ pub fn feature_name(capability: &str) -> &str {
     match capability {
         "battery" => "Battery level",
         "profile" | "kb_profile" => "Profile and firmware",
-        "led_zones" => "Lights",
+        "led_zones" | "pad_lighting" => "Lights",
         "dpi" => "DPI",
         "polling" => "Polling rate",
         "sensor" => "Angle snapping / tuning",

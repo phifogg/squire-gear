@@ -94,21 +94,17 @@ pub fn models() -> Vec<Model> {
         .registry()
         .devices()
         .iter()
-        .map(|d| Model {
-            id: d.id().into(),
-            name: d.name().into(),
-            kind: d.kind().as_str().into(),
-            firmware_source: d.firmware_updates().is_some(),
-            untested: sessions()
-                .untested_capabilities(d.id())
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
-            source: d
-                .commands()
-                .iter()
-                .find(|c| c.is_untested())
-                .map(|c| c.source().unwrap_or("another tool").to_owned()),
+        .map(|d| {
+            // what only the command line writes (a controller's lights) does not mark the page
+            let (untested, source) = sessions().window_untested(d.id());
+            Model {
+                id: d.id().into(),
+                name: d.name().into(),
+                kind: d.kind().as_str().into(),
+                firmware_source: d.firmware_updates().is_some(),
+                untested: untested.into_iter().map(str::to_owned).collect(),
+                source: source.map(str::to_owned),
+            }
         })
         .collect()
 }

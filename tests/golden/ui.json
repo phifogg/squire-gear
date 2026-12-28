@@ -366,7 +366,8 @@
       "kind": "gamepad",
       "capabilities": [
         "battery",
-        "power"
+        "power",
+        "pad_lighting"
       ],
       "firmware_source": false,
       "untested": [],

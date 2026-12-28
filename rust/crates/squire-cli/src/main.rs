@@ -79,7 +79,8 @@ pub struct Args {
     #[arg(long, value_name = "N")]
     pub repeat: Option<u32>,
 
-    /// WRITE: set one LED zone of the mouse (logo, wheel, side); with --mode, --brightness, --color
+    /// WRITE: set one LED zone of the mouse (logo, wheel, side) or, with --device, of a controller (all, left,
+    /// right, logo; also --speed, --direction); with --mode, --brightness, --color
     #[arg(long, value_name = "ZONE")]
     pub set_led: Option<String>,
     /// WRITE: auto power-off / sleep (1, 2, 3, 5, 10 min or never) and low-battery warning (10-50 %; a controller
@@ -117,7 +118,8 @@ pub struct Args {
     /// keyboard rainbow / ripple colours: a preset name or 2-7 stops like 14:ff0000,100:0000ff
     #[arg(long, value_name = "NAME|POS:RRGGBB,...")]
     pub gradient: Option<String>,
-    /// keyboard rainbow direction, quicksand down / up
+    /// keyboard rainbow direction, quicksand down / up; a controller's rainbow / comet clockwise or
+    /// counter-clockwise
     #[arg(long)]
     pub direction: Option<String>,
     /// keyboard rainbow / ripple thickness
@@ -132,7 +134,7 @@ pub struct Args {
     /// #rrggbb or none: keyboard background (starry night, current, raindrop)
     #[arg(long)]
     pub background: Option<String>,
-    /// keyboard effect speed
+    /// keyboard effect speed; a controller's light speed (fast, normal, slow)
     #[arg(long, value_parser = ["fast", "normal", "slow", "none"])]
     pub speed: Option<String>,
     /// WRITE (test): per-key colours, hex key id = column * 8 + row (Esc 01, Q 0a) or all; @NAME = a key preset
@@ -153,7 +155,7 @@ pub struct Args {
     /// WRITE: keyboard low-battery warning in % (10-50) or never
     #[arg(long, value_name = "PCT")]
     pub set_kb_warning: Option<String>,
-    /// LED mode for --set-led
+    /// LED mode (a controller's light effect) for --set-led
     #[arg(long, default_value = "static")]
     pub mode: String,
     /// brightness in % (--set-led, --set-kb-light)
@@ -493,7 +495,7 @@ fn reads(
             (Some(m), _) if args.json => output::json(m, false),
             (_, Some(k)) if args.json => output::json(k, false),
             (Some(m), _) => output::mouse_settings(m, caps),
-            (_, Some(k)) => output::keyboard_settings(k),
+            (_, Some(k)) => output::keyboard_settings(k, caps),
             _ => unreachable!("settings are a mouse's or a keyboard's"),
         };
         print(out, &text)?;
