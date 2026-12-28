@@ -1,7 +1,7 @@
 //! The keyboard page: the drawing (one lighting hotspot over the keys, or click / drag painting for per-key colours)
 //! with the Lighting card above it, the Profile / Layout / Power cards below and, on the right, the editor of the
 //! selected card (kb_lighting with per_key, kb_power) or the values read. A controller's page is this one with a
-//! still picture and its Power card below. A model without a drawing gets the plain stage.
+//! still picture and its Lights and Power cards below. A model without a drawing gets the plain stage.
 
 use std::rc::Rc;
 
@@ -73,7 +73,7 @@ impl Window {
     fn keyboard_card(self: &Rc<Self>, shown: &Shown, zone: &str, width: i32) -> gtk::Button {
         let (selected, value) = {
             let page = self.keyboard_page(&shown.device).expect("a keyboard page");
-            let (preview, light) = logic::preview(&shown.settings, &page.pending, page.known.as_ref());
+            let (preview, light) = page.preview(&shown.settings);
             (page.selected == zone, page.summary(&preview, zone, light.as_ref()))
         };
         let (button, label) = widgets::card(logic::zone_title(zone), &value, width, selected);
@@ -88,7 +88,7 @@ impl Window {
             return Some(svg); // a still picture: nothing on it changes with an edit
         }
         let page = self.keyboard_page(device)?;
-        let (preview, light) = logic::preview(k, &page.pending, page.known.as_ref());
+        let (preview, light) = page.preview(k);
         let keys = logic::shown_keys(&page.pending, page.keys_active.as_ref(), page.per_key_mode());
         Some(drawing::keyboard_svg(&page.caps, &preview, light.as_ref(), keys))
     }
@@ -226,6 +226,7 @@ impl Window {
         match zone.as_str() {
             "kb_light" => self.kb_lighting_editor(&shown.device, &prefs, k),
             "kb_power" => self.kb_power_editor(&shown.device, &prefs, k, shown.battery.as_ref()),
+            crate::pages::pad_logic::CARD => self.pad_lighting_editor(&shown.device, &prefs, k),
             other => {
                 let group = adw::PreferencesGroup::builder()
                     .title(logic::zone_title(other))
@@ -261,7 +262,7 @@ impl Window {
             let Some(page) = self.keyboard_page(device) else {
                 return;
             };
-            let (preview, light) = logic::preview(&k, &page.pending, page.known.as_ref());
+            let (preview, light) = page.preview(&k);
             let live = self.live.borrow();
             live.value_labels
                 .iter()

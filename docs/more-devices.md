@@ -153,9 +153,13 @@ Gear Link (gearlink.asus.com, bundle `view/7314` 1.00.34, read 2026-12-24; facts
   cycle, reactive (rainbow / comet need all zones). Defaults per profile: rainbow, static, breathing, colour cycle,
   reactive at 50 %. The page sends lighting writes without waiting for an echo (`sendCommand`) and checks by reading
   `12 03` back. Aura Sync ("SW mode", read `12 00 03 00`, write `51 08 00 00 <0/1>`) is a host-driven mode: not for Squire.
-  In Squire since 2026-12-28 as untested commands, command line only (`squire --device raikiri-ii --untested
-  --set-led <all|left|right|logo> --mode ... [--brightness] [--color] [--speed] [--direction]`, `--keyboard-settings`
-  shows the zones): Squire waits for the echo (the power write `51 05` echoed, #101) and reads each zone back.
+  The page shows a colour for static, breathing, reactive and comet (comet also random colours), a speed for
+  rainbow only, a direction for rainbow and comet, brightness 0..100 as a slider.
+  In Squire since 2026-12-28 (`squire --device raikiri-ii --set-led <all|left|right|logo> --mode ... [--brightness]
+  [--color] [--speed] [--direction]`, `--keyboard-settings` shows the zones; the settings windows' Lights card):
+  Squire waits for the echo and reads each zone back. #101 confirmed the zone reads and the write the same day (logo
+  static red, all zones breathing blue fast, all zones rainbow counter-clockwise; each echoed and read back as
+  sent). Squire does not read `12 03 00 00`: the zones' own reads show whether they are alike.
 - Vibration (`ma` class; the page's motors: top and bottom): read `12 02 00 00` -> [4] bottom left, [5] bottom
   right, [6] top left, [7] top right, 0..100 %. Write `51 03 <motor> 00 <level %>` (motor 00 bottom left, 01 bottom
   right, 02 top left, 03 top right), sent without waiting for an echo. `51 09 <motor> 00 <level>` = a test buzz.

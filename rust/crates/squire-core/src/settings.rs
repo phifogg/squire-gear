@@ -119,9 +119,6 @@ pub struct KeyboardSettings {
     /// A controller's light zones (zone name -> what it shows); empty for a keyboard, and then not printed.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub lights: IndexMap<String, PadLight>,
-    /// Whether a controller's light zones share one setting; `None` unread (and not printed).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lights_shared: Option<bool>,
     /// Read name -> reply hex (or the status of a read that failed), in the order read.
     pub raw: IndexMap<String, String>,
 }
@@ -176,7 +173,6 @@ impl KeyboardSettings {
             firmware: None,
             receiver_firmware: None,
             lights: IndexMap::new(),
-            lights_shared: None,
             raw: IndexMap::new(),
         }
     }

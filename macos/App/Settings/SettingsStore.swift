@@ -285,7 +285,8 @@ final class SettingsStore: ObservableObject {
             let lastSaved = work.lastIndex(where: \.isSaved)
             edits = work.enumerated().map { (Edit($1), $0 == lastSaved) }
         case .controller(let p):
-            edits = p.changes.map { (Edit($0), true) }
+            let work = p.changes
+            edits = work.enumerated().map { (Edit($1), $0 == work.count - 1) }
         case .batteryOnly:
             return
         }
@@ -344,14 +345,15 @@ final class SettingsStore: ObservableObject {
                 }
             }
         case .controller(let p):
-            guard let power = p.pending else { return }
+            let work = p.changes
+            guard !work.isEmpty else { return }
             applying = true
             let id = p.id
             DispatchQueue.global(qos: .userInitiated).async {
-                let result = ControllerPageState.write(power, device: id, demo: demo)
+                let results = ControllerPageState.write(work, device: id, demo: demo)
                 DispatchQueue.main.async {
                     self.applying = false
-                    self.finish(p.applied(power, result), success: "Saved to the controller")
+                    self.finish(p.applied(results), success: "Saved to the controller")
                 }
             }
         case .batteryOnly, nil:

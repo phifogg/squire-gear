@@ -199,10 +199,6 @@ impl Confirmed {
     }
 }
 
-/// Capabilities only the command line writes (no settings window edits them yet): untested, they leave a model's
-/// page in the windows without the untested banner (`Sessions::window_untested`).
-pub const CLI_ONLY: &[&str] = &["pad_lighting"];
-
 /// The parameters of one capability, as devices.json gives them; an unknown key is an error when it is loaded.
 #[derive(Debug, Clone)]
 #[allow(missing_docs)] // one variant per capability, named like it
@@ -430,17 +426,6 @@ impl DeviceCapabilities {
     /// The model's kind.
     pub fn kind(&self) -> Kind {
         self.kind
-    }
-
-    /// The write prefixes and the read names of the capabilities in [`CLI_ONLY`].
-    pub fn cli_only_commands(&self) -> (Vec<Vec<u8>>, Vec<&str>) {
-        let prefixes = self
-            .iter()
-            .filter(|c| CLI_ONLY.contains(&c.name()))
-            .flat_map(|c| c.prefixes().iter().cloned())
-            .collect();
-        let reads = self.pad_lighting().map(|l| l.reads()).unwrap_or_default();
-        (prefixes, reads)
     }
 
     /// The capabilities in devices.json's order.

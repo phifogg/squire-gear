@@ -10,6 +10,7 @@ use squire_ui::pages::keyboard::KeyboardPage;
 use squire_ui::pages::keyboard_logic::{self as kb, Keys, GRADIENT_EFFECTS, OFF, OPTION_EFFECTS, PER_KEY};
 use squire_ui::pages::mouse::MousePage;
 use squire_ui::pages::mouse_logic as mouse;
+use squire_ui::pages::pad_logic as pad;
 use squire_ui::pages::Page;
 
 /// One row: title and note on the left, the control on the right (or below, when it needs the width).
@@ -87,6 +88,8 @@ pub enum Field {
     Background,
     /// The colour keys are painted with.
     Brush,
+    /// The brightness or colour of a controller's light zone being edited.
+    PadLight,
 }
 
 /// A lighting value chosen by name.
@@ -130,6 +133,12 @@ pub enum Change {
     Preset(String),
     /// One key in the brush colour.
     PaintKey(u8),
+    /// The controller's light zone the editor shows (not an edit).
+    PadZone(String),
+    /// An effect, speed or direction of the controller's light zone shown.
+    PadEffect(String),
+    PadSpeed(String),
+    PadDirection(String),
 }
 
 fn row(title: impl Into<String>, control: Control) -> Row {
@@ -479,6 +488,7 @@ pub fn keyboard_note(page: &KeyboardPage) -> String {
         "kb_light" if page.per_key_mode() => kb::PER_KEY_NOTE.into(),
         "kb_light" => kb::lighting_note(page.known.is_some()),
         "kb_power" => "Battery".into(),
+        pad::CARD => "One zone, or all of them at once".into(),
         _ => "Shown only".into(),
     }
 }
@@ -488,12 +498,79 @@ pub fn keyboard_rows(page: &KeyboardPage, k: &KeyboardSettings, battery: Option<
     match page.selected.as_str() {
         "kb_light" => lighting_rows(page, k, drawn),
         "kb_power" => keyboard_power_rows(page, k, battery),
+        pad::CARD => pad_rows(page, k),
         other => kb::read_only_rows(k, other).into_iter().map(Row::from).collect(),
     }
 }
 
+/// A controller's lights: the zone, its effect, and brightness, colour, speed and direction where the effect has
+/// them.
+fn pad_rows(page: &KeyboardPage, k: &KeyboardSettings) -> Vec<Row> {
+    let Some(l) = page.caps.pad_lighting() else {
+        return Vec::new();
+    };
+    let zone = page.light_zone.as_str();
+    let zones = l.zones();
+    let mut rows = vec![choice(
+        "Zone",
+        zones
+            .iter()
+            .map(|z| (pad::zone_name(z), Change::PadZone((*z).to_owned()))),
+        zones.iter().position(|z| *z == zone),
+    )
+    .note(pad::zone_note(l, k, zone))];
+    let Some(v) = page.light(k, zone) else {
+        rows.push(value("Not read", ""));
+        return rows;
+    };
+    let effects = pad::effect_choices(l, zone, Some(&v.effect));
+    let writable = pad::writable(l, zone, &v.effect);
+    let effect_row = choice(
+        "Effect",
+        effects
+            .iter()
+            .map(|e| (pad::effect_name(e), Change::PadEffect(e.clone()))),
+        effects.iter().position(|e| *e == v.effect),
+    );
+    rows.push(if writable {
+        effect_row
+    } else {
+        effect_row.note("Squire cannot write this effect: pick another one")
+    });
+    if !writable || v.effect == "off" {
+        return rows;
+    }
+    let effect = pad::effect(l, &v.effect);
+    let has = |f: fn(&squire_core::capabilities::pad_lighting::PadEffect) -> bool| effect.as_ref().is_some_and(f);
+    rows.push(row("Brightness", Control::Percent(Field::PadLight, v.brightness)));
+    if has(|e| e.color) {
+        rows.push(row("Color", Control::Color(Field::PadLight, v.color.clone(), "Color")));
+    }
+    if has(|e| e.speed) {
+        let speeds = l.speeds();
+        rows.push(choice(
+            "Speed",
+            speeds
+                .iter()
+                .map(|s| (pad::choice_name(s), Change::PadSpeed((*s).to_owned()))),
+            speeds.iter().position(|s| *s == v.speed),
+        ));
+    }
+    if has(|e| e.direction) {
+        let directions = l.directions();
+        rows.push(choice(
+            "Direction",
+            directions
+                .iter()
+                .map(|d| (pad::choice_name(d), Change::PadDirection((*d).to_owned()))),
+            directions.iter().position(|d| *d == v.direction),
+        ));
+    }
+    rows
+}
+
 fn keyboard_power_rows(page: &KeyboardPage, k: &KeyboardSettings, battery: Option<&Battery>) -> Vec<Row> {
-    let (p, _) = kb::preview(k, &page.pending, page.known.as_ref());
+    let (p, _) = page.preview(k);
     let mut rows: Vec<Row> = battery_row(battery).into_iter().collect();
     rows.push(if page.caps.can_edit_sleep(k) {
         let minutes = page.caps.sleep_minutes();
@@ -780,6 +857,12 @@ fn change_mouse(page: &mut MousePage, s: &MouseSettings, change: Change) {
 
 fn change_keyboard(page: &mut KeyboardPage, k: &KeyboardSettings, change: Change) {
     match change {
+        Change::PadZone(zone) => page.light_zone = zone,
+        Change::PadEffect(effect) => page.edit_pad_light(k, |v| v.effect = effect),
+        Change::PadSpeed(speed) => page.edit_pad_light(k, |v| v.speed = speed),
+        Change::PadDirection(direction) => page.edit_pad_light(k, |v| v.direction = direction),
+        Change::Percent(Field::PadLight, percent) => page.edit_pad_light(k, |v| v.brightness = percent),
+        Change::Color(Field::PadLight, color) => page.edit_pad_light(k, |v| v.color = color),
         Change::Sleep(minutes) => page.edit_sleep(k, minutes),
         Change::Warning(percent) => page.edit_warning(k, percent),
         Change::Effect(e) if e == PER_KEY => page.start_per_key(k),
@@ -1012,6 +1095,65 @@ mod tests {
             panic!()
         };
         assert_eq!(items[selected.unwrap()], ("7°".into(), None));
+    }
+
+    /// The Raikiri II as #101 read it: every zone static blue at 50 %, sleep 3 min, warning 20 %.
+    fn controller() -> Shown {
+        let id = "raikiri-ii";
+        let model = models().into_iter().find(|m| m.id == id).unwrap();
+        let sessions = squire_ui::core::sessions();
+        let device = sessions.registry().by_id(id).unwrap();
+        let caps = sessions.allowlist().capabilities(id).unwrap();
+        let mut s = Settings::new(device.kind(), device.name(), "dongle");
+        let mut battery = squire_core::hex::parse("12 04 00 00 5e 02 14 19 10 00 00").unwrap();
+        battery.resize(63, 0);
+        caps.parse(&mut s, "battery", &battery);
+        for (read, zone) in [("lighting_left", 1u8), ("lighting_right", 2), ("lighting_logo", 3)] {
+            let mut reply = vec![0x12, 0x03, zone, 0x00, 0x00, 50, 0, 0, 0xff, 0, 0, 0x2d];
+            reply.resize(63, 0);
+            caps.parse(&mut s, read, &reply);
+        }
+        if let Settings::Keyboard(k) = &mut s {
+            k.status = "ok".into();
+            k.raw.insert("battery".into(), squire_core::hex::format(&battery));
+        }
+        let mut page = Page::new(&model).unwrap();
+        page.loaded(&s, false);
+        let battery = read(true).batteries.into_values().next().unwrap();
+        Shown { page, s, battery }
+    }
+
+    /// A controller's lights: all zones first (they are alike), a zone's effect brings its rows, rainbow only for
+    /// all zones; Apply writes each zone edited and saves with 52 01.
+    #[test]
+    fn controller_lights() {
+        let mut c = controller();
+        assert_eq!(titles(&c.rows()), ["Zone", "Effect", "Brightness", "Color"]);
+        assert_eq!(c.chosen("Zone").as_deref(), Some("All zones"));
+        c.choose("Zone", "Logo");
+        c.choose("Effect", "Breathing");
+        c.change(Change::Color(Field::PadLight, "#ff0000".into()));
+        assert!(c.sends("51 04 03 00 01 32 ff 00 00 00 00 2d"), "{:?}", c.bytes());
+        assert!(c.sends("52 01"), "saved: {:?}", c.bytes());
+        let Control::Choice { items, .. } = c.row("Effect").controls.remove(0) else {
+            panic!()
+        };
+        assert!(
+            items.iter().all(|(name, _)| name != "Rainbow"),
+            "rainbow only for all zones"
+        );
+        c.choose("Zone", "All zones");
+        c.choose("Effect", "Rainbow");
+        assert_eq!(
+            titles(&c.rows()),
+            ["Zone", "Effect", "Brightness", "Speed", "Direction"]
+        );
+        c.choose("Direction", "Counter-clockwise");
+        c.choose("Speed", "Fast");
+        assert!(c.sends("51 04 00 00 03 32 00 00 ff 01 00 14"), "{:?}", c.bytes());
+        assert!(!c.sends("51 04 03"), "all zones replace the logo's edit");
+        c.choose("Effect", "Off");
+        assert_eq!(titles(&c.rows()), ["Zone", "Effect"]);
     }
 
     #[test]

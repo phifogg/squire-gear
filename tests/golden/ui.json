@@ -2477,6 +2477,91 @@
           40,
           50
         ]
+      },
+      "pad_lighting": {
+        "zones": [
+          "all",
+          "left",
+          "right",
+          "logo"
+        ],
+        "shared_zone": "all",
+        "effects": [
+          {
+            "name": "static",
+            "writable": true,
+            "all_only": false,
+            "direction": false,
+            "color": true,
+            "speed": false
+          },
+          {
+            "name": "breathing",
+            "writable": true,
+            "all_only": false,
+            "direction": false,
+            "color": true,
+            "speed": false
+          },
+          {
+            "name": "color-cycle",
+            "writable": true,
+            "all_only": false,
+            "direction": false,
+            "color": false,
+            "speed": false
+          },
+          {
+            "name": "rainbow",
+            "writable": true,
+            "all_only": true,
+            "direction": true,
+            "color": false,
+            "speed": true
+          },
+          {
+            "name": "reactive",
+            "writable": true,
+            "all_only": false,
+            "direction": false,
+            "color": true,
+            "speed": false
+          },
+          {
+            "name": "comet",
+            "writable": true,
+            "all_only": true,
+            "direction": true,
+            "color": true,
+            "speed": false
+          },
+          {
+            "name": "battery",
+            "writable": false,
+            "all_only": false,
+            "direction": false,
+            "color": false,
+            "speed": false
+          },
+          {
+            "name": "off",
+            "writable": true,
+            "all_only": false,
+            "direction": false,
+            "color": false,
+            "speed": false
+          }
+        ],
+        "speeds": [
+          "slow",
+          "normal",
+          "fast"
+        ],
+        "default_speed": "normal",
+        "directions": [
+          "clockwise",
+          "counter-clockwise"
+        ]
       }
     }
   },

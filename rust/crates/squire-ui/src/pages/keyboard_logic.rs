@@ -9,12 +9,14 @@
 use std::collections::BTreeMap;
 
 use squire_core::capabilities::kb_lighting::{effect_read, KbLighting, LightingOptions, LightingValue};
+use squire_core::capabilities::pad_lighting::PadLighting;
 use squire_core::capabilities::per_key::PerKey;
 use squire_core::capabilities::power::Power;
 use squire_core::capabilities::DeviceCapabilities;
 use squire_core::edit::{Edit, LightingEdit};
 use squire_core::settings::KeyboardSettings;
 
+use super::pad_logic::{self as pad, Lights};
 use crate::core;
 
 /// Effect "off": Armoury Crate's black static at 4 % (the keyboard then reads static).
@@ -52,6 +54,7 @@ pub fn lighting_note(known: bool) -> String {
 /// The settings cards: (zone, title).
 pub const ZONE_TITLES: &[(&str, &str)] = &[
     ("kb_light", "Lighting"),
+    (pad::CARD, "Lights"),
     ("kb_profile", "Profile"),
     ("kb_layout", "Layout"),
     ("kb_power", "Power"),
@@ -176,11 +179,18 @@ impl KbCaps {
         self.caps.power()
     }
 
-    /// The cards the model has: lighting (effects or per-key colours), profile, layout, power (sleep, warning).
+    /// A controller's light zones.
+    pub fn pad_lighting(&self) -> Option<&'static PadLighting> {
+        self.caps.pad_lighting()
+    }
+
+    /// The cards the model has: lighting (effects or per-key colours, or a controller's lights), profile, layout,
+    /// power (sleep, warning).
     pub fn zones(&self) -> Vec<&'static str> {
         let c = self.caps;
         [
             ("kb_light", c.kb_lighting().is_some() || c.per_key().is_some()),
+            (pad::CARD, c.pad_lighting().is_some()),
             ("kb_profile", c.kb_profile().is_some()),
             ("kb_layout", c.kb_layout().is_some()),
             (
@@ -360,41 +370,51 @@ pub struct Pending {
     pub light: Option<LightingValue>,
     /// Per-key colours of every key.
     pub keys: Option<Keys>,
+    /// A controller's light zones (pad_logic).
+    pub lights: Lights,
 }
 
-/// Apply's order: the saved ones first (the last of them carries the save), per-key colours after them.
+/// Apply's order: the saved ones first (the last of them carries the save; a controller's lights, one per zone,
+/// after the lighting), per-key colours after them.
 pub const KEYS: &[&str] = &["power", "kb_sleep", "kb_warning", "kb_light", "kb_keys"];
 
 /// A change's title in the apply bar and the failure dialog.
-pub fn change_title(key: &str) -> &str {
+pub fn change_title(key: &str) -> String {
     match key {
-        "power" => "Sleep and low-battery warning",
-        "kb_sleep" => "Sleep",
-        "kb_warning" => "Low-battery warning",
-        "kb_light" => "Lighting",
-        "kb_keys" => "Per-key colors",
-        other => other,
+        "power" => "Sleep and low-battery warning".into(),
+        "kb_sleep" => "Sleep".into(),
+        "kb_warning" => "Low-battery warning".into(),
+        "kb_light" => "Lighting".into(),
+        "kb_keys" => "Per-key colors".into(),
+        other => pad::zone_of(other).map_or_else(|| other.to_owned(), pad::change_title),
     }
 }
 
 impl Pending {
     /// The changes Apply writes, in order.
-    pub fn changes(&self) -> Vec<&'static str> {
-        KEYS.iter()
+    pub fn changes(&self) -> Vec<String> {
+        let mut out: Vec<String> = KEYS
+            .iter()
             .copied()
             .filter(|k| match *k {
                 "power" => self.power.is_some(),
                 "kb_sleep" => self.sleep.is_some(),
                 "kb_warning" => self.warning.is_some(),
                 "kb_light" => self.light.is_some(),
-                _ => self.keys.is_some(),
+                _ => false,
             })
-            .collect()
+            .map(str::to_owned)
+            .collect();
+        out.extend(self.lights.iter().map(|(zone, _)| pad::key(zone)));
+        if self.keys.is_some() {
+            out.push("kb_keys".into());
+        }
+        out
     }
 
     /// The changes Apply saves (`50 55` once, with the last of them): not the per-key colours.
-    pub fn saved_changes(&self) -> Vec<&'static str> {
-        self.changes().into_iter().filter(|k| *k != "kb_keys").collect()
+    pub fn saved_changes(&self) -> Vec<String> {
+        self.changes().into_iter().filter(|k| k != "kb_keys").collect()
     }
 
     /// The edit the core writes for one change.
@@ -416,7 +436,11 @@ impl Pending {
             "kb_keys" => Some(Edit::KbKeys {
                 colours: self.keys.clone()?,
             }),
-            _ => None,
+            other => {
+                let zone = pad::zone_of(other)?;
+                let (_, v) = self.lights.iter().find(|(z, _)| z == zone)?;
+                Some(pad::edit_of(caps.pad_lighting()?, zone, v))
+            }
         }
     }
 
@@ -551,7 +575,8 @@ pub fn shown_keys<'a>(pending: &'a Pending, active: Option<&'a Keys>, per_key: b
     }
 }
 
-/// (settings, lighting) as they will be after Apply, for the drawing and the cards.
+/// (settings, lighting) as they will be after Apply, for the drawing and the cards; a controller's lights:
+/// `KeyboardPage::preview`.
 pub fn preview(
     k: &KeyboardSettings,
     pending: &Pending,
@@ -571,6 +596,7 @@ pub fn preview(
     if let Some(light) = &pending.light {
         p.light_mode = Some(light.effect.clone()); // "off" draws as off
     }
+
     (p, pending.light.clone().or_else(|| known.cloned()))
 }
 
@@ -658,14 +684,14 @@ pub fn apply_status(pending: &Pending, noun: &str) -> String {
     if keys.is_empty() {
         return format!("Showing the values read from the {noun}. Nothing is sent until you click Apply.");
     }
-    let names: Vec<&str> = keys.iter().map(|k| change_title(k)).collect();
+    let names: Vec<String> = keys.iter().map(|k| change_title(k)).collect();
     if keys == ["kb_keys"] {
         return format!(
             "Not sent yet: {}. Apply sends them; the keyboard keeps them until it is switched off.",
             names.join(", ")
         );
     }
-    let tail = if keys.contains(&"kb_keys") {
+    let tail = if keys.iter().any(|k| k == "kb_keys") {
         " Per-key colors are sent but not saved."
     } else {
         ""
@@ -688,7 +714,7 @@ pub fn planned_packets(caps: &KbCaps, k: &KeyboardSettings, pending: &Pending) -
         None => lines.push(format!("{}: not sent", change_title(key))),
     };
     for key in pending.saved_changes() {
-        planned(key, &mut lines);
+        planned(&key, &mut lines);
     }
     if !lines.is_empty() {
         if let Some(save) = caps.save_line(&k.connection) {
@@ -764,7 +790,7 @@ mod tests {
     fn a_controller_writes_sleep_and_warning_together() {
         let (caps, k) = pad();
         assert_eq!((k.sleep_minutes, k.low_warning), (Some(3), Some(20)));
-        assert_eq!(caps.zones(), ["kb_power"]);
+        assert_eq!(caps.zones(), ["pad_light", "kb_power"]);
         assert!(caps.can_edit_sleep(&k) && caps.can_edit_warning(&k));
         assert_eq!(
             caps.sleep_minutes(),

@@ -399,6 +399,9 @@ extension Edit {
         case .light(let l): self = .kbLighting(light: LightingEdit(l))
         case .keys(let keys): self = .kbKeys(colours: keys)
         case .power(let p): self = .power(offMinutes: p.minutes.map(Int64.init), lowWarning: Int64(p.warning))
+        case .padLight(let w):
+            self = .padLight(zone: w.zone, effect: w.effect, brightness: Int64(w.brightness), color: w.color,
+                             speed: w.speed, direction: w.direction)
         }
     }
 }

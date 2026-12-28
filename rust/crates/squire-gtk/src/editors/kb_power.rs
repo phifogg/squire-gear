@@ -8,7 +8,7 @@ use adw::prelude::*;
 use squire_core::battery::Battery;
 use squire_core::settings::KeyboardSettings;
 
-use crate::pages::keyboard_logic::{self as logic, capitalize, minutes_text, warning_text};
+use crate::pages::keyboard_logic::{capitalize, minutes_text, warning_text};
 use crate::widgets::{combo_row, value_row};
 use crate::window::Window;
 
@@ -22,7 +22,7 @@ impl Window {
         battery: Option<&Battery>,
     ) {
         let Some((caps, p)) = self.keyboard_page(device).map(|page| {
-            let (p, _) = logic::preview(k, &page.pending, page.known.as_ref());
+            let (p, _) = page.preview(k);
             (page.caps, p)
         }) else {
             return;

@@ -1169,11 +1169,10 @@
         {"name": "battery", "bytes": "12 04 00 00", "status": "confirmed", "approved": "2026-12-24", "source": "gear-link", "confirmed_by": "#101"},
         {"name": "power", "write": true, "prefixes": ["51 05"], "status": "confirmed", "approved": "2026-12-24", "source": "gear-link", "confirmed_by": "#101"},
         {"name": "save", "write": true, "prefixes": ["52 01"], "status": "confirmed", "approved": "2026-12-24", "source": "gear-link", "confirmed_by": "#101"},
-        {"name": "lighting_shared", "bytes": "12 03 00 00", "status": "untested", "approved": "2026-12-28", "source": "gear-link"},
-        {"name": "lighting_left", "bytes": "12 03 01 00", "status": "untested", "approved": "2026-12-28", "source": "gear-link"},
-        {"name": "lighting_right", "bytes": "12 03 02 00", "status": "untested", "approved": "2026-12-28", "source": "gear-link"},
-        {"name": "lighting_logo", "bytes": "12 03 03 00", "status": "untested", "approved": "2026-12-28", "source": "gear-link"},
-        {"name": "lighting", "write": true, "prefixes": ["51 04"], "status": "untested", "approved": "2026-12-28", "source": "gear-link"}
+        {"name": "lighting_left", "bytes": "12 03 01 00", "status": "confirmed", "approved": "2026-12-28", "source": "gear-link", "confirmed_by": "#101"},
+        {"name": "lighting_right", "bytes": "12 03 02 00", "status": "confirmed", "approved": "2026-12-28", "source": "gear-link", "confirmed_by": "#101"},
+        {"name": "lighting_logo", "bytes": "12 03 03 00", "status": "confirmed", "approved": "2026-12-28", "source": "gear-link", "confirmed_by": "#101"},
+        {"name": "lighting", "write": true, "prefixes": ["51 04"], "status": "confirmed", "approved": "2026-12-28", "source": "gear-link", "confirmed_by": "#101"}
       ],
       "capabilities": {
         "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
@@ -1192,7 +1191,6 @@
         },
         "pad_lighting": {
           "write": "lighting",
-          "shared": {"read": "lighting_shared", "offset": 4},
           "offsets": {"effect": 4, "brightness": 5, "color": 6, "direction": 9, "random": 10, "speed": 11},
           "zones": [
             {"name": "all", "index": "00"},
@@ -1201,12 +1199,12 @@
             {"name": "logo", "index": "03", "read": "lighting_logo"}
           ],
           "effects": [
-            {"name": "static", "value": "00", "writable": true},
-            {"name": "breathing", "value": "01", "writable": true},
+            {"name": "static", "value": "00", "writable": true, "color": true},
+            {"name": "breathing", "value": "01", "writable": true, "color": true},
             {"name": "color-cycle", "value": "02", "writable": true},
-            {"name": "rainbow", "value": "03", "writable": true, "all_only": true, "direction": true},
-            {"name": "reactive", "value": "04", "writable": true},
-            {"name": "comet", "value": "05", "writable": true, "all_only": true, "direction": true},
+            {"name": "rainbow", "value": "03", "writable": true, "all_only": true, "direction": true, "speed": true},
+            {"name": "reactive", "value": "04", "writable": true, "color": true},
+            {"name": "comet", "value": "05", "writable": true, "all_only": true, "direction": true, "color": true},
             {"name": "battery", "value": "06", "writable": false},
             {"name": "off", "value": "f0", "writable": true}
           ],

@@ -63,6 +63,8 @@ public enum KeyboardChange: Equatable, Hashable, Sendable {
     case keys([UInt8: String])
     /// A game controller's sleep and warning, one write (ControllerEditing).
     case power(ControllerPower)
+    /// One light zone of a game controller (`all`: every zone), as ControllerLights builds it.
+    case padLight(PadLightWrite)
 
     /// Whether Apply saves it. Per-key colours are not: the keyboard's save stores nothing of them.
     public var isSaved: Bool {
@@ -82,6 +84,7 @@ public enum KeyboardChange: Equatable, Hashable, Sendable {
         case .light(let light): return k.lightMode == KeyboardLighting.effectRead(light.effect)
         case .keys: return false
         case .power(let p): return k.sleepMinutes == p.minutes && k.lowWarning == p.warning
+        case .padLight: return false
         }
     }
 
@@ -92,6 +95,7 @@ public enum KeyboardChange: Equatable, Hashable, Sendable {
         case .light: return "Lighting"
         case .keys: return "Per-key colors"
         case .power: return "Sleep and low-battery warning"
+        case .padLight(let w): return ControllerLights.changeTitle(w.zone)
         }
     }
 }

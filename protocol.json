@@ -1792,6 +1792,30 @@
           "after": {"sleep_minutes": 3, "low_warning": 20, "full_charge_light": 0},
           "result": "saved",
           "notes": "#101: the same with --save; 52 01 echoed. Power and save confirmed in devices.json (confirmed_by #101)."
+        },
+        {
+          "connection": "dongle",
+          "sent": "b0 51 04 03 00 00 64 ff 00 00 00 00 2d",
+          "before": {"logo": {"effect": "static", "brightness": 50, "color": "#0000ff", "direction": "clockwise", "random": false, "speed": "normal"}},
+          "after": {"logo": {"effect": "static", "brightness": 100, "color": "#ff0000", "direction": "clockwise", "random": false, "speed": "normal"}},
+          "result": "ok",
+          "notes": "#101, 2026-12-28, Squire 0.13.0+raikiri-ii (Release run 52308745427), squire --set-led logo --mode static --brightness 100 --color '#ff0000' --untested: the logo turned red, left and right stayed static blue 50 %. Read back from 12 03 03 00."
+        },
+        {
+          "connection": "dongle",
+          "sent": "b0 51 04 00 00 01 32 00 00 ff 00 00 14",
+          "before": {"left": {"effect": "static", "brightness": 50, "color": "#0000ff"}, "right": {"effect": "static", "brightness": 50, "color": "#0000ff"}, "logo": {"effect": "static", "brightness": 100, "color": "#ff0000"}},
+          "after": {"left": {"effect": "breathing", "brightness": 50, "color": "#0000ff", "speed": "fast"}, "right": {"effect": "breathing", "brightness": 50, "color": "#0000ff", "speed": "fast"}, "logo": {"effect": "breathing", "brightness": 50, "color": "#0000ff", "speed": "fast"}},
+          "result": "ok",
+          "notes": "#101: --set-led all --mode breathing --brightness 50 --color '#0000ff' --speed fast: zone 00 set all three zones (read back from 12 03 01..03 00), every zone breathed blue."
+        },
+        {
+          "connection": "dongle",
+          "sent": "b0 51 04 00 00 03 64 ff ff ff 01 00 2d",
+          "before": {"left": {"effect": "breathing"}, "right": {"effect": "breathing"}, "logo": {"effect": "breathing"}},
+          "after": {"left": {"effect": "rainbow", "brightness": 100, "color": "#ffffff", "direction": "counter-clockwise", "speed": "normal"}, "right": {"effect": "rainbow", "brightness": 100, "color": "#ffffff", "direction": "counter-clockwise", "speed": "normal"}, "logo": {"effect": "rainbow", "brightness": 100, "color": "#ffffff", "direction": "counter-clockwise", "speed": "normal"}},
+          "result": "ok",
+          "notes": "#101: --set-led all --mode rainbow --direction counter-clockwise: a rainbow on every zone. Lighting reads (12 03 01..03 00) and the write 51 04 confirmed in devices.json (confirmed_by #101); nothing saved (no --save)."
         }
       ]
     },

@@ -18,6 +18,8 @@ public struct KeyboardSettings: Equatable, Sendable {
     public var receiverFirmware: String?
     /// query name -> reply hex (or status), for the debug view and new captures
     public var raw: [String: String] = [:]
+    /// A game controller's light zones (left, right, logo) as read.
+    public var lights: [String: PadLight] = [:]
 
     public init(name: String = "", connection: Battery.Connection? = nil, status: Status = .ok) {
         self.name = name
@@ -153,7 +155,7 @@ extension KeyboardSettings: Codable {
     enum CodingKeys: String, CodingKey {
         case name, connection, status, profile, lightMode = "light_mode", layoutID = "layout_id", layout, iso
         case sleepMinutes = "sleep_minutes", lowWarning = "low_warning", firmware
-        case receiverFirmware = "receiver_firmware", raw
+        case receiverFirmware = "receiver_firmware", raw, lights
     }
 
     /// The core's settings JSON; an unknown status is an error.
@@ -172,6 +174,7 @@ extension KeyboardSettings: Codable {
         firmware = try c.decodeIfPresent(String.self, forKey: .firmware)
         receiverFirmware = try c.decodeIfPresent(String.self, forKey: .receiverFirmware)
         raw = try c.decodeIfPresent([String: String].self, forKey: .raw) ?? [:]
+        lights = try c.decodeIfPresent([String: PadLight].self, forKey: .lights) ?? [:]
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -189,5 +192,6 @@ extension KeyboardSettings: Codable {
         try c.encode(firmware, forKey: .firmware)
         try c.encode(receiverFirmware, forKey: .receiverFirmware)
         try c.encode(raw, forKey: .raw)
+        if !lights.isEmpty { try c.encode(lights, forKey: .lights) }
     }
 }

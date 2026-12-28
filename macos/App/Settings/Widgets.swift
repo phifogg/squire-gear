@@ -89,16 +89,29 @@ struct ZoneCard: View {
 }
 
 struct KeyboardZoneCard: View {
-    let zone: KeyboardZone
+    let title: String
     let value: String
     let selected: Bool
     let width: CGFloat
     let action: () -> Void
 
+    init(zone: KeyboardZone, value: String, selected: Bool, width: CGFloat, action: @escaping () -> Void) {
+        self.init(title: zone.title, value: value, selected: selected, width: width, action: action)
+    }
+
+    /// A card that is no keyboard zone (a controller's Lights).
+    init(title: String, value: String, selected: Bool, width: CGFloat, action: @escaping () -> Void) {
+        self.title = title
+        self.value = value
+        self.selected = selected
+        self.width = width
+        self.action = action
+    }
+
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(zone.title).font(.headline)
+                Text(title).font(.headline)
                 Text(value).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

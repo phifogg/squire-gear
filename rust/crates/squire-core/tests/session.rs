@@ -780,10 +780,9 @@ fn a_gamepad_power_write_keeps_its_full_charge_light_and_saves_with_52_01() {
     );
 }
 
-/// The Raikiri II's lights (Gear Link's `setLighting`, untested): `51 04 <zone> 00 <effect> <brightness> <r g b>
-/// <direction> <random> <speed>`, zone 00 = every zone at once; read back from `12 03 <zone> 00` (01 left, 02 right,
-/// 03 logo), whose [4..11] show the same fields; `12 03 00 00` [4] says whether the zones share one setting. Sent
-/// only once untested writes are accepted.
+/// The Raikiri II's lights (Gear Link's `setLighting`, confirmed by #101): `51 04 <zone> 00 <effect> <brightness>
+/// <r g b> <direction> <random> <speed>`, zone 00 = every zone at once; read back from `12 03 <zone> 00` (01 left,
+/// 02 right, 03 logo), whose [4..11] show the same fields.
 #[test]
 fn a_gamepad_lights_one_zone_or_all_and_reads_each_back() {
     // per zone: effect, brightness, r g b, direction, random, speed; left breathing, right and logo static
@@ -801,7 +800,6 @@ fn a_gamepad_lights_one_zone_or_all_and_reads_each_back() {
                 [0xb0, 0x12, 0x04, 0x00, 0x00, ..] => {
                     vec![reply(Some(0xb0), &packet[1..5], &[(4, 60), (5, 2), (6, 20)])]
                 }
-                [0xb0, 0x12, 0x03, 0x00, 0x00, ..] => vec![reply(Some(0xb0), &packet[1..5], &[(4, 1)])],
                 [0xb0, 0x12, 0x03, zone @ 1..=3, 0x00, ..] => {
                     let fields: Vec<(usize, u8)> = (0..8).map(|i| (4 + i, z[usize::from(*zone) - 1][i])).collect();
                     vec![reply(Some(0xb0), &packet[1..5], &fields)]
@@ -822,7 +820,6 @@ fn a_gamepad_lights_one_zone_or_all_and_reads_each_back() {
     let s = sessions();
     let settings = s.read_settings(&fake, "raikiri-ii").unwrap();
     let k = settings.keyboard().unwrap();
-    assert_eq!(k.lights_shared, Some(false));
     assert_eq!(
         json!(k.lights["left"]),
         json!({"effect": "breathing", "brightness": 50, "color": "#0000ff", "direction": "clockwise",
@@ -851,9 +848,6 @@ fn a_gamepad_lights_one_zone_or_all_and_reads_each_back() {
     );
 
     let logo = lights.change("logo", "static", 100, "#ff0000", None, None).unwrap();
-    let refused = s.write_verified(&fake, &logo, "raikiri-ii", false, false);
-    assert!(refused.is_err(), "untested until accepted");
-    s.accept_untested("raikiri-ii");
     let result = s.write_verified(&fake, &logo, "raikiri-ii", false, false).unwrap();
     assert_eq!(result.status, "ok", "{result:?}");
     assert_eq!(result.after.as_ref().unwrap()["logo"]["color"], json!("#ff0000"));

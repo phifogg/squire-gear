@@ -148,16 +148,6 @@ pub fn keyboard_settings(s: &KeyboardSettings, caps: &DeviceCapabilities) -> Str
     if caps.kind() == Kind::Gamepad {
         let mut lines = vec![format!("{} ({}){firmware}{receiver}", s.name, s.connection), power];
         let zones = caps.pad_lighting().map(|l| l.read_zones()).unwrap_or_default();
-        if let Some(shared) = s.lights_shared {
-            lines.push(format!(
-                "  Lights:       {}",
-                if shared {
-                    "one setting for all zones"
-                } else {
-                    "a setting per zone"
-                }
-            ));
-        }
         for zone in zones {
             if let Some(l) = s.lights.get(zone) {
                 lines.push(format!(
@@ -354,7 +344,6 @@ mod tests {
         let mut s = KeyboardSettings::new("ROG Raikiri II Xbox Wireless", "dongle");
         s.sleep_minutes = Some(3);
         s.low_warning = Some(20);
-        s.lights_shared = Some(false);
         s.lights.insert(
             "logo".into(),
             PadLight {
@@ -371,7 +360,6 @@ mod tests {
             out,
             "ROG Raikiri II Xbox Wireless (dongle)\n\
              \x20 Power:        sleep after 3 min, low-battery warning 20 %\n\
-             \x20 Lights:       a setting per zone\n\
              \x20 Light logo    static, 50 %, #ff0000, speed normal, clockwise"
         );
     }

@@ -2,9 +2,10 @@
 //! colours.
 
 use squire_core::capabilities::kb_lighting::LightingValue;
-use squire_core::settings::KeyboardSettings;
+use squire_core::settings::{KeyboardSettings, PadLight};
 
 use super::keyboard_logic::{self as logic, KbCaps, Keys, Pending};
+use super::pad_logic as pad;
 use super::Work;
 
 /// One keyboard page: its model's capabilities, the card shown and the edits not sent yet.
@@ -25,6 +26,8 @@ pub struct KeyboardPage {
     pub brush: String,
     /// The key preset last loaded or saved.
     pub preset: Option<String>,
+    /// The light zone a controller's editor shows (pad_logic; set when read).
+    pub light_zone: String,
 }
 
 impl KeyboardPage {
@@ -46,17 +49,48 @@ impl KeyboardPage {
             keys_active: None,
             brush: "#ff0000".into(),
             preset: None,
+            light_zone: caps
+                .pad_lighting()
+                .map_or_else(String::new, |l| l.shared_zone().to_owned()),
         })
     }
 
     /// After a read: what Squire last saved to the profile read, if the keyboard still runs that effect (not in
     /// the demo).
     pub fn loaded(&mut self, k: &KeyboardSettings, demo: bool) {
+        if let Some(l) = self.caps.pad_lighting() {
+            self.light_zone = pad::first_zone(l, k);
+        }
         self.known = if k.status == "ok" && !demo {
             crate::core::remembered_lighting(self.caps.id(), k.profile, k.light_mode.as_deref())
         } else {
             None
         };
+    }
+
+    /// (settings, lighting) as they will be after Apply, for the drawing and the cards.
+    pub fn preview(&self, k: &KeyboardSettings) -> (KeyboardSettings, Option<LightingValue>) {
+        let (mut p, light) = logic::preview(k, &self.pending, self.known.as_ref());
+        if let Some(l) = self.caps.pad_lighting() {
+            pad::preview(l, &mut p, &self.pending.lights);
+        }
+        (p, light)
+    }
+
+    /// What the controller's light zone `zone` shows (its edit, or what was read).
+    pub fn light(&self, k: &KeyboardSettings, zone: &str) -> Option<PadLight> {
+        pad::shown(self.caps.pad_lighting()?, k, &self.pending.lights, zone)
+    }
+
+    /// An edit of the light zone the editor shows; a value the core refuses is logged and changes nothing.
+    pub fn edit_pad_light(&mut self, k: &KeyboardSettings, change: impl FnOnce(&mut PadLight)) {
+        let Some(l) = self.caps.pad_lighting() else {
+            return;
+        };
+        let zone = self.light_zone.clone();
+        if let Err(e) = pad::edit(l, k, &mut self.pending.lights, &zone, change) {
+            eprintln!("squire-gear: light not changed: {e}");
+        }
     }
 
     /// Per-key colours are being edited, or were sent last and no effect is pending.
@@ -178,9 +212,9 @@ impl KeyboardPage {
             .into_iter()
             .filter_map(|key| {
                 Some(Work {
-                    edit: self.pending.edit_of(&self.caps, key)?,
-                    key: key.into(),
+                    edit: self.pending.edit_of(&self.caps, &key)?,
                     saved: key != "kb_keys",
+                    key,
                 })
             })
             .collect()
@@ -233,7 +267,15 @@ impl KeyboardPage {
             "kb_keys" => {
                 self.keys_active = self.pending.keys.take();
             }
-            _ => {}
+            other => {
+                let (Some(zone), Some(l)) = (pad::zone_of(other), self.caps.pad_lighting()) else {
+                    return;
+                };
+                if let Some(i) = self.pending.lights.iter().position(|(z, _)| z == zone) {
+                    let (zone, v) = self.pending.lights.remove(i);
+                    pad::accept(l, k, &zone, &v);
+                }
+            }
         }
     }
 
@@ -251,6 +293,9 @@ impl KeyboardPage {
         if zone == "kb_light" && self.per_key_mode() {
             return "Per-key colors".into(); // that the keyboard cannot store them: the inspector says so
         }
-        logic::zone_summary(preview, zone, light)
+        match (zone, self.caps.pad_lighting()) {
+            (pad::CARD, Some(l)) => pad::summary(l, preview),
+            _ => logic::zone_summary(preview, zone, light),
+        }
     }
 }

@@ -21,11 +21,13 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
   Bluetooth 1c6c; every read and write confirmed by the reporter (protocol.json `user_reports`; the wheel is zone
   00 for writes too, not G-Helper's 01).
 - Game controller (kind `gamepad`, #101; facts from ASUS Gear Link's web page, source `gear-link`; every command
-  confirmed by the reporter, protocol.json `user_reports`): ROG Raikiri II Xbox Wireless, battery, sleep and
-  low-battery warning (lights: untested, command line only, see Rules), in PC mode via its dongle 1c92 and the cable 1c91 (interface 4, report ID b0 on both: a
-  cable / dongle route may name its `report_id`). A gamepad reuses the keyboard's settings; its page is the
-  keyboard's with one card, Power (squire-ui: sleep + warning pending together, one `Edit::Power`; Mac: its own
-  ControllerPage), and it is called "controller" in texts.
+  confirmed by the reporter, protocol.json `user_reports`): ROG Raikiri II Xbox Wireless, battery, sleep,
+  low-battery warning and lights (left, right, logo), in PC mode via its dongle 1c92 and the cable 1c91 (interface 4,
+  report ID b0 on both: a cable / dongle route may name its `report_id`). A gamepad reuses the keyboard's settings;
+  its page is the keyboard's with two cards, Lights and Power (squire-ui: pages/pad_logic.rs = the light zones, one
+  `Edit::PadLight` per zone edited, all zones at once replacing single zones' edits; sleep + warning pending
+  together, one `Edit::Power`; Mac: its own ControllerPage, SquireCore's ControllerLights), and it is called
+  "controller" in texts.
 
 ## Layout
 ```
@@ -262,13 +264,15 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   battery read right before shows it, [11], named `full_charge_light`; read back `12 04 00 00` [5], [6]), save
   `52 01` (Gear Link's `makeCommand(82, 1)`, not 50 03). The power capability's devices.json `layout` / `keep` /
   `save` describe it.
-  Lights (approved 2026-12-28, untested, Gear Link's `setLighting`; command line only: `capabilities::CLI_ONLY`
-  keeps them off the window's untested banner): reads `12 03 00 00` ([4] 00 = one setting for all zones) and
-  `12 03 <01 left / 02 right / 03 logo> 00` ([4] effect, [5] brightness, [6..8] RGB, [9] direction, [10] random,
-  [11] speed); write `51 04 <zone, 00 = all> 00 <effect> <brightness %> <r g b> <direction> 00 <speed>` (effects
+  Lights (approved 2026-12-28, Gear Link's `setLighting`, confirmed by #101: logo static, all zones breathing,
+  all zones rainbow; the windows edit them since): reads `12 03 <01 left / 02 right / 03 logo> 00` ([4] effect,
+  [5] brightness, [6..8] RGB, [9] direction, [10] random, [11] speed; Gear Link's `12 03 00 00`, whether the zones
+  share one setting, is not used: the zones' own reads show it); write `51 04 <zone, 00 = all> 00 <effect> <brightness %> <r g b> <direction> 00 <speed>` (effects
   static 00, breathing 01, colour cycle 02, reactive 04, off f0 = brightness and colour 0; rainbow 03 / comet 05
   only to zone 00, with direction 00 / 01, else 00; speed slow 5a / normal 2d / fast 14; random never), read back
-  per zone (zone 00: every zone), saved with `52 01`. Not approved: `51 08` (Aura Sync), `51 09` (test buzz),
+  per zone (zone 00: every zone), saved with `52 01`. As Gear Link's page: a colour for static, breathing,
+  reactive, comet; a speed for rainbow; a direction for rainbow, comet (devices.json effect flags `color`, `speed`,
+  `direction`). Not approved: `51 08` (Aura Sync), `51 09` (test buzz),
   `52 00` (switch profile), `52 02` (reset profiles).
 - Approved + confirmed keyboard writes (AC captures, protocol.json `keyboard_writes`):
   - Sleep `51 38 00 00 <code>` (12 01 [6]); warning `51 3a 00 00 <%>` (10..50; never = 00; [9]). G-Helper's `51 37`

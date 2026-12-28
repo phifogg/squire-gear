@@ -931,7 +931,7 @@ impl SettingsWindow {
         battery: Option<&Battery>,
     ) -> View {
         // as it will be after Apply
-        let (k, light) = &keyboard_logic::preview(k, &page.pending, page.known.as_ref());
+        let (k, light) = &page.preview(k);
         let light = light.as_ref();
         let keys = keyboard_logic::shown_keys(&page.pending, page.keys_active.as_ref(), page.per_key_mode());
         let painting = page.per_key_mode() && page.selected == "kb_light";

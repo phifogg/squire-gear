@@ -10,6 +10,7 @@ pub mod keyboard;
 pub mod keyboard_logic;
 pub mod mouse;
 pub mod mouse_logic;
+pub mod pad_logic;
 
 use squire_core::battery::Battery;
 use squire_core::edit::Edit;
@@ -84,6 +85,9 @@ impl Page {
             Self::Mouse(_) => {
                 "Lights, DPI, sensor and power settings can be changed. Nothing is sent until you click Apply."
             }
+            Self::Keyboard(p) if p.caps.pad_lighting().is_some() => {
+                "Lights, sleep and the low-battery warning can be changed. Nothing is sent until you click Apply."
+            }
             Self::Keyboard(p) if p.caps.lighting().is_none() => {
                 "Sleep and the low-battery warning can be changed. Nothing is sent until you click Apply."
             }
@@ -148,7 +152,7 @@ impl Page {
     pub fn change_title(&self, key: &str) -> String {
         match self {
             Self::Mouse(p) => mouse_logic::change_title(&p.caps, key),
-            Self::Keyboard(_) => keyboard_logic::change_title(key).into(),
+            Self::Keyboard(_) => keyboard_logic::change_title(key),
         }
     }
 
@@ -370,8 +374,8 @@ mod tests {
         assert!(text.starts_with("Squire reads this keyboard's battery"));
     }
 
-    /// A gamepad gets the keyboard's page with one card, Power (sleep and warning, written together), worded for
-    /// a controller; every command is confirmed (#101), so no banner.
+    /// A gamepad gets the keyboard's page with two cards, Lights (shown first) and Power (sleep and warning,
+    /// written together), worded for a controller; every command is confirmed (#101), so no banner.
     #[test]
     fn a_gamepad_has_a_power_page() {
         let models = crate::core::models();
@@ -382,12 +386,12 @@ mod tests {
         assert_eq!(untested_banner(pad), None);
         assert!(page
             .banner()
-            .starts_with("Sleep and the low-battery warning can be changed."));
+            .starts_with("Lights, sleep and the low-battery warning can be changed."));
         let Page::Keyboard(p) = &page else {
             panic!("a keyboard-shaped page")
         };
-        assert_eq!(p.caps.zones(), ["kb_power"]);
-        assert_eq!(p.selected, "kb_power");
+        assert_eq!(p.caps.zones(), ["pad_light", "kb_power"]);
+        assert_eq!(p.selected, "pad_light");
         assert_eq!(
             page.status_text("asleep"),
             (

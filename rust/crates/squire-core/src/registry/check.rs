@@ -515,15 +515,10 @@ fn check_led_zones(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value
 }
 
 /// A controller's light zones: zones with an index (one, the shared zone, without a read), effects, speeds with a
-/// default, directions, and the read that shows whether the zones share one setting.
+/// default, directions.
 fn check_pad_lighting(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>) {
     check_offsets(c, cap, w, "pad_lighting");
     c.command_ref(cap, "write", w, commands, true, true);
-    if let Some(shared) = c.field(cap, "shared", w, Type::Dict, Spec::REQUIRED) {
-        let sw = format!("{w}.shared");
-        c.command_ref(shared, "read", &sw, commands, false, true);
-        c.offset(shared, "offset", &sw, true);
-    }
     let zones = c.items(cap, "zones", w, true, 2);
     for (i, z) in zones.iter().enumerate() {
         let zw = format!("{w}.zones[{i}]");
@@ -545,6 +540,8 @@ fn check_pad_lighting(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Va
         c.field(e, "writable", &ew, Type::Bool, Spec::REQUIRED);
         c.field(e, "all_only", &ew, Type::Bool, Spec::OPTIONAL);
         c.field(e, "direction", &ew, Type::Bool, Spec::OPTIONAL);
+        c.field(e, "color", &ew, Type::Bool, Spec::OPTIONAL);
+        c.field(e, "speed", &ew, Type::Bool, Spec::OPTIONAL);
     }
     let speeds = c.named_values(cap, "speeds", w, "name", Type::Str, false);
     if let Some(default) = c.str_field(cap, "default_speed", w, Spec::REQUIRED) {
