@@ -1,7 +1,8 @@
 //! The keyboard page: the drawing (one lighting hotspot over the keys, or click / drag painting for per-key colours)
 //! with the Lighting card above it, the Profile / Layout / Power cards below and, on the right, the editor of the
-//! selected card (kb_lighting with per_key, kb_power) or the values read. A controller's page is this one with a
-//! still picture and its Lights and Power cards below. A model without a drawing gets the plain stage.
+//! selected card (kb_lighting with per_key, kb_power) or the values read. A controller's page is this one with its
+//! drawing (the light zones lit as they will be after Apply, no hotspots) and its Lights and Power cards below. A
+//! model without a drawing gets the plain stage.
 
 use std::rc::Rc;
 
@@ -84,11 +85,12 @@ impl Window {
     }
 
     fn keyboard_svg(&self, device: &str, k: &KeyboardSettings) -> Option<String> {
-        if let Some(svg) = drawings::gamepad::svg(device) {
-            return Some(svg); // a still picture: nothing on it changes with an edit
-        }
         let page = self.keyboard_page(device)?;
         let (preview, light) = page.preview(k);
+        if drawings::gamepad::has(device) {
+            // a controller: its light zones as they will be after Apply
+            return drawings::gamepad::svg(device, &preview);
+        }
         let keys = logic::shown_keys(&page.pending, page.keys_active.as_ref(), page.per_key_mode());
         Some(drawing::keyboard_svg(&page.caps, &preview, light.as_ref(), keys))
     }
@@ -111,8 +113,9 @@ impl Window {
         let fixed = gtk::Fixed::new();
         fixed.set_size_request(STAGE_W, STAGE_H);
         fixed.put(&title, 32.0, 24.0);
-        if let Some(svg) = drawings::gamepad::svg(&shown.device) {
+        if drawings::gamepad::has(&shown.device) {
             // a controller: the picture, its settings as cards below
+            let svg = self.keyboard_svg(&shown.device, &shown.settings).unwrap_or_default();
             let picture = gtk::Picture::for_paintable(&texture(&svg));
             picture.set_size_request(gamepad::GP_W, gamepad::GP_H);
             picture.set_can_shrink(true);

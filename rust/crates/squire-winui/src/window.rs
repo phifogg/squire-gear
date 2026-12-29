@@ -951,8 +951,8 @@ impl SettingsWindow {
             return plain_stage(&k.name, battery, zones.iter().map(|z| card(z, 190.0)).collect());
         }
         let mut stage = Stage::new(&k.name, battery);
-        if let Some(svg) = drawings::gamepad::svg(device) {
-            // a controller: a still picture, its settings as cards below
+        if let Some(svg) = drawings::gamepad::svg(device, k) {
+            // a controller: its light zones as they will be after Apply, its settings as cards below
             use drawings::gamepad::{ALT, GP_H, GP_W, GP_Y};
             if let Some(image) = self.picture(svg) {
                 stage.picture(image, ALT, (mouse_drawing::STAGE_W - GP_W) / 2, GP_Y, GP_W, GP_H);

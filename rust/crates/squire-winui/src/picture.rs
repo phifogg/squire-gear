@@ -79,8 +79,9 @@ mod tests {
         let harpe = squire_core::settings::MouseSettings::new("ROG Harpe II Ace", "dongle");
         let svg = drawings::mouse::svg("harpe-ii-ace", &harpe).unwrap();
         assert!(pixels(&svg).pixels().iter().any(|p| p.alpha() == 255));
-        // the Raikiri II's still picture
-        let svg = drawings::gamepad::svg("raikiri-ii").unwrap();
+        // the Raikiri II, its lights unread
+        let raikiri = squire_core::settings::KeyboardSettings::new("ROG Raikiri II Xbox Wireless", "dongle");
+        let svg = drawings::gamepad::svg("raikiri-ii", &raikiri).unwrap();
         assert!(pixels(&svg).pixels().iter().any(|p| p.alpha() == 255));
     }
 

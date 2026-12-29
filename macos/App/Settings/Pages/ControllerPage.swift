@@ -187,8 +187,8 @@ struct ControllerSettingsView: View {
                     GeometryReader { geo in
                         let scale = min(1, geo.size.width / (StageView.size.width + 16),
                                         geo.size.height / (StageView.size.height + 16))
-                        ControllerStageView(name: settings.name, battery: page.battery, cards: cards,
-                                            selected: page.selected) { page.selected = $0 }
+                        ControllerStageView(name: settings.name, battery: page.battery, lights: p.lights,
+                                            cards: cards, selected: page.selected) { page.selected = $0 }
                             .scaleEffect(scale)
                             .frame(width: geo.size.width, height: geo.size.height)
                     }
@@ -236,10 +236,12 @@ struct ControllerCardValue: Hashable {
     let value: String
 }
 
-/// Same 660 x 660 stage as the Linux page: the title, the still picture, the cards below.
+/// Same 660 x 660 stage as the Linux page: the title, the drawing with its lights as they will be after Apply, the
+/// cards below.
 struct ControllerStageView: View {
     let name: String
     let battery: Battery?
+    let lights: [String: PadLight]
     let cards: [ControllerCardValue]
     let selected: ControllerCard
     let select: (ControllerCard) -> Void
@@ -249,7 +251,7 @@ struct ControllerStageView: View {
             Color.clear
             StageTitle(name: name, battery: battery)
                 .offset(x: 32, y: 24)
-            ControllerDrawing()
+            ControllerDrawing(lights: lights)
                 .offset(x: (StageView.size.width - ControllerDrawing.size.width) / 2, y: ControllerDrawing.top)
             VStack(spacing: 10) {
                 Text("Pick a setting:").foregroundStyle(.secondary)

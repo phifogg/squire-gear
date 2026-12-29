@@ -7,5 +7,5 @@ pub mod mouse;
 
 /// Whether `model` (devices.json id) has a drawing.
 pub fn has_drawing(model: &str) -> bool {
-    model == "falchion-rx-lp" || mouse::layout(model).is_some() || gamepad::svg(model).is_some()
+    model == "falchion-rx-lp" || mouse::layout(model).is_some() || gamepad::has(model)
 }
