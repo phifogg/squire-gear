@@ -52,12 +52,14 @@ fn change(
         || args.set_kb_sleep.is_some()
         || args.set_kb_warning.is_some();
     // power and lights are a mouse's or a controller's (the controller only when --device names it)
-    let gamepad = (args.set_power.is_some() || args.set_led.is_some())
-        && args
-            .device
-            .as_deref()
-            .and_then(|id| sessions.registry().by_id(id))
-            .is_some_and(|d| d.kind() == Kind::Gamepad);
+    // vibration is only a controller's
+    let gamepad = args.set_vibration.is_some()
+        || ((args.set_power.is_some() || args.set_led.is_some())
+            && args
+                .device
+                .as_deref()
+                .and_then(|id| sessions.registry().by_id(id))
+                .is_some_and(|d| d.kind() == Kind::Gamepad));
     let device = model(if on_keyboard {
         Kind::Keyboard
     } else if gamepad {
@@ -69,6 +71,10 @@ fn change(
     let (m, k) = (caps(&mouse)?, caps(&keyboard)?);
     let on_mouse = |c: Change| Ok(Some((c, mouse.clone(), Followup::Nothing)));
     let on_keyboard = |c: Change| Ok(Some((c, keyboard.clone(), Followup::Nothing)));
+    if let Some(spec) = &args.set_vibration {
+        let vibration = m.pad_vibration().ok_or_else(|| missing("vibration motors"))?;
+        return on_mouse(vibration.change(&vibration.levels(spec)?)?);
+    }
     if let Some(zone) = &args.set_led {
         let color = args.color.as_deref().unwrap_or("#ffffff");
         if let Some(lights) = m.pad_lighting() {
@@ -239,6 +245,7 @@ pub fn run(
         args.set_kb_sleep.is_some(),
         args.set_kb_warning.is_some(),
         args.set_kb_keys.is_some(),
+        args.set_vibration.is_some(),
     ]
     .iter()
     .filter(|g| **g)

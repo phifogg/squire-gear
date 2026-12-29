@@ -17,6 +17,7 @@ pub mod kb_sleep;
 pub mod kb_warning;
 pub mod led_zones;
 pub mod pad_lighting;
+pub mod pad_vibration;
 pub mod per_key;
 pub mod polling;
 pub mod power;
@@ -199,6 +200,10 @@ impl Confirmed {
     }
 }
 
+/// Capabilities only the command line writes (no settings window edits them yet): untested, they leave a model's
+/// page in the windows without the untested banner (`Sessions::window_untested`).
+pub const CLI_ONLY: &[&str] = &["pad_vibration"];
+
 /// The parameters of one capability, as devices.json gives them; an unknown key is an error when it is loaded.
 #[derive(Debug, Clone)]
 #[allow(missing_docs)] // one variant per capability, named like it
@@ -218,6 +223,7 @@ pub enum CapabilityParams {
     KbWarning(kb_warning::KbWarningParams),
     PerKey(per_key::PerKeyParams),
     PadLighting(pad_lighting::PadLightingParams),
+    PadVibration(pad_vibration::PadVibrationParams),
 }
 
 impl CapabilityParams {
@@ -242,6 +248,7 @@ impl CapabilityParams {
             "kb_warning" => Self::KbWarning(typed(name, value)?),
             "per_key" => Self::PerKey(typed(name, value)?),
             "pad_lighting" => Self::PadLighting(typed(name, value)?),
+            "pad_vibration" => Self::PadVibration(typed(name, value)?),
             _ => return Err(format!("unknown capability {name:?}")),
         })
     }
@@ -264,6 +271,7 @@ impl CapabilityParams {
             Self::KbWarning(_) => "kb_warning",
             Self::PerKey(_) => "per_key",
             Self::PadLighting(_) => "pad_lighting",
+            Self::PadVibration(_) => "pad_vibration",
         }
     }
 
@@ -304,6 +312,7 @@ impl CapabilityParams {
             Self::KbWarning(p) => Cap::KbWarning(kb_warning::KbWarning::new(p, device, confirmed)?),
             Self::PerKey(p) => Cap::PerKey(per_key::PerKey::new(p, device)?),
             Self::PadLighting(p) => Cap::PadLighting(pad_lighting::PadLighting::new(p, device, confirmed)?),
+            Self::PadVibration(p) => Cap::PadVibration(pad_vibration::PadVibration::new(p, device, confirmed)?),
         })
     }
 }
@@ -326,6 +335,7 @@ pub enum Cap {
     KbWarning(kb_warning::KbWarning),
     PerKey(per_key::PerKey),
     PadLighting(pad_lighting::PadLighting),
+    PadVibration(pad_vibration::PadVibration),
 }
 
 impl Cap {
@@ -347,6 +357,7 @@ impl Cap {
             Cap::KbWarning(c) => c,
             Cap::PerKey(c) => c,
             Cap::PadLighting(c) => c,
+            Cap::PadVibration(c) => c,
         }
     }
 }
@@ -384,6 +395,7 @@ accessors! {
     kb_warning: KbWarning => kb_warning::KbWarning,
     per_key: PerKey => per_key::PerKey,
     pad_lighting: PadLighting => pad_lighting::PadLighting,
+    pad_vibration: PadVibration => pad_vibration::PadVibration,
 }
 
 /// The capabilities of one device model in devices.json's order, and the write allowlist they make up.
@@ -426,6 +438,17 @@ impl DeviceCapabilities {
     /// The model's kind.
     pub fn kind(&self) -> Kind {
         self.kind
+    }
+
+    /// The write prefixes and the read names of the capabilities in [`CLI_ONLY`].
+    pub fn cli_only_commands(&self) -> (Vec<Vec<u8>>, Vec<&str>) {
+        let prefixes = self
+            .iter()
+            .filter(|c| CLI_ONLY.contains(&c.name()))
+            .flat_map(|c| c.prefixes().iter().cloned())
+            .collect();
+        let reads = self.pad_vibration().map(|v| vec![v.read()]).unwrap_or_default();
+        (prefixes, reads)
     }
 
     /// The capabilities in devices.json's order.

@@ -386,6 +386,7 @@ fn capability_checker(name: &str) -> Option<CapabilityCheck> {
         "kb_warning" => check_kb_warning,
         "per_key" => check_per_key,
         "pad_lighting" => check_pad_lighting,
+        "pad_vibration" => check_pad_vibration,
         _ => return None,
     })
 }
@@ -553,6 +554,23 @@ fn check_pad_lighting(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Va
         }
     }
     c.named_values(cap, "directions", w, "name", Type::Str, false);
+}
+
+/// A controller's vibration motors: the read that shows them, the write, and motors with a unique name, index and
+/// offset.
+fn check_pad_vibration(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>) {
+    c.command_ref(cap, "read", w, commands, false, true);
+    c.command_ref(cap, "write", w, commands, true, true);
+    let motors = c.items(cap, "motors", w, true, 1);
+    for (i, m) in motors.iter().enumerate() {
+        let mw = format!("{w}.motors[{i}]");
+        c.field(m, "name", &mw, Type::Str, Spec::REQUIRED);
+        c.field(m, "index", &mw, Type::Str, Spec::REQUIRED.pattern(hex2));
+        c.offset(m, "offset", &mw, true);
+    }
+    for key in ["name", "index", "offset"] {
+        c.unique(&values_of(&motors, key), &format!("{w}.motors"), key);
+    }
 }
 
 fn check_dpi(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>) {

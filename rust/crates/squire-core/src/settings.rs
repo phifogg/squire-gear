@@ -119,6 +119,9 @@ pub struct KeyboardSettings {
     /// A controller's light zones (zone name -> what it shows); empty for a keyboard, and then not printed.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub lights: IndexMap<String, PadLight>,
+    /// A controller's vibration motors (motor name -> strength in %); empty for a keyboard, and then not printed.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub vibration: IndexMap<String, u8>,
     /// Read name -> reply hex (or the status of a read that failed), in the order read.
     pub raw: IndexMap<String, String>,
 }
@@ -173,6 +176,7 @@ impl KeyboardSettings {
             firmware: None,
             receiver_firmware: None,
             lights: IndexMap::new(),
+            vibration: IndexMap::new(),
             raw: IndexMap::new(),
         }
     }

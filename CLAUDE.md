@@ -20,9 +20,10 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
   Harpe II Ace (issue #99): cable 1c69, its own SpeedNova 8K receiver 1ad0 (Omni-like, report ID 03; no Omni),
   Bluetooth 1c6c; every read and write confirmed by the reporter (protocol.json `user_reports`; the wheel is zone
   00 for writes too, not G-Helper's 01).
-- Game controller (kind `gamepad`, #101; facts from ASUS Gear Link's web page, source `gear-link`; every command
-  confirmed by the reporter, protocol.json `user_reports`): ROG Raikiri II Xbox Wireless, battery, sleep,
-  low-battery warning and lights (left, right, logo), in PC mode via its dongle 1c92 and the cable 1c91 (interface 4,
+- Game controller (kind `gamepad`, #101; facts from ASUS Gear Link's web page, source `gear-link`; confirmed by
+  the reporter, protocol.json `user_reports`): ROG Raikiri II Xbox Wireless, battery, sleep, low-battery warning
+  and lights (left, right, logo); vibration per motor still untested and command line only (`--set-vibration`;
+  capabilities::CLI_ONLY keeps it out of the windows' untested banner), in PC mode via its dongle 1c92 and the cable 1c91 (interface 4,
   report ID b0 on both: a cable / dongle route may name its `report_id`). A gamepad reuses the keyboard's settings;
   its page is the keyboard's with two cards, Lights and Power (squire-ui: pages/pad_logic.rs = the light zones, one
   `Edit::PadLight` per zone edited, all zones at once replacing single zones' edits; sleep + warning pending
@@ -168,7 +169,7 @@ capability. The layers live in Rust (squire-core + squire-io); squire-gtk and Sq
    The model id (`keris-ii-origin`) keys all state and UI (targets, batteries, sessions, capability maps, readers,
    SettingsStore); `kind` (keyboard / mouse / gamepad) is only for icons and wording.
 5. **Capabilities = code**: one module per capability (battery, profile, led_zones, dpi, polling, sensor, surface,
-   power, kb_profile, kb_layout, kb_lighting, kb_sleep, kb_warning, per_key, pad_lighting) with reads, parser, builders, byte
+   power, kb_profile, kb_layout, kb_lighting, kb_sleep, kb_warning, per_key, pad_lighting, pad_vibration) with reads, parser, builders, byte
    check, read-back Change. A device's write allowlist = confirmed prefix + the owning capability's `allows()`
    (longest prefix wins: `51 31 04` polling, `51 31 06/0b` sensor, `51 31 00..03/09/0a` dpi).
 UI: a page per model holds its capabilities (Linux: the core's `DeviceCapabilities` and options, `MouseCaps` /
@@ -272,7 +273,11 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   only to zone 00, with direction 00 / 01, else 00; speed slow 5a / normal 2d / fast 14; random never), read back
   per zone (zone 00: every zone), saved with `52 01`. As Gear Link's page: a colour for static, breathing,
   reactive, comet; a speed for rainbow; a direction for rainbow, comet (devices.json effect flags `color`, `speed`,
-  `direction`). Not approved: `51 08` (Aura Sync), `51 09` (test buzz),
+  `direction`).
+  Vibration (approved 2026-12-29, Gear Link's `getVibrationLevels` / `setVibrationLevel`; untested, command line
+  only): read `12 02 00 00` ([4] bottom left, [5] bottom right, [6] top left, [7] top right, 0..100 %); write
+  `51 03 <motor 00..03, same order> 00 <level %>`, one per motor changed, read back (the other motors unchanged),
+  saved with `52 01`. Not approved: `51 08` (Aura Sync), `51 09` (test buzz: runs until a second packet stops it),
   `52 00` (switch profile), `52 02` (reset profiles).
 - Approved + confirmed keyboard writes (AC captures, protocol.json `keyboard_writes`):
   - Sleep `51 38 00 00 <code>` (12 01 [6]); warning `51 3a 00 00 <%>` (10..50; never = 00; [9]). G-Helper's `51 37`

@@ -1172,7 +1172,10 @@
         {"name": "lighting_left", "bytes": "12 03 01 00", "status": "confirmed", "approved": "2026-12-28", "source": "gear-link", "confirmed_by": "#101"},
         {"name": "lighting_right", "bytes": "12 03 02 00", "status": "confirmed", "approved": "2026-12-28", "source": "gear-link", "confirmed_by": "#101"},
         {"name": "lighting_logo", "bytes": "12 03 03 00", "status": "confirmed", "approved": "2026-12-28", "source": "gear-link", "confirmed_by": "#101"},
-        {"name": "lighting", "write": true, "prefixes": ["51 04"], "status": "confirmed", "approved": "2026-12-28", "source": "gear-link", "confirmed_by": "#101"}
+        {"name": "lighting", "write": true, "prefixes": ["51 04"], "status": "confirmed", "approved": "2026-12-28", "source": "gear-link", "confirmed_by": "#101"},
+        {"name": "vibration_levels", "bytes": "12 02 00 00", "status": "untested", "approved": "2026-12-29", "source": "gear-link"},
+        {"name": "vibration", "write": true, "prefixes": ["51 03"], "status": "untested", "approved": "2026-12-29", "source": "gear-link",
+         "note": "Gear Link sends it without waiting for a reply; 51 09 (test buzz) is not approved"}
       ],
       "capabilities": {
         "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
@@ -1211,6 +1214,16 @@
           "speeds": [{"name": "slow", "value": "5a"}, {"name": "normal", "value": "2d"}, {"name": "fast", "value": "14"}],
           "default_speed": "normal",
           "directions": [{"name": "clockwise", "value": "00"}, {"name": "counter-clockwise", "value": "01"}]
+        },
+        "pad_vibration": {
+          "read": "vibration_levels",
+          "write": "vibration",
+          "motors": [
+            {"name": "bottom-left", "index": "00", "offset": 4},
+            {"name": "bottom-right", "index": "01", "offset": 5},
+            {"name": "top-left", "index": "02", "offset": 6},
+            {"name": "top-right", "index": "03", "offset": 7}
+          ]
         }
       }
     }

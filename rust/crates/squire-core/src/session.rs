@@ -191,17 +191,30 @@ impl Sessions {
             .collect()
     }
 
-    /// What a settings window marks untested on model `device`: the capabilities it writes with an untested write,
-    /// and where the untested commands it sends come from (`None`: none; reads included).
+    /// What a settings window marks untested on model `device`: the capabilities it writes with an untested write
+    /// (`untested_capabilities` without those only the command line writes, `capabilities::CLI_ONLY`), and where
+    /// the untested commands it sends come from (`None`: none; reads included, the commands only those
+    /// capabilities send left out).
     pub fn window_untested(&self, device: &str) -> (Vec<&str>, Option<&str>) {
-        let source = self.registry.by_id(device).and_then(|model| {
-            model
-                .commands()
-                .iter()
-                .find(|c| c.is_untested())
-                .map(|c| c.source().unwrap_or("another tool"))
-        });
-        (self.untested_capabilities(device), source)
+        let cli_only = |name: &str| crate::capabilities::CLI_ONLY.contains(&name);
+        let untested = self
+            .untested_capabilities(device)
+            .into_iter()
+            .filter(|name| !cli_only(name))
+            .collect();
+        let Some(model) = self.registry.by_id(device) else {
+            return (untested, None);
+        };
+        let caps = self.allowlist.capabilities(device);
+        let (prefixes, reads) = caps.map_or_else(Default::default, |c| c.cli_only_commands());
+        let source = model
+            .commands()
+            .iter()
+            .filter(|c| c.is_untested())
+            .filter(|c| !reads.contains(&c.name()) && !c.prefixes().iter().any(|p| prefixes.contains(p)))
+            .map(|c| c.source().unwrap_or("another tool"))
+            .next();
+        (untested, source)
     }
 
     /// Whether a write of `capability` to model `device` (and saving, if `save`) would send an untested write the

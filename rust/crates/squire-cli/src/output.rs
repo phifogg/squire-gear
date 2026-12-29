@@ -161,6 +161,10 @@ pub fn keyboard_settings(s: &KeyboardSettings, caps: &DeviceCapabilities) -> Str
                 ));
             }
         }
+        if !s.vibration.is_empty() {
+            let motors: Vec<String> = s.vibration.iter().map(|(m, l)| format!("{m} {l} %")).collect();
+            lines.push(format!("  Vibration:    {}", motors.join(", ")));
+        }
         return lines.join("\n");
     }
     [
@@ -333,9 +337,9 @@ mod tests {
         assert!(swiftbar(&[]).contains("No ASUS devices"));
     }
 
-    /// A controller's settings: power and its light zones, no keyboard layout or lighting line.
+    /// A controller's settings: power, its light zones and its vibration motors, no keyboard layout or lighting line.
     #[test]
-    fn a_controller_shows_power_and_its_lights() {
+    fn a_controller_shows_power_its_lights_and_vibration() {
         use squire_core::capabilities::DeviceCapabilities;
         use squire_core::registry::Registry;
         use squire_core::settings::{KeyboardSettings, PadLight};
@@ -355,12 +359,21 @@ mod tests {
                 speed: "normal".into(),
             },
         );
+        for (motor, level) in [
+            ("bottom-left", 80),
+            ("bottom-right", 80),
+            ("top-left", 50),
+            ("top-right", 0),
+        ] {
+            s.vibration.insert(motor.into(), level);
+        }
         let out = super::keyboard_settings(&s, &caps);
         assert_eq!(
             out,
             "ROG Raikiri II Xbox Wireless (dongle)\n\
              \x20 Power:        sleep after 3 min, low-battery warning 20 %\n\
-             \x20 Light logo    static, 50 %, #ff0000, speed normal, clockwise"
+             \x20 Light logo    static, 50 %, #ff0000, speed normal, clockwise\n\
+             \x20 Vibration:    bottom-left 80 %, bottom-right 80 %, top-left 50 %, top-right 0 %"
         );
     }
 }

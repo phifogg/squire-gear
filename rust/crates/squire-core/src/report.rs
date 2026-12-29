@@ -110,6 +110,7 @@ pub fn feature_name(capability: &str) -> &str {
         "kb_sleep" => "Sleep",
         "kb_warning" => "Low-battery warning",
         "per_key" => "Per-key colours",
+        "pad_vibration" => "Vibration",
         other => other,
     }
 }

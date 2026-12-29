@@ -62,11 +62,13 @@ import Testing
         #expect(SettingsEditing.editDPIStages(OtherEdits(), s, active: 4, caps: UI.mouse).stageCount == 4)
     }
 
-    /// A game controller (Raikiri II): from Gear Link's web page, power and lights confirmed (#101), so no banner;
-    /// the window calls it "controller" and keeps its reading (a gamepad battery used to be dropped as an unknown kind).
+    /// A game controller (Raikiri II): from Gear Link's web page, power and lights confirmed (#101), so no banner
+    /// (its vibration is untested but command line only); the window calls it "controller" and keeps its reading (a
+    /// gamepad battery used to be dropped as an unknown kind).
     @Test func aGamepad() throws {
         let model = try #require(UI.models.model(id: "raikiri-ii"))
-        #expect(model.batteryKind == .gamepad && model.capabilities == ["battery", "power", "pad_lighting"]
+        #expect(model.batteryKind == .gamepad
+            && model.capabilities == ["battery", "power", "pad_lighting", "pad_vibration"]
             && model.noun == "controller")
         #expect(KeyboardZone.zones(model).isEmpty)
         #expect(DeviceNotes.untestedBanner(model) == nil)

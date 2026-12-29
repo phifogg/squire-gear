@@ -367,7 +367,8 @@
       "capabilities": [
         "battery",
         "power",
-        "pad_lighting"
+        "pad_lighting",
+        "pad_vibration"
       ],
       "firmware_source": false,
       "untested": [],

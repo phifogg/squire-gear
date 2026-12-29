@@ -155,6 +155,10 @@ pub struct Args {
     /// WRITE: keyboard low-battery warning in % (10-50) or never
     #[arg(long, value_name = "PCT")]
     pub set_kb_warning: Option<String>,
+    /// WRITE: a controller's vibration strength in %, per motor (bottom-left, bottom-right, top-left, top-right;
+    /// all: every motor), e.g. bottom-left=50 or all=80
+    #[arg(long, value_name = "MOTOR=PCT,...")]
+    pub set_vibration: Option<String>,
     /// LED mode (a controller's light effect) for --set-led
     #[arg(long, default_value = "static")]
     pub mode: String,

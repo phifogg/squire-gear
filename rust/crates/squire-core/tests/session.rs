@@ -887,6 +887,128 @@ fn a_gamepad_lights_one_zone_or_all_and_reads_each_back() {
     assert_eq!(zones.borrow()[1][0], 0xf0);
 }
 
+/// The Raikiri II's vibration motors (Gear Link's `getVibrationLevels` / `setVibrationLevel`, untested): read
+/// `12 02 00 00` [4..7] = bottom left, bottom right, top left, top right in %; write `51 03 <motor> 00 <level %>`,
+/// one per motor; read back from the same read, the other motors unchanged; saved with `52 01`. Only the command
+/// line writes it, so the windows do not mark the controller untested.
+#[test]
+fn a_gamepad_vibration_writes_each_motor_and_reads_all_back() {
+    let motors = std::rc::Rc::new(std::cell::RefCell::new([80u8, 80, 60, 60]));
+    let state = motors.clone();
+    let fake = Fake::new(
+        vec![info("raikiri-if4", 0x1c92, 0xff03, 4)],
+        Script(move |_: &str, packet: &[u8]| {
+            let mut m = state.borrow_mut();
+            match packet {
+                [0xb0, 0x12, 0x04, 0x00, 0x00, ..] => {
+                    vec![reply(Some(0xb0), &packet[1..5], &[(4, 60), (5, 2), (6, 20)])]
+                }
+                [0xb0, 0x12, 0x02, 0x00, 0x00, ..] => {
+                    let fields: Vec<(usize, u8)> = (0..4).map(|i| (4 + i, m[i])).collect();
+                    vec![reply(Some(0xb0), &packet[1..5], &fields)]
+                }
+                [0xb0, 0x51, 0x03, motor @ 0..=3, 0x00, level, ..] => {
+                    m[usize::from(*motor)] = *level;
+                    vec![reply(Some(0xb0), &packet[1..3], &[])]
+                }
+                [0xb0, 0x52, 0x01, ..] => vec![reply(Some(0xb0), &packet[1..3], &[])],
+                _ => Vec::new(),
+            }
+        }),
+    );
+    let s = sessions();
+    let settings = s.read_settings(&fake, "raikiri-ii").unwrap();
+    assert_eq!(
+        json!(settings.keyboard().unwrap().vibration),
+        json!({"bottom-left": 80, "bottom-right": 80, "top-left": 60, "top-right": 60})
+    );
+    // untested: the windows leave it out, the command line needs --untested
+    assert_eq!(s.window_untested("raikiri-ii"), (Vec::<&str>::new(), None));
+    assert_eq!(s.untested_capabilities("raikiri-ii"), ["pad_vibration"]);
+    let vibration = s
+        .allowlist()
+        .capabilities("raikiri-ii")
+        .unwrap()
+        .pad_vibration()
+        .unwrap();
+    assert_eq!(
+        vibration.motors(),
+        ["bottom-left", "bottom-right", "top-left", "top-right"]
+    );
+    assert!(vibration
+        .levels("bottom-left=101")
+        .and_then(|l| vibration.change(&l))
+        .is_err());
+    assert!(vibration.levels("left=50").is_err());
+    assert!(vibration.levels("all=50,top-left=10").is_err());
+    let one = vibration.change(&vibration.levels("bottom-left=50").unwrap()).unwrap();
+    assert!(
+        s.write_verified(&fake, &one, "raikiri-ii", true, false).is_err(),
+        "not accepted yet"
+    );
+
+    s.accept_untested("raikiri-ii");
+    let result = s.write_verified(&fake, &one, "raikiri-ii", true, false).unwrap();
+    assert_eq!(result.status, "ok", "{result:?}");
+    assert!(result.saved);
+    assert_eq!(
+        result.after,
+        Some(json!({"bottom-left": 50, "bottom-right": 80, "top-left": 60, "top-right": 60}))
+    );
+    let all = vibration.change(&vibration.levels("all=80").unwrap()).unwrap();
+    let result = s.write_verified(&fake, &all, "raikiri-ii", false, false).unwrap();
+    assert_eq!(result.status, "ok", "{result:?}");
+    assert!(!result.saved);
+    let writes: Vec<String> = fake
+        .sent
+        .borrow()
+        .iter()
+        .filter(|p| p[1] != 0x12)
+        .map(|p| hex::format(&p[..6]))
+        .collect();
+    assert_eq!(
+        writes,
+        [
+            "b0 51 03 00 00 32",
+            "b0 52 01 00 00 00",
+            "b0 51 03 00 00 50",
+            "b0 51 03 01 00 50",
+            "b0 51 03 02 00 50",
+            "b0 51 03 03 00 50",
+        ]
+    );
+    assert_eq!(*motors.borrow(), [80, 80, 80, 80]);
+}
+
+/// A vibration write the controller echoes but does not take: no match, no save.
+#[test]
+fn a_gamepad_vibration_write_not_taken_is_not_saved() {
+    let fake = Fake::new(
+        vec![info("raikiri-if4", 0x1c92, 0xff03, 4)],
+        Script(move |_: &str, packet: &[u8]| match packet {
+            [0xb0, 0x12, 0x04, 0x00, 0x00, ..] => vec![reply(Some(0xb0), &packet[1..5], &[(4, 60), (5, 2), (6, 20)])],
+            [0xb0, 0x12, 0x02, 0x00, 0x00, ..] => {
+                vec![reply(Some(0xb0), &packet[1..5], &[(4, 80), (5, 80), (6, 80), (7, 80)])]
+            }
+            [0xb0, 0x51, 0x03, ..] | [0xb0, 0x52, 0x01, ..] => vec![reply(Some(0xb0), &packet[1..3], &[])],
+            _ => Vec::new(),
+        }),
+    );
+    let s = sessions();
+    s.accept_untested("raikiri-ii");
+    let vibration = s
+        .allowlist()
+        .capabilities("raikiri-ii")
+        .unwrap()
+        .pad_vibration()
+        .unwrap();
+    let top = vibration.change(&vibration.levels("top-left=10").unwrap()).unwrap();
+    let result = s.write_verified(&fake, &top, "raikiri-ii", true, false).unwrap();
+    assert_ne!(result.status, "ok", "{result:?}");
+    assert!(!result.saved);
+    assert!(fake.sent.borrow().iter().all(|p| p[1..3] != [0x52, 0x01]));
+}
+
 #[test]
 fn no_access_is_reported_instead_of_not_found() {
     let mut fake = Fake::new(omni_collections(), both());
