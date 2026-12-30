@@ -48,7 +48,8 @@ pub struct Args {
     /// Read the mouse settings (DPI, LEDs, sensor, power); read-only, add --json for JSON
     #[arg(long)]
     pub settings: bool,
-    /// Read the keyboard settings (profile, layout, lighting effect); read-only, add --json
+    /// Read the keyboard settings (profile, layout, lighting effect), or a controller's with --device (power, lights,
+    /// vibration); read-only, add --json
     #[arg(long)]
     pub keyboard_settings: bool,
     /// Print raw replies to stderr
@@ -492,6 +493,11 @@ fn reads(
             let found = sessions.read_batteries(transport).map_err(|e| e.to_string())?;
             Ok(found.into_iter().map(|b| b.device).collect())
         };
+        // a controller's settings have the keyboard's shape: --keyboard-settings with --device names one
+        let kind = match args.device.as_deref().and_then(|id| sessions.registry().by_id(id)) {
+            Some(d) if kind == Kind::Keyboard && d.kind() == Kind::Gamepad => Kind::Gamepad,
+            _ => kind,
+        };
         let device = model_of(sessions, args.device.as_deref(), kind, &|_| true, &connected)?;
         let settings = sessions.read_settings(transport, &device).map_err(|e| e.to_string())?;
         let caps = sessions.allowlist().capabilities(&device).ok_or("no capabilities")?;
@@ -616,6 +622,23 @@ mod tests {
                 assert_eq!(&Value::Array(lines), &run["stdout"], "{argv:?}");
             }
         }
+    }
+
+    /// `--keyboard-settings --device` takes a controller (its settings have the keyboard's shape): read, not
+    /// refused as the wrong kind (#101); without one connected it says so.
+    #[test]
+    fn keyboard_settings_read_a_controller() {
+        let args = super::Args::try_parse_from(["squire", "--device", "raikiri-ii", "--keyboard-settings"]).unwrap();
+        let sessions = Sessions::new(Registry::bundled().unwrap()).unwrap();
+        let omni = FakeOmni::with(&[("keyboard", "keyboard_settings"), ("mouse", "mouse_settings")]);
+        let mut out = Vec::new();
+        let result = super::reads(&args, &sessions, &omni, &Vec::new, &mut out);
+        let text = String::from_utf8(out).unwrap();
+        assert!(result.is_ok(), "{result:?}");
+        assert!(text.starts_with("ROG Raikiri II Xbox Wireless"), "{text}");
+        let args = super::Args::try_parse_from(["squire", "--device", "raikiri-ii", "--settings"]).unwrap();
+        let error = super::reads(&args, &sessions, &omni, &Vec::new, &mut Vec::new()).unwrap_err();
+        assert!(error.contains("is a gamepad"), "{error}");
     }
 
     /// The model of a call: `--device` (of the right kind), else the only model of the kind that can do it, else
