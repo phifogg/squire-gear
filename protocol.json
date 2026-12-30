@@ -1816,6 +1816,30 @@
           "after": {"left": {"effect": "rainbow", "brightness": 100, "color": "#ffffff", "direction": "counter-clockwise", "speed": "normal"}, "right": {"effect": "rainbow", "brightness": 100, "color": "#ffffff", "direction": "counter-clockwise", "speed": "normal"}, "logo": {"effect": "rainbow", "brightness": 100, "color": "#ffffff", "direction": "counter-clockwise", "speed": "normal"}},
           "result": "ok",
           "notes": "#101: --set-led all --mode rainbow --direction counter-clockwise: a rainbow on every zone. Lighting reads (12 03 01..03 00) and the write 51 04 confirmed in devices.json (confirmed_by #101); nothing saved (no --save)."
+        },
+        {
+          "connection": "dongle",
+          "sent": "b0 51 03 00 00 14",
+          "before": {"bottom-left": 80, "bottom-right": 80, "top-left": 80, "top-right": 80},
+          "after": {"bottom-left": 20, "bottom-right": 80, "top-left": 80, "top-right": 80},
+          "result": "ok",
+          "notes": "#101 (2026-12-30): --set-vibration bottom-left=20, not saved: echoed, read back (12 02 00 00), Gear Link showed 20 % bottom left. Gear Link sends 51 03 without waiting, the controller echoes it all the same."
+        },
+        {
+          "connection": "dongle",
+          "sent": ["b0 51 03 00 00 32", "b0 51 03 01 00 32", "b0 51 03 02 00 32", "b0 51 03 03 00 32", "b0 52 01"],
+          "before": {"bottom-left": 20, "bottom-right": 80, "top-left": 80, "top-right": 80},
+          "after": {"bottom-left": 50, "bottom-right": 50, "top-left": 50, "top-right": 50},
+          "result": "ok, saved",
+          "notes": "#101: --set-vibration all=50 --save: Gear Link showed 50 % on all four, still after the controller was turned off and on."
+        },
+        {
+          "connection": "dongle",
+          "sent": ["b0 51 03 00 00 50", "b0 51 03 01 00 50", "b0 51 03 02 00 50", "b0 51 03 03 00 50", "b0 52 01"],
+          "before": {"bottom-left": 50, "bottom-right": 50, "top-left": 50, "top-right": 50},
+          "after": {"bottom-left": 80, "bottom-right": 80, "top-left": 80, "top-right": 80},
+          "result": "ok, saved",
+          "notes": "#101: back to his 80 % on every motor, Gear Link showed it. The vibration read 12 02 00 00 and the write 51 03 confirmed in devices.json (confirmed_by #101)."
         }
       ]
     },

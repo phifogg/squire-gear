@@ -2563,6 +2563,14 @@
           "clockwise",
           "counter-clockwise"
         ]
+      },
+      "pad_vibration": {
+        "motors": [
+          "bottom-left",
+          "bottom-right",
+          "top-left",
+          "top-right"
+        ]
       }
     }
   },

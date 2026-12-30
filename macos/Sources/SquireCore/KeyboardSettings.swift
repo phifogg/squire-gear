@@ -20,6 +20,8 @@ public struct KeyboardSettings: Equatable, Sendable {
     public var raw: [String: String] = [:]
     /// A game controller's light zones (left, right, logo) as read.
     public var lights: [String: PadLight] = [:]
+    /// A game controller's vibration motors (motor name -> strength in %) as read.
+    public var vibration: [String: Int] = [:]
 
     public init(name: String = "", connection: Battery.Connection? = nil, status: Status = .ok) {
         self.name = name
@@ -155,7 +157,7 @@ extension KeyboardSettings: Codable {
     enum CodingKeys: String, CodingKey {
         case name, connection, status, profile, lightMode = "light_mode", layoutID = "layout_id", layout, iso
         case sleepMinutes = "sleep_minutes", lowWarning = "low_warning", firmware
-        case receiverFirmware = "receiver_firmware", raw, lights
+        case receiverFirmware = "receiver_firmware", raw, lights, vibration
     }
 
     /// The core's settings JSON; an unknown status is an error.
@@ -175,6 +177,7 @@ extension KeyboardSettings: Codable {
         receiverFirmware = try c.decodeIfPresent(String.self, forKey: .receiverFirmware)
         raw = try c.decodeIfPresent([String: String].self, forKey: .raw) ?? [:]
         lights = try c.decodeIfPresent([String: PadLight].self, forKey: .lights) ?? [:]
+        vibration = try c.decodeIfPresent([String: Int].self, forKey: .vibration) ?? [:]
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -193,5 +196,6 @@ extension KeyboardSettings: Codable {
         try c.encode(receiverFirmware, forKey: .receiverFirmware)
         try c.encode(raw, forKey: .raw)
         if !lights.isEmpty { try c.encode(lights, forKey: .lights) }
+        if !vibration.isEmpty { try c.encode(vibration, forKey: .vibration) }
     }
 }

@@ -6,6 +6,7 @@ use squire_core::settings::{KeyboardSettings, PadLight};
 
 use super::keyboard_logic::{self as logic, KbCaps, Keys, Pending};
 use super::pad_logic as pad;
+use super::vib_logic as vib;
 use super::Work;
 
 /// One keyboard page: its model's capabilities, the card shown and the edits not sent yet.
@@ -80,6 +81,21 @@ impl KeyboardPage {
     /// What the controller's light zone `zone` shows (its edit, or what was read).
     pub fn light(&self, k: &KeyboardSettings, zone: &str) -> Option<PadLight> {
         pad::shown(self.caps.pad_lighting()?, k, &self.pending.lights, zone)
+    }
+
+    /// What vibration motor `motor` shows (its edit, or what was read).
+    pub fn vibration(&self, k: &KeyboardSettings, motor: &str) -> Option<u8> {
+        vib::level(k, self.pending.vibration.as_ref(), motor)
+    }
+
+    /// An edit of one vibration motor; a value the core refuses is logged and changes nothing.
+    pub fn edit_vibration(&mut self, k: &KeyboardSettings, motor: &str, percent: u8) {
+        let Some(v) = self.caps.pad_vibration() else {
+            return;
+        };
+        if let Err(e) = vib::edit(v, k, &mut self.pending.vibration, motor, percent) {
+            eprintln!("squire-gear: vibration not changed: {e}");
+        }
     }
 
     /// An edit of the light zone the editor shows; a value the core refuses is logged and changes nothing.
@@ -266,6 +282,11 @@ impl KeyboardPage {
             }
             "kb_keys" => {
                 self.keys_active = self.pending.keys.take();
+            }
+            vib::KEY => {
+                if let Some(levels) = self.pending.vibration.take() {
+                    vib::accept(k, &levels);
+                }
             }
             other => {
                 let (Some(zone), Some(l)) = (pad::zone_of(other), self.caps.pad_lighting()) else {

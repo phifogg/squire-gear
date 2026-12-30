@@ -144,6 +144,11 @@ pub enum Edit {
         #[serde(default)]
         direction: Option<String>,
     },
+    /// A controller's vibration: the motors changed, each its new strength.
+    PadVibration {
+        /// Motor name -> strength in % (0-100).
+        levels: BTreeMap<String, i64>,
+    },
     /// Per-key colours, held in RAM only, never saved.
     KbKeys {
         /// Key id -> `#rrggbb`; in JSON the key ids are decimal strings (`{"8": "#ff0000"}`).
@@ -195,6 +200,7 @@ impl Edit {
             Edit::KbLighting { .. } => "kb_lighting",
             Edit::KbKeys { .. } => "per_key",
             Edit::PadLight { .. } => "pad_lighting",
+            Edit::PadVibration { .. } => "pad_vibration",
         }
     }
 
@@ -284,6 +290,12 @@ impl Edit {
                 speed.as_deref(),
                 direction.as_deref(),
             ),
+            Edit::PadVibration { levels } => {
+                let levels: Vec<(String, i64)> = levels.iter().map(|(m, l)| (m.clone(), *l)).collect();
+                caps.pad_vibration()
+                    .ok_or_else(|| missing("vibration motors"))?
+                    .change(&levels)
+            }
             Edit::KbKeys { colours } => {
                 let per_key = caps.per_key().ok_or_else(|| missing("per-key colours"))?;
                 let spec: Vec<String> = colours

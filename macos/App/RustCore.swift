@@ -402,6 +402,8 @@ extension Edit {
         case .padLight(let w):
             self = .padLight(zone: w.zone, effect: w.effect, brightness: Int64(w.brightness), color: w.color,
                              speed: w.speed, direction: w.direction)
+        case .padVibration(let levels):
+            self = .padVibration(levels: levels.mapValues { Int64($0) })
         }
     }
 }

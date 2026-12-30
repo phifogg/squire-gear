@@ -230,6 +230,7 @@ impl Window {
             "kb_light" => self.kb_lighting_editor(&shown.device, &prefs, k),
             "kb_power" => self.kb_power_editor(&shown.device, &prefs, k, shown.battery.as_ref()),
             crate::pages::pad_logic::CARD => self.pad_lighting_editor(&shown.device, &prefs, k),
+            crate::pages::vib_logic::CARD => self.pad_vibration_editor(&shown.device, &prefs, k),
             other => {
                 let group = adw::PreferencesGroup::builder()
                     .title(logic::zone_title(other))

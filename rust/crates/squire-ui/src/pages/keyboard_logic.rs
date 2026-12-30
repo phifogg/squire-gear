@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use squire_core::capabilities::kb_lighting::{effect_read, KbLighting, LightingOptions, LightingValue};
 use squire_core::capabilities::pad_lighting::PadLighting;
+use squire_core::capabilities::pad_vibration::PadVibration;
 use squire_core::capabilities::per_key::PerKey;
 use squire_core::capabilities::power::Power;
 use squire_core::capabilities::DeviceCapabilities;
@@ -17,6 +18,7 @@ use squire_core::edit::{Edit, LightingEdit};
 use squire_core::settings::KeyboardSettings;
 
 use super::pad_logic::{self as pad, Lights};
+use super::vib_logic::{self as vib, Levels};
 use crate::core;
 
 /// Effect "off": Armoury Crate's black static at 4 % (the keyboard then reads static).
@@ -58,6 +60,7 @@ pub const ZONE_TITLES: &[(&str, &str)] = &[
     ("kb_profile", "Profile"),
     ("kb_layout", "Layout"),
     ("kb_power", "Power"),
+    (vib::CARD, "Vibration"),
 ];
 
 /// A card's title.
@@ -184,8 +187,13 @@ impl KbCaps {
         self.caps.pad_lighting()
     }
 
+    /// A controller's vibration motors.
+    pub fn pad_vibration(&self) -> Option<&'static PadVibration> {
+        self.caps.pad_vibration()
+    }
+
     /// The cards the model has: lighting (effects or per-key colours, or a controller's lights), profile, layout,
-    /// power (sleep, warning).
+    /// power (sleep, warning), a controller's vibration.
     pub fn zones(&self) -> Vec<&'static str> {
         let c = self.caps;
         [
@@ -197,6 +205,7 @@ impl KbCaps {
                 "kb_power",
                 c.kb_sleep().is_some() || c.kb_warning().is_some() || c.power().is_some(),
             ),
+            (vib::CARD, c.pad_vibration().is_some()),
         ]
         .into_iter()
         .filter(|(_, on)| *on)
@@ -372,10 +381,12 @@ pub struct Pending {
     pub keys: Option<Keys>,
     /// A controller's light zones (pad_logic).
     pub lights: Lights,
+    /// A controller's vibration: the motors changed (vib_logic).
+    pub vibration: Option<Levels>,
 }
 
 /// Apply's order: the saved ones first (the last of them carries the save; a controller's lights, one per zone,
-/// after the lighting), per-key colours after them.
+/// after the lighting, then its vibration), per-key colours after them.
 pub const KEYS: &[&str] = &["power", "kb_sleep", "kb_warning", "kb_light", "kb_keys"];
 
 /// A change's title in the apply bar and the failure dialog.
@@ -386,6 +397,7 @@ pub fn change_title(key: &str) -> String {
         "kb_warning" => "Low-battery warning".into(),
         "kb_light" => "Lighting".into(),
         "kb_keys" => "Per-key colors".into(),
+        vib::KEY => "Vibration".into(),
         other => pad::zone_of(other).map_or_else(|| other.to_owned(), pad::change_title),
     }
 }
@@ -406,6 +418,9 @@ impl Pending {
             .map(str::to_owned)
             .collect();
         out.extend(self.lights.iter().map(|(zone, _)| pad::key(zone)));
+        if self.vibration.is_some() {
+            out.push(vib::KEY.into());
+        }
         if self.keys.is_some() {
             out.push("kb_keys".into());
         }
@@ -436,6 +451,7 @@ impl Pending {
             "kb_keys" => Some(Edit::KbKeys {
                 colours: self.keys.clone()?,
             }),
+            vib::KEY => self.vibration.as_ref().map(vib::edit_of),
             other => {
                 let zone = pad::zone_of(other)?;
                 let (_, v) = self.lights.iter().find(|(z, _)| z == zone)?;
@@ -596,6 +612,7 @@ pub fn preview(
     if let Some(light) = &pending.light {
         p.light_mode = Some(light.effect.clone()); // "off" draws as off
     }
+    vib::preview(&mut p, pending.vibration.as_ref());
 
     (p, pending.light.clone().or_else(|| known.cloned()))
 }
@@ -633,6 +650,7 @@ pub fn zone_summary(k: &KeyboardSettings, zone: &str, light: Option<&LightingVal
             };
             format!("{sleep} · {warn}")
         }
+        vib::CARD => vib::summary(k),
         _ => String::new(),
     }
 }
@@ -790,7 +808,7 @@ mod tests {
     fn a_controller_writes_sleep_and_warning_together() {
         let (caps, k) = pad();
         assert_eq!((k.sleep_minutes, k.low_warning), (Some(3), Some(20)));
-        assert_eq!(caps.zones(), ["pad_light", "kb_power"]);
+        assert_eq!(caps.zones(), ["pad_light", "kb_power", "pad_vibration"]);
         assert!(caps.can_edit_sleep(&k) && caps.can_edit_warning(&k));
         assert_eq!(
             caps.sleep_minutes(),

@@ -922,9 +922,9 @@ fn a_gamepad_vibration_writes_each_motor_and_reads_all_back() {
         json!(settings.keyboard().unwrap().vibration),
         json!({"bottom-left": 80, "bottom-right": 80, "top-left": 60, "top-right": 60})
     );
-    // untested: the windows leave it out, the command line needs --untested
+    // confirmed by #101: no untested step
     assert_eq!(s.window_untested("raikiri-ii"), (Vec::<&str>::new(), None));
-    assert_eq!(s.untested_capabilities("raikiri-ii"), ["pad_vibration"]);
+    assert!(s.untested_capabilities("raikiri-ii").is_empty());
     let vibration = s
         .allowlist()
         .capabilities("raikiri-ii")
@@ -942,12 +942,6 @@ fn a_gamepad_vibration_writes_each_motor_and_reads_all_back() {
     assert!(vibration.levels("left=50").is_err());
     assert!(vibration.levels("all=50,top-left=10").is_err());
     let one = vibration.change(&vibration.levels("bottom-left=50").unwrap()).unwrap();
-    assert!(
-        s.write_verified(&fake, &one, "raikiri-ii", true, false).is_err(),
-        "not accepted yet"
-    );
-
-    s.accept_untested("raikiri-ii");
     let result = s.write_verified(&fake, &one, "raikiri-ii", true, false).unwrap();
     assert_eq!(result.status, "ok", "{result:?}");
     assert!(result.saved);
@@ -995,7 +989,6 @@ fn a_gamepad_vibration_write_not_taken_is_not_saved() {
         }),
     );
     let s = sessions();
-    s.accept_untested("raikiri-ii");
     let vibration = s
         .allowlist()
         .capabilities("raikiri-ii")

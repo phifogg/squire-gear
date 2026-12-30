@@ -137,6 +137,9 @@ pub fn options(caps: &DeviceCapabilities) -> Value {
             }),
         );
     }
+    if let Some(c) = caps.pad_vibration() {
+        out.insert("pad_vibration".into(), json!({"motors": c.motors()}));
+    }
     Value::Object(out)
 }
 
@@ -192,6 +195,10 @@ mod tests {
         assert_eq!(lights["zones"], serde_json::json!(["all", "left", "right", "logo"]));
         assert_eq!(lights["shared_zone"], "all");
         assert_eq!(lights["speeds"], serde_json::json!(["slow", "normal", "fast"]));
+        assert_eq!(
+            pad["pad_vibration"]["motors"],
+            serde_json::json!(["bottom-left", "bottom-right", "top-left", "top-right"])
+        );
         let rainbow = lights["effects"]
             .as_array()
             .unwrap()

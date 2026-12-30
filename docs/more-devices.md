@@ -165,11 +165,11 @@ Gear Link (gearlink.asus.com, bundle `view/7314` 1.00.34, read 2026-12-24; facts
   right, 02 top left, 03 top right), sent without waiting for an echo (as `51 04`, which the controller echoes all
   the same), then saved with `52 01` at once. The slider runs 0..100 in steps of 1; "Reset" sets every motor to
   80 %. `51 09 <motor> 00 <level>` = a test buzz while a slider moves, stopped by `51 09 <motor> 00 00` 2 s later
-  (Gear Link's `doVibration`). In Squire since 2026-12-29 (approved that day, untested): `squire --set-vibration
+  (Gear Link's `doVibration`). In Squire since 2026-12-29 (approved that day; confirmed by #101 on 2026-12-30: one
+  motor unsaved, all motors 50 % saved and back to 80 %, each echoed and read back as sent): `squire --set-vibration
   bottom-left=50[,top-right=0 ...]` or `all=80`, one write per motor, read back with `12 02 00 00`, the other
-  motors unchanged, `--save` with `52 01`; `--keyboard-settings` shows the motors. Command line only for now
-  (`capabilities::CLI_ONLY`): the windows' page does not mark the controller untested. No test buzz (it runs until
-  a second packet stops it).
+  motors unchanged, `--save` with `52 01`; `--keyboard-settings` shows the motors. The settings windows have a
+  Vibration card with a slider per motor. No test buzz (it runs until a second packet stops it).
 - Buttons, triggers, sticks: reads `12 01 <part> 00` (00 all, 01 trigger zones, 0e front, 0f F keys, 10 d-pad, 11
   ABXY, 12 LB/RB/triggers, 13 menu/view, 14 rapid fire), rapid fire written with `51 0f 00 00 ...`; the mapping
   and calibration writes not looked at in detail. Larger than lighting.

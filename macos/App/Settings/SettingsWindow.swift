@@ -285,7 +285,8 @@ struct SettingsView: View {
     static let banners: [Battery.Kind: String] = [
         .mouse: "Lights, DPI, sensor and power settings can be changed. Nothing is sent until you click Apply.",
         .keyboard: "Lighting, sleep and the low-battery warning can be changed. Nothing is sent until you click Apply.",
-        .gamepad: "Lights, sleep and the low-battery warning can be changed. Nothing is sent until you click Apply.",
+        .gamepad: "Lights, sleep, the low-battery warning and vibration can be changed. Nothing is sent until you "
+            + "click Apply.",
     ]
 
     static let controllerStatusTexts: [MouseSettings.Status: (String, String)] = [

@@ -4,7 +4,8 @@ import Foundation
 // `power` capability: its sleep timer and low-battery warning, written together in one packet (the full-charge
 // light byte in it is the core's business). UI-free so it can be tested.
 
-/// The capabilities of one game controller model, from the core's options (`power`, `pad_lighting`).
+/// The capabilities of one game controller model, from the core's options (`power`, `pad_lighting`,
+/// `pad_vibration`).
 public struct ControllerCapabilities: Sendable {
     public let model: DeviceModel
     /// Minutes until sleep, nil = never, in devices.json order.
@@ -13,6 +14,8 @@ public struct ControllerCapabilities: Sendable {
     public let warningLevels: [Int]
     /// Its light zones, if it has any.
     public let lights: PadLighting?
+    /// Its vibration motors in devices.json's order, if it has any.
+    public let vibrationMotors: [String]?
 
     /// From the core's options for `model` (JSON); nil if the model is not a game controller with a power write.
     public init?(model: DeviceModel, options: Data) {
@@ -22,6 +25,7 @@ public struct ControllerCapabilities: Sendable {
         sleepMinutes = power.powerOffMinutes
         warningLevels = power.warningLevels
         lights = o.padLighting
+        vibrationMotors = o.padVibration?.motors
     }
 
     /// The warning levels as offered: 10..50 %, then never (0).
@@ -107,7 +111,9 @@ public enum ControllerEditing {
 struct ControllerOptions: Decodable {
     let power: MouseOptions.Power?
     let padLighting: PadLighting?
-    enum CodingKeys: String, CodingKey { case power, padLighting = "pad_lighting" }
+    let padVibration: Vibration?
+    struct Vibration: Decodable { let motors: [String] }
+    enum CodingKeys: String, CodingKey { case power, padLighting = "pad_lighting", padVibration = "pad_vibration" }
 }
 
 // MARK: lights
@@ -331,5 +337,51 @@ public enum ControllerLights {
             return "The zones differ now: Apply sets all of them alike. " + only
         }
         return only
+    }
+}
+
+// MARK: vibration
+
+/// A controller's vibration on its page, same as squire-ui's vib_logic.rs: a strength per motor (0-100 %), the
+/// motors changed kept pending together and written as one change; an edit back to what was read is dropped.
+public enum ControllerVibration {
+    /// The motors as the editor lists them: left before right, top before bottom (as Gear Link groups them), any
+    /// other motor after them.
+    public static func motors(_ all: [String]) -> [String] {
+        let known = ["top-left", "bottom-left", "top-right", "bottom-right"].filter(all.contains)
+        return known + all.filter { !known.contains($0) }
+    }
+
+    /// "top-left" -> "Top left".
+    public static func motorName(_ motor: String) -> String { capitalized(motor.replacingOccurrences(of: "-", with: " ")) }
+
+    private static func capitalized(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+
+    /// What motor `motor` shows: its edit, else what was read.
+    public static func level(_ k: KeyboardSettings, _ pending: [String: Int], motor: String) -> Int? {
+        pending[motor] ?? k.vibration[motor]
+    }
+
+    /// An edit of one motor (0-100 %): dropped when it is back to what was read; unchanged if not read.
+    public static func edit(_ k: KeyboardSettings, _ pending: [String: Int], motor: String,
+                            percent: Int) -> [String: Int] {
+        guard let read = k.vibration[motor], (0...100).contains(percent) else { return pending }
+        var next = pending
+        next[motor] = percent == read ? nil : percent
+        return next
+    }
+
+    /// The settings as they will be after Apply.
+    public static func preview(_ k: KeyboardSettings, _ pending: [String: Int]) -> KeyboardSettings {
+        var p = k
+        for (motor, percent) in pending { p.vibration[motor] = percent }
+        return p
+    }
+
+    /// The card's text: one strength for every motor, or that they differ.
+    public static func summary(_ k: KeyboardSettings) -> String {
+        let levels = Set(k.vibration.values)
+        if k.vibration.isEmpty { return "not read" }
+        return levels.count == 1 ? "\(levels.first!) % each motor" : "Different per motor"
     }
 }

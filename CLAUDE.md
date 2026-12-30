@@ -22,12 +22,12 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
   00 for writes too, not G-Helper's 01).
 - Game controller (kind `gamepad`, #101; facts from ASUS Gear Link's web page, source `gear-link`; confirmed by
   the reporter, protocol.json `user_reports`): ROG Raikiri II Xbox Wireless, battery, sleep, low-battery warning
-  and lights (left, right, logo); vibration per motor still untested and command line only (`--set-vibration`;
-  capabilities::CLI_ONLY keeps it out of the windows' untested banner), in PC mode via its dongle 1c92 and the cable 1c91 (interface 4,
+  lights (left, right, logo) and vibration per motor, in PC mode via its dongle 1c92 and the cable 1c91 (interface 4,
   report ID b0 on both: a cable / dongle route may name its `report_id`). A gamepad reuses the keyboard's settings;
-  its page is the keyboard's with two cards, Lights and Power (squire-ui: pages/pad_logic.rs = the light zones, one
-  `Edit::PadLight` per zone edited, all zones at once replacing single zones' edits; sleep + warning pending
-  together, one `Edit::Power`; Mac: its own ControllerPage, SquireCore's ControllerLights), and it is called
+  its page is the keyboard's with three cards, Lights, Power and Vibration (squire-ui: pages/pad_logic.rs = the light
+  zones, one `Edit::PadLight` per zone edited, all zones at once replacing single zones' edits; sleep + warning
+  pending together, one `Edit::Power`; pages/vib_logic.rs = the motors, one `Edit::PadVibration` with the motors
+  changed; Mac: its own ControllerPage, SquireCore's ControllerLights / ControllerVibration), and it is called
   "controller" in texts.
 
 ## Layout
@@ -274,8 +274,8 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   per zone (zone 00: every zone), saved with `52 01`. As Gear Link's page: a colour for static, breathing,
   reactive, comet; a speed for rainbow; a direction for rainbow, comet (devices.json effect flags `color`, `speed`,
   `direction`).
-  Vibration (approved 2026-12-29, Gear Link's `getVibrationLevels` / `setVibrationLevel`; untested, command line
-  only): read `12 02 00 00` ([4] bottom left, [5] bottom right, [6] top left, [7] top right, 0..100 %); write
+  Vibration (approved 2026-12-29, Gear Link's `getVibrationLevels` / `setVibrationLevel`; confirmed by #101, the
+  windows edit it since, `--set-vibration` on the command line): read `12 02 00 00` ([4] bottom left, [5] bottom right, [6] top left, [7] top right, 0..100 %); write
   `51 03 <motor 00..03, same order> 00 <level %>`, one per motor changed, read back (the other motors unchanged),
   saved with `52 01`. Not approved: `51 08` (Aura Sync), `51 09` (test buzz: runs until a second packet stops it),
   `52 00` (switch profile), `52 02` (reset profiles).

@@ -132,12 +132,15 @@ impl PadVibration {
         Ok(levels)
     }
 
-    /// An edit of one or more motors: one write each; the read-back must show them at their new level and every
-    /// other motor as before.
+    /// An edit of one or more motors: one write each, in devices.json's motor order; the read-back must show them
+    /// at their new level and every other motor as before.
     pub fn change(&self, levels: &[(String, i64)]) -> Result<Change, Refused> {
         if levels.is_empty() {
             return Err(Refused("no vibration motor given".into()));
         }
+        let order = self.motors();
+        let mut levels = levels.to_vec();
+        levels.sort_by_key(|(name, _)| order.iter().position(|m| m == name));
         let commands = levels
             .iter()
             .map(|(motor, level)| self.command(motor, *level))

@@ -158,6 +158,10 @@ pub enum Edit {
         speed: Option<String>,
         direction: Option<String>,
     },
+    /// A controller's vibration: motor name -> strength in %, the motors changed.
+    PadVibration {
+        levels: HashMap<String, i64>,
+    },
 }
 
 impl Edit {
@@ -234,6 +238,9 @@ impl From<Edit> for core::Edit {
                 color,
                 speed,
                 direction,
+            },
+            Edit::PadVibration { levels } => core::Edit::PadVibration {
+                levels: levels.into_iter().collect(),
             },
         }
     }

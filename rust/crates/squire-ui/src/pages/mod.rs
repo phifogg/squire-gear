@@ -11,6 +11,7 @@ pub mod keyboard_logic;
 pub mod mouse;
 pub mod mouse_logic;
 pub mod pad_logic;
+pub mod vib_logic;
 
 use squire_core::battery::Battery;
 use squire_core::edit::Edit;
@@ -84,6 +85,10 @@ impl Page {
         match self {
             Self::Mouse(_) => {
                 "Lights, DPI, sensor and power settings can be changed. Nothing is sent until you click Apply."
+            }
+            Self::Keyboard(p) if p.caps.pad_vibration().is_some() => {
+                "Lights, sleep, the low-battery warning and vibration can be changed. Nothing is sent until you click \
+                 Apply."
             }
             Self::Keyboard(p) if p.caps.pad_lighting().is_some() => {
                 "Lights, sleep and the low-battery warning can be changed. Nothing is sent until you click Apply."
@@ -386,11 +391,11 @@ mod tests {
         assert_eq!(untested_banner(pad), None);
         assert!(page
             .banner()
-            .starts_with("Lights, sleep and the low-battery warning can be changed."));
+            .starts_with("Lights, sleep, the low-battery warning and vibration can be changed."));
         let Page::Keyboard(p) = &page else {
             panic!("a keyboard-shaped page")
         };
-        assert_eq!(p.caps.zones(), ["pad_light", "kb_power"]);
+        assert_eq!(p.caps.zones(), ["pad_light", "kb_power", "pad_vibration"]);
         assert_eq!(p.selected, "pad_light");
         assert_eq!(
             page.status_text("asleep"),

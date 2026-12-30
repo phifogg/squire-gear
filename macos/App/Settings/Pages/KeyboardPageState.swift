@@ -221,7 +221,7 @@ final class KeyboardPageState: ObservableObject {
                 keysActive = nil          // the effect replaces per-key colours (confirmed 2026-11-25)
             case .keys:
                 break                     // handled above
-            case .power, .padLight:
+            case .power, .padLight, .padVibration:
                 break                     // a controller's (ControllerPageState), never a keyboard's
             }
         }

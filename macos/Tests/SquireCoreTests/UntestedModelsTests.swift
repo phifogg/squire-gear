@@ -62,8 +62,8 @@ import Testing
         #expect(SettingsEditing.editDPIStages(OtherEdits(), s, active: 4, caps: UI.mouse).stageCount == 4)
     }
 
-    /// A game controller (Raikiri II): from Gear Link's web page, power and lights confirmed (#101), so no banner
-    /// (its vibration is untested but command line only); the window calls it "controller" and keeps its reading (a
+    /// A game controller (Raikiri II): from Gear Link's web page, power, lights and vibration confirmed (#101), so no
+    /// banner; the window calls it "controller" and keeps its reading (a
     /// gamepad battery used to be dropped as an unknown kind).
     @Test func aGamepad() throws {
         let model = try #require(UI.models.model(id: "raikiri-ii"))
@@ -77,6 +77,29 @@ import Testing
             + #""connection": "dongle", "percent": 55, "status": "ok"}"#
         let b = try JSONDecoder().decode(Battery.self, from: Data(json.utf8))
         #expect(b.kind == .gamepad && b.percent == 55)
+    }
+
+    /// The controller's vibration, same as squire-ui's vib_logic.rs: left before right, top before bottom; an edit
+    /// back to what a motor shows is dropped; a motor not read is not edited.
+    @Test func aControllersVibration() throws {
+        let model = try #require(UI.models.model(id: "raikiri-ii"))
+        let caps = try #require(ControllerCapabilities(model: model, options: UI.options("raikiri-ii")))
+        let motors = try #require(caps.vibrationMotors)
+        #expect(ControllerVibration.motors(motors) == ["top-left", "bottom-left", "top-right", "bottom-right"])
+        #expect(ControllerVibration.motorName("bottom-right") == "Bottom right")
+        var k = KeyboardSettings(status: .ok)
+        #expect(ControllerVibration.summary(k) == "not read")
+        #expect(ControllerVibration.edit(k, [:], motor: "top-left", percent: 20).isEmpty, "not read")
+        for m in motors { k.vibration[m] = 80 }
+        #expect(ControllerVibration.summary(k) == "80 % each motor")
+        var p = ControllerVibration.edit(k, [:], motor: "bottom-left", percent: 20)
+        p = ControllerVibration.edit(k, p, motor: "top-right", percent: 50)
+        #expect(p == ["bottom-left": 20, "top-right": 50])
+        #expect(ControllerVibration.level(k, p, motor: "bottom-left") == 20)
+        #expect(ControllerVibration.summary(ControllerVibration.preview(k, p)) == "Different per motor")
+        #expect(ControllerVibration.edit(k, p, motor: "top-right", percent: 80) == ["bottom-left": 20])
+        #expect(ControllerVibration.edit(k, p, motor: "top-left", percent: 101) == p, "0-100 only")
+        #expect(KeyboardChange.padVibration(p).title == "Vibration")
     }
 
     /// The controller's page: sleep and warning are one write (the core's `power` edit), pending together and

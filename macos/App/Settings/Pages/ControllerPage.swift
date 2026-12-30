@@ -4,16 +4,30 @@ import SquireCore
 
 /// The cards of a controller's page.
 enum ControllerCard: String, Hashable {
-    case lights, power
+    case lights, power, vibration
 
-    var title: String { self == .lights ? "Lights" : "Power" }
+    var title: String {
+        switch self {
+        case .lights: return "Lights"
+        case .power: return "Power"
+        case .vibration: return "Vibration"
+        }
+    }
+
     /// The line below the editor's heading.
-    var note: String { self == .lights ? "One zone, or all of them at once" : "Battery" }
+    var note: String {
+        switch self {
+        case .lights: return "One zone, or all of them at once"
+        case .power: return "Battery"
+        case .vibration: return "Strength of each motor"
+        }
+    }
 }
 
 /// The state of a game controller's page (like squire-ui's keyboard page for a model with `power` and
-/// `pad_lighting`): its capabilities, what was read, the card shown and the edits not sent yet: sleep and warning
-/// (one write carries both) and the light zones (one write per zone).
+/// `pad_lighting`, `pad_vibration`): its capabilities, what was read, the card shown and the edits not sent yet:
+/// sleep and warning (one write carries both), the light zones (one write per zone) and the vibration motors
+/// (written together).
 @MainActor
 final class ControllerPageState: ObservableObject {
     let model: DeviceModel
@@ -25,6 +39,8 @@ final class ControllerPageState: ObservableObject {
     @Published private(set) var pending: ControllerPower?
     /// The light zones' edits not sent yet (ControllerLights).
     @Published private(set) var lights: [PadLightEdit] = []
+    /// The vibration motors changed, not sent yet (ControllerVibration).
+    @Published private(set) var vibration: [String: Int] = [:]
     /// The light zone the editor shows.
     @Published var lightZone: String
     @Published var selected: ControllerCard
@@ -38,8 +54,10 @@ final class ControllerPageState: ObservableObject {
 
     var id: String { model.id }
 
-    /// The cards the model has: its lights first.
-    var cards: [ControllerCard] { caps.lights == nil ? [.power] : [.lights, .power] }
+    /// The cards the model has: its lights first, its vibration last.
+    var cards: [ControllerCard] {
+        (caps.lights == nil ? [] : [.lights]) + [.power] + (caps.vibrationMotors == nil ? [] : [.vibration])
+    }
 
     /// Read off the main thread (it blocks for up to a second). A controller's settings are keyboard-shaped.
     nonisolated static func read(_ id: String) -> KeyboardSettings {
@@ -52,17 +70,20 @@ final class ControllerPageState: ObservableObject {
         if let l = caps.lights { lightZone = ControllerLights.firstZone(l, settings) }
     }
 
-    var isDirty: Bool { pending != nil || !lights.isEmpty }
+    var isDirty: Bool { pending != nil || !lights.isEmpty || !vibration.isEmpty }
 
     func revert() {
         pending = nil
         lights = []
+        vibration = [:]
     }
 
-    /// What Apply writes, in order: sleep and warning, then each light zone; the last one is saved.
+    /// What Apply writes, in order: sleep and warning, then each light zone, then the vibration; the last one is
+    /// saved.
     var changes: [KeyboardChange] {
         var out: [KeyboardChange] = pending.map { [.power($0)] } ?? []
         if let l = caps.lights { out += lights.map { .padLight(ControllerLights.write(l, $0)) } }
+        if !vibration.isEmpty { out.append(.padVibration(vibration)) }
         return out
     }
 
@@ -71,7 +92,7 @@ final class ControllerPageState: ObservableObject {
     /// The settings as they will be after Apply (the cards' summaries).
     var preview: KeyboardSettings? {
         guard let settings else { return nil }
-        let p = ControllerEditing.preview(settings, pending)
+        let p = ControllerVibration.preview(ControllerEditing.preview(settings, pending), vibration)
         guard let l = caps.lights else { return p }
         return ControllerLights.preview(l, p, lights)
     }
@@ -101,6 +122,18 @@ final class ControllerPageState: ObservableObject {
     func editWarning(_ percent: Int) {
         guard let settings else { return }
         pending = ControllerEditing.editWarning(settings, pending, percent)
+    }
+
+    /// What vibration motor `motor` shows: its edit, or what was read.
+    func vibrationLevel(_ motor: String) -> Int? {
+        guard let settings else { return nil }
+        return ControllerVibration.level(settings, vibration, motor: motor)
+    }
+
+    /// An edit of one vibration motor.
+    func editVibration(_ motor: String, _ percent: Int) {
+        guard let settings else { return }
+        vibration = ControllerVibration.edit(settings, vibration, motor: motor, percent: percent)
     }
 
     /// What light zone `zone` shows: its edit, or what was read.
@@ -150,6 +183,12 @@ final class ControllerPageState: ObservableObject {
                 settings?.lowWarning = power.warning
                 if let raw = result.after?.raw["battery"] { settings?.raw["battery"] = raw }
                 pending = nil
+            case .padVibration(let levels):
+                if var s = settings {
+                    s = ControllerVibration.preview(s, levels)
+                    settings = s
+                }
+                vibration = [:]
             case .padLight(let w):
                 guard let l = caps.lights, let i = lights.firstIndex(where: { $0.zone == w.zone }) else { continue }
                 let edit = lights.remove(at: i)
@@ -175,6 +214,7 @@ struct ControllerSettingsView: View {
         switch card {
         case .power: return KeyboardZone.power.summary(p, profiles: 0)
         case .lights: return page.caps.lights.map { ControllerLights.summary($0, p) } ?? ""
+        case .vibration: return ControllerVibration.summary(p)
         }
     }
 
@@ -209,6 +249,7 @@ struct ControllerSettingsView: View {
                         switch page.selected {
                         case .lights: ControllerLightsEditor(page: page, settings: settings)
                         case .power: ControllerPowerEditor(page: page, settings: settings)
+                        case .vibration: ControllerVibrationEditor(page: page)
                         }
                     } header: {
                         VStack(alignment: .leading, spacing: 2) {
@@ -328,6 +369,29 @@ struct ControllerLightsEditor: View {
                 }
             } else {
                 InfoRow("Lights", "not read")
+            }
+        }
+    }
+}
+
+/// A controller's vibration: a slider per motor, left before right, top before bottom ("Top left", ...).
+struct ControllerVibrationEditor: View {
+    @ObservedObject var page: ControllerPageState
+
+    var body: some View {
+        ForEach(ControllerVibration.motors(page.caps.vibrationMotors ?? []), id: \.self) { motor in
+            if let level = page.vibrationLevel(motor) {
+                LabeledContent(ControllerVibration.motorName(motor)) {
+                    HStack {
+                        Slider(value: Binding(get: { Double(level) },
+                                              set: { page.editVibration(motor, Int($0.rounded())) }),
+                               in: 0...100)   // no step: on macOS a step draws a tick mark per value
+                            .frame(width: 150)
+                        Text("\(level) %").monospacedDigit().frame(width: 44, alignment: .trailing)
+                    }
+                }
+            } else {
+                InfoRow(ControllerVibration.motorName(motor), "not read")
             }
         }
     }

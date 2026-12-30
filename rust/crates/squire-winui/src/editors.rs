@@ -11,6 +11,7 @@ use squire_ui::pages::keyboard_logic::{self as kb, Keys, GRADIENT_EFFECTS, OFF, 
 use squire_ui::pages::mouse::MousePage;
 use squire_ui::pages::mouse_logic as mouse;
 use squire_ui::pages::pad_logic as pad;
+use squire_ui::pages::vib_logic as vib;
 use squire_ui::pages::Page;
 
 /// One row: title and note on the left, the control on the right (or below, when it needs the width).
@@ -90,6 +91,8 @@ pub enum Field {
     Brush,
     /// The brightness or colour of a controller's light zone being edited.
     PadLight,
+    /// The strength of a controller's vibration motor.
+    Vibration(String),
 }
 
 /// A lighting value chosen by name.
@@ -489,6 +492,7 @@ pub fn keyboard_note(page: &KeyboardPage) -> String {
         "kb_light" => kb::lighting_note(page.known.is_some()),
         "kb_power" => "Battery".into(),
         pad::CARD => "One zone, or all of them at once".into(),
+        vib::CARD => "Strength of each motor".into(),
         _ => "Shown only".into(),
     }
 }
@@ -499,6 +503,7 @@ pub fn keyboard_rows(page: &KeyboardPage, k: &KeyboardSettings, battery: Option<
         "kb_light" => lighting_rows(page, k, drawn),
         "kb_power" => keyboard_power_rows(page, k, battery),
         pad::CARD => pad_rows(page, k),
+        vib::CARD => vibration_rows(page, k),
         other => kb::read_only_rows(k, other).into_iter().map(Row::from).collect(),
     }
 }
@@ -567,6 +572,23 @@ fn pad_rows(page: &KeyboardPage, k: &KeyboardSettings) -> Vec<Row> {
         ));
     }
     rows
+}
+
+/// A controller's vibration: a slider per motor, left before right, top before bottom ("Top left", ...).
+fn vibration_rows(page: &KeyboardPage, k: &KeyboardSettings) -> Vec<Row> {
+    let Some(v) = page.caps.pad_vibration() else {
+        return Vec::new();
+    };
+    vib::motors(v)
+        .into_iter()
+        .map(|motor| match page.vibration(k, motor) {
+            Some(level) => row(
+                vib::motor_name(motor),
+                Control::Percent(Field::Vibration(motor.to_owned()), level),
+            ),
+            None => value(vib::motor_name(motor), "not read"),
+        })
+        .collect()
 }
 
 fn keyboard_power_rows(page: &KeyboardPage, k: &KeyboardSettings, battery: Option<&Battery>) -> Vec<Row> {
@@ -863,6 +885,7 @@ fn change_keyboard(page: &mut KeyboardPage, k: &KeyboardSettings, change: Change
         Change::PadDirection(direction) => page.edit_pad_light(k, |v| v.direction = direction),
         Change::Percent(Field::PadLight, percent) => page.edit_pad_light(k, |v| v.brightness = percent),
         Change::Color(Field::PadLight, color) => page.edit_pad_light(k, |v| v.color = color),
+        Change::Percent(Field::Vibration(motor), percent) => page.edit_vibration(k, &motor, percent),
         Change::Sleep(minutes) => page.edit_sleep(k, minutes),
         Change::Warning(percent) => page.edit_warning(k, percent),
         Change::Effect(e) if e == PER_KEY => page.start_per_key(k),
@@ -1154,6 +1177,33 @@ mod tests {
         assert!(!c.sends("51 04 03"), "all zones replace the logo's edit");
         c.choose("Effect", "Off");
         assert_eq!(titles(&c.rows()), ["Zone", "Effect"]);
+    }
+
+    /// A controller's vibration: a slider per motor; Apply writes the motors changed, then saves with 52 01.
+    #[test]
+    fn controller_vibration() {
+        let mut c = controller();
+        if let Settings::Keyboard(k) = &mut c.s {
+            for motor in ["bottom-left", "bottom-right", "top-left", "top-right"] {
+                k.vibration.insert(motor.into(), 80);
+            }
+        }
+        if let Page::Keyboard(p) = &mut c.page {
+            p.selected = vib::CARD.into();
+        }
+        assert_eq!(
+            titles(&c.rows()),
+            ["Top left", "Bottom left", "Top right", "Bottom right"]
+        );
+        c.change(Change::Percent(Field::Vibration("bottom-left".into()), 20));
+        c.change(Change::Percent(Field::Vibration("top-right".into()), 50));
+        assert!(
+            c.sends("51 03 00 00 14") && c.sends("51 03 03 00 32"),
+            "{:?}",
+            c.bytes()
+        );
+        assert!(!c.sends("51 03 01"), "only the motors changed: {:?}", c.bytes());
+        assert!(c.sends("52 01"), "saved: {:?}", c.bytes());
     }
 
     #[test]
