@@ -359,6 +359,20 @@
       "firmware_source": false,
       "untested": [],
       "source": "g-helper"
+    },
+    {
+      "id": "raikiri-ii",
+      "name": "ROG Raikiri II Xbox Wireless",
+      "kind": "gamepad",
+      "capabilities": [
+        "battery",
+        "power",
+        "pad_lighting",
+        "pad_vibration"
+      ],
+      "firmware_source": false,
+      "untested": [],
+      "source": null
     }
   ],
   "options": {
@@ -2443,6 +2457,121 @@
     "strix-scope-ii-96-rx": {
       "id": "strix-scope-ii-96-rx",
       "save_command": null
+    },
+    "raikiri-ii": {
+      "id": "raikiri-ii",
+      "save_command": "52 01",
+      "power": {
+        "power_off_minutes": [
+          1,
+          2,
+          3,
+          5,
+          10,
+          null
+        ],
+        "warning_levels": [
+          0,
+          10,
+          20,
+          30,
+          40,
+          50
+        ]
+      },
+      "pad_lighting": {
+        "zones": [
+          "all",
+          "left",
+          "right",
+          "logo"
+        ],
+        "shared_zone": "all",
+        "effects": [
+          {
+            "name": "static",
+            "writable": true,
+            "all_only": false,
+            "direction": false,
+            "color": true,
+            "speed": false
+          },
+          {
+            "name": "breathing",
+            "writable": true,
+            "all_only": false,
+            "direction": false,
+            "color": true,
+            "speed": false
+          },
+          {
+            "name": "color-cycle",
+            "writable": true,
+            "all_only": false,
+            "direction": false,
+            "color": false,
+            "speed": false
+          },
+          {
+            "name": "rainbow",
+            "writable": true,
+            "all_only": true,
+            "direction": true,
+            "color": false,
+            "speed": true
+          },
+          {
+            "name": "reactive",
+            "writable": true,
+            "all_only": false,
+            "direction": false,
+            "color": true,
+            "speed": false
+          },
+          {
+            "name": "comet",
+            "writable": true,
+            "all_only": true,
+            "direction": true,
+            "color": true,
+            "speed": false
+          },
+          {
+            "name": "battery",
+            "writable": false,
+            "all_only": false,
+            "direction": false,
+            "color": false,
+            "speed": false
+          },
+          {
+            "name": "off",
+            "writable": true,
+            "all_only": false,
+            "direction": false,
+            "color": false,
+            "speed": false
+          }
+        ],
+        "speeds": [
+          "slow",
+          "normal",
+          "fast"
+        ],
+        "default_speed": "normal",
+        "directions": [
+          "clockwise",
+          "counter-clockwise"
+        ]
+      },
+      "pad_vibration": {
+        "motors": [
+          "bottom-left",
+          "bottom-right",
+          "top-left",
+          "top-right"
+        ]
+      }
     }
   },
   "demo": {

@@ -140,7 +140,11 @@ pub fn refresh_launch_at_login(path: &Path, exe: &Path) -> bool {
 }
 
 fn symbol(kind: &str) -> String {
-    let base = if kind == "keyboard" { "\u{2328}" } else { "\u{1f5b1}" };
+    let base = match kind {
+        "keyboard" => "\u{2328}",
+        "gamepad" => "\u{1f3ae}",
+        _ => "\u{1f5b1}",
+    };
     format!("{base}{TEXT_STYLE}")
 }
 
@@ -173,7 +177,7 @@ impl Tray {
         self.batteries.iter().find(|b| b.device == id)
     }
 
-    /// The models shown: those found, and the first of a kind with none found (squire_core::tray::shown).
+    /// The models shown: those found, asleep included (squire_core::tray::shown).
     fn shown(&self) -> Vec<&Model> {
         let models: Vec<(&str, &str)> = self.models.iter().map(|m| (m.id.as_str(), m.kind.as_str())).collect();
         squire_core::tray::shown(&models, &self.batteries)
@@ -286,7 +290,12 @@ impl ksni::Tray for Tray {
             .into()
         };
         let mut items: Vec<ksni::MenuItem<Self>> = Vec::new();
-        for model in self.shown() {
+        let shown = self.shown();
+        if shown.is_empty() {
+            items.push(info(squire_core::tray::nothing_found(self.first_poll_pending).into()));
+            items.push(ksni::MenuItem::Separator);
+        }
+        for model in shown {
             items.extend(self.device_lines(model).into_iter().map(info));
             items.push(ksni::MenuItem::Separator);
         }
@@ -356,11 +365,17 @@ mod tests {
             .expect("demo keyboard")
     }
 
-    /// The label shows both devices in devices.json's order, a dash for one not found; empty in icon-only mode.
+    /// The label shows the devices found in devices.json's order (a dash for an asleep one), nothing for one not
+    /// found; empty in icon-only mode.
     #[test]
-    fn label_like_the_python_tray() {
+    fn label_shows_the_devices_found() {
+        let mut asleep = demo_keyboard();
+        asleep.percent = None;
+        asleep.status = "asleep".into();
+        assert_eq!(tray(vec![asleep]).label(), "\u{2328}\u{fe0e} –");
+        assert_eq!(tray(Vec::new()).label(), "");
         let mut t = tray(vec![demo_keyboard()]);
-        assert_eq!(t.label(), "\u{2328}\u{fe0e} 78%  \u{1f5b1}\u{fe0e} –");
+        assert_eq!(t.label(), "\u{2328}\u{fe0e} 78%");
         t.settings.show_percentages = false;
         assert_eq!(t.label(), "");
         assert_eq!(t.guide(), "");

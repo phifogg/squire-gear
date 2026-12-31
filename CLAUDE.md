@@ -20,6 +20,15 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
   Harpe II Ace (issue #99): cable 1c69, its own SpeedNova 8K receiver 1ad0 (Omni-like, report ID 03; no Omni),
   Bluetooth 1c6c; every read and write confirmed by the reporter (protocol.json `user_reports`; the wheel is zone
   00 for writes too, not G-Helper's 01).
+- Game controller (kind `gamepad`, #101; facts from ASUS Gear Link's web page, source `gear-link`; confirmed by
+  the reporter, protocol.json `user_reports`): ROG Raikiri II Xbox Wireless, battery, sleep, low-battery warning
+  lights (left, right, logo) and vibration per motor, in PC mode via its dongle 1c92 and the cable 1c91 (interface 4,
+  report ID b0 on both: a cable / dongle route may name its `report_id`). A gamepad reuses the keyboard's settings;
+  its page is the keyboard's with three cards, Lights, Power and Vibration (squire-ui: pages/pad_logic.rs = the light
+  zones, one `Edit::PadLight` per zone edited, all zones at once replacing single zones' edits; sleep + warning
+  pending together, one `Edit::Power`; pages/vib_logic.rs = the motors, one `Edit::PadVibration` with the motors
+  changed; Mac: its own ControllerPage, SquireCore's ControllerLights / ControllerVibration), and it is called
+  "controller" in texts.
 
 ## Layout
 ```
@@ -50,7 +59,7 @@ macos/             SwiftPM package (SquireCore + its tests) + XcodeGen app proje
                        (CoreBluetooth, GATT 2A19 only; models and the level rule from the core); Settings/ = the
                        settings window like squire-gtk's: SettingsWindow
                        (controller, sidebar, status pages, apply bar), SettingsStore (pages, batteries and the
-                       device shown keyed by model id), Pages/ (Mouse, Keyboard: view + page state per model id,
+                       device shown keyed by model id), Pages/ (Mouse, Keyboard, Controller: view + page state per model id,
                        built from that model's capabilities),
                        Editors/ (one per capability), Drawings/ (per model id; Drawings.swift = registry, --plain),
                        Widgets.swift. LED zones are still a fixed Swift enum (logo / wheel / side): another zone
@@ -158,9 +167,9 @@ capability. The layers live in Rust (squire-core + squire-io); squire-gtk and Sq
    "untested" ones (from a source, `"source": "g-helper"`) too, writes only once the user accepted untested writes
    for that model (`Sessions::accept_untested`, checked in `Sessions::exchange`); the rest only run as --dry-run.
    The model id (`keris-ii-origin`) keys all state and UI (targets, batteries, sessions, capability maps, readers,
-   SettingsStore); `kind` is only for icons and wording.
+   SettingsStore); `kind` (keyboard / mouse / gamepad) is only for icons and wording.
 5. **Capabilities = code**: one module per capability (battery, profile, led_zones, dpi, polling, sensor, surface,
-   power, kb_profile, kb_layout, kb_lighting, kb_sleep, kb_warning, per_key) with reads, parser, builders, byte
+   power, kb_profile, kb_layout, kb_lighting, kb_sleep, kb_warning, per_key, pad_lighting, pad_vibration) with reads, parser, builders, byte
    check, read-back Change. A device's write allowlist = confirmed prefix + the owning capability's `allows()`
    (longest prefix wins: `51 31 04` polling, `51 31 06/0b` sensor, `51 31 00..03/09/0a` dpi).
 UI: a page per model holds its capabilities (Linux: the core's `DeviceCapabilities` and options, `MouseCaps` /
@@ -169,8 +178,9 @@ lists the core's `planned` packets for it on the settings as they will be, Apply
 save)` (Swift: `RustCore.writeMouse` / `writeKeyboard`). No `set_*` in the windows. One
 editor per capability plus a drawing per model id; without a drawing the plain stage (one card per zone). The
 sidebar lists only devices found (incl. asleep, no access, Bluetooth only), "No devices found" + hint otherwise; a
-model with no settings (battery-only keyboards) gets a status page. The trays list the models found plus the first
-model of a kind with none found ("not found"; squire-core `tray::shown`); `--demo` shows the owner's models only (no command
+model with no settings (battery-only keyboards) gets a status page. The trays (and the Mac menu bar) list only the
+models found, asleep included; with none the label is empty and the menu says "No ASUS devices found" (owner
+2026-12-24; squire-core `tray::shown`); `--demo` shows the owner's models only (no command
 from a source; a model a user's report confirmed stays out).
 The CLI picks a model per call: `--device ID`, else the only one of its kind, else the one connected.
 Still bound to the bundled keyboard: the remembered lighting (per profile, not per model) and the keyboard drawing.
@@ -213,7 +223,7 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
 - **Read-only by default, allowlist per device.** Only commands from devices.json marked confirmed (or untested,
   see below) are sent;
   the sessions' `packet(..., device)` (Rust) check the device's own reads and writes, and the report ID
-  must be the device's (02 keyboard, 03 mouse, none wired). A mouse command never reaches the keyboard and vice versa.
+  must be the device's (02 keyboard, 03 mouse, none wired unless the route names one: b0 on the Raikiri II). A mouse command never reaches the keyboard and vice versa.
   Writes need `write=True` and `is_allowed_write(command, device)`; tests assert exact bytes; `--dry-run` prints them.
 - **Untested models** (devices.json status "untested", facts from G-Helper, docs/more-devices.md; owner
   2026-12-23): their reads are sent without the owner seeing each one; their writes only after the user accepted
@@ -249,6 +259,26 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
     `51 31 09 00 <1..count>`, stage count `51 31 0a 00 <1..4>` (12 00 [11] / [18]; never active > count). Squire
     writes only the changed field, never the whole block like AC.
   - Not approved: debounce `51 31 05`, mouse `51 36`, `51 29` (OpenRGB per-LED direct).
+- Approved + confirmed controller writes (Raikiri II, approved 2026-12-24, ASUS Gear Link's `setPowerConfig`,
+  confirmed by #101 with Gear Link showing the values): power `51 05 00 00 <sleep code> <warning %> <full-charge
+  light>` (sleep codes as the mice', ff never; warning 0 = never or 10..50 step 10; the light 00/01 sent as the
+  battery read right before shows it, [11], named `full_charge_light`; read back `12 04 00 00` [5], [6]), save
+  `52 01` (Gear Link's `makeCommand(82, 1)`, not 50 03). The power capability's devices.json `layout` / `keep` /
+  `save` describe it.
+  Lights (approved 2026-12-28, Gear Link's `setLighting`, confirmed by #101: logo static, all zones breathing,
+  all zones rainbow; the windows edit them since): reads `12 03 <01 left / 02 right / 03 logo> 00` ([4] effect,
+  [5] brightness, [6..8] RGB, [9] direction, [10] random, [11] speed; Gear Link's `12 03 00 00`, whether the zones
+  share one setting, is not used: the zones' own reads show it); write `51 04 <zone, 00 = all> 00 <effect> <brightness %> <r g b> <direction> 00 <speed>` (effects
+  static 00, breathing 01, colour cycle 02, reactive 04, off f0 = brightness and colour 0; rainbow 03 / comet 05
+  only to zone 00, with direction 00 / 01, else 00; speed slow 5a / normal 2d / fast 14; random never), read back
+  per zone (zone 00: every zone), saved with `52 01`. As Gear Link's page: a colour for static, breathing,
+  reactive, comet; a speed for rainbow; a direction for rainbow, comet (devices.json effect flags `color`, `speed`,
+  `direction`).
+  Vibration (approved 2026-12-29, Gear Link's `getVibrationLevels` / `setVibrationLevel`; confirmed by #101, the
+  windows edit it since, `--set-vibration` on the command line): read `12 02 00 00` ([4] bottom left, [5] bottom right, [6] top left, [7] top right, 0..100 %); write
+  `51 03 <motor 00..03, same order> 00 <level %>`, one per motor changed, read back (the other motors unchanged),
+  saved with `52 01`. Not approved: `51 08` (Aura Sync), `51 09` (test buzz: runs until a second packet stops it),
+  `52 00` (switch profile), `52 02` (reset profiles).
 - Approved + confirmed keyboard writes (AC captures, protocol.json `keyboard_writes`):
   - Sleep `51 38 00 00 <code>` (12 01 [6]); warning `51 3a 00 00 <%>` (10..50; never = 00; [9]). G-Helper's `51 37`
     is wrong for the Falchion.

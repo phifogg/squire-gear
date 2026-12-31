@@ -48,7 +48,8 @@ pub struct Args {
     /// Read the mouse settings (DPI, LEDs, sensor, power); read-only, add --json for JSON
     #[arg(long)]
     pub settings: bool,
-    /// Read the keyboard settings (profile, layout, lighting effect); read-only, add --json
+    /// Read the keyboard settings (profile, layout, lighting effect), or a controller's with --device (power, lights,
+    /// vibration); read-only, add --json
     #[arg(long)]
     pub keyboard_settings: bool,
     /// Print raw replies to stderr
@@ -79,10 +80,12 @@ pub struct Args {
     #[arg(long, value_name = "N")]
     pub repeat: Option<u32>,
 
-    /// WRITE: set one LED zone of the mouse (logo, wheel, side); with --mode, --brightness, --color
+    /// WRITE: set one LED zone of the mouse (logo, wheel, side) or, with --device, of a controller (all, left,
+    /// right, logo; also --speed, --direction); with --mode, --brightness, --color
     #[arg(long, value_name = "ZONE")]
     pub set_led: Option<String>,
-    /// WRITE: auto power-off (1, 2, 3, 5, 10 min or never) and low-battery warning (10-50 %)
+    /// WRITE: auto power-off / sleep (1, 2, 3, 5, 10 min or never) and low-battery warning (10-50 %; a controller
+    /// also never)
     #[arg(long, num_args = 2, value_names = ["OFF", "WARN"])]
     pub set_power: Option<Vec<String>>,
     /// WRITE: angle snapping on or off
@@ -116,7 +119,8 @@ pub struct Args {
     /// keyboard rainbow / ripple colours: a preset name or 2-7 stops like 14:ff0000,100:0000ff
     #[arg(long, value_name = "NAME|POS:RRGGBB,...")]
     pub gradient: Option<String>,
-    /// keyboard rainbow direction, quicksand down / up
+    /// keyboard rainbow direction, quicksand down / up; a controller's rainbow / comet clockwise or
+    /// counter-clockwise
     #[arg(long)]
     pub direction: Option<String>,
     /// keyboard rainbow / ripple thickness
@@ -131,7 +135,7 @@ pub struct Args {
     /// #rrggbb or none: keyboard background (starry night, current, raindrop)
     #[arg(long)]
     pub background: Option<String>,
-    /// keyboard effect speed
+    /// keyboard effect speed; a controller's light speed (fast, normal, slow)
     #[arg(long, value_parser = ["fast", "normal", "slow", "none"])]
     pub speed: Option<String>,
     /// WRITE (test): per-key colours, hex key id = column * 8 + row (Esc 01, Q 0a) or all; @NAME = a key preset
@@ -152,7 +156,11 @@ pub struct Args {
     /// WRITE: keyboard low-battery warning in % (10-50) or never
     #[arg(long, value_name = "PCT")]
     pub set_kb_warning: Option<String>,
-    /// LED mode for --set-led
+    /// WRITE: a controller's vibration strength in %, per motor (bottom-left, bottom-right, top-left, top-right;
+    /// all: every motor), e.g. bottom-left=50 or all=80
+    #[arg(long, value_name = "MOTOR=PCT,...")]
+    pub set_vibration: Option<String>,
+    /// LED mode (a controller's light effect) for --set-led
     #[arg(long, default_value = "static")]
     pub mode: String,
     /// brightness in % (--set-led, --set-kb-light)
@@ -485,6 +493,11 @@ fn reads(
             let found = sessions.read_batteries(transport).map_err(|e| e.to_string())?;
             Ok(found.into_iter().map(|b| b.device).collect())
         };
+        // a controller's settings have the keyboard's shape: --keyboard-settings with --device names one
+        let kind = match args.device.as_deref().and_then(|id| sessions.registry().by_id(id)) {
+            Some(d) if kind == Kind::Keyboard && d.kind() == Kind::Gamepad => Kind::Gamepad,
+            _ => kind,
+        };
         let device = model_of(sessions, args.device.as_deref(), kind, &|_| true, &connected)?;
         let settings = sessions.read_settings(transport, &device).map_err(|e| e.to_string())?;
         let caps = sessions.allowlist().capabilities(&device).ok_or("no capabilities")?;
@@ -492,7 +505,7 @@ fn reads(
             (Some(m), _) if args.json => output::json(m, false),
             (_, Some(k)) if args.json => output::json(k, false),
             (Some(m), _) => output::mouse_settings(m, caps),
-            (_, Some(k)) => output::keyboard_settings(k),
+            (_, Some(k)) => output::keyboard_settings(k, caps),
             _ => unreachable!("settings are a mouse's or a keyboard's"),
         };
         print(out, &text)?;
@@ -609,6 +622,23 @@ mod tests {
                 assert_eq!(&Value::Array(lines), &run["stdout"], "{argv:?}");
             }
         }
+    }
+
+    /// `--keyboard-settings --device` takes a controller (its settings have the keyboard's shape): read, not
+    /// refused as the wrong kind (#101); without one connected it says so.
+    #[test]
+    fn keyboard_settings_read_a_controller() {
+        let args = super::Args::try_parse_from(["squire", "--device", "raikiri-ii", "--keyboard-settings"]).unwrap();
+        let sessions = Sessions::new(Registry::bundled().unwrap()).unwrap();
+        let omni = FakeOmni::with(&[("keyboard", "keyboard_settings"), ("mouse", "mouse_settings")]);
+        let mut out = Vec::new();
+        let result = super::reads(&args, &sessions, &omni, &Vec::new, &mut out);
+        let text = String::from_utf8(out).unwrap();
+        assert!(result.is_ok(), "{result:?}");
+        assert!(text.starts_with("ROG Raikiri II Xbox Wireless"), "{text}");
+        let args = super::Args::try_parse_from(["squire", "--device", "raikiri-ii", "--settings"]).unwrap();
+        let error = super::reads(&args, &sessions, &omni, &Vec::new, &mut Vec::new()).unwrap_err();
+        assert!(error.contains("is a gamepad"), "{error}");
     }
 
     /// The model of a call: `--device` (of the right kind), else the only model of the kind that can do it, else

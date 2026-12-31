@@ -34,6 +34,14 @@ enum RustCore {
         return (model.id, caps)
     })
 
+    /// Each game controller model's capabilities (its sleep and warning), by model id.
+    static let controllers: [String: ControllerCapabilities] = Dictionary(
+        uniqueKeysWithValues: models.devices.compactMap { model in
+            guard model.batteryKind == .gamepad, let options = try? core?.options(device: model.id),
+                  let caps = ControllerCapabilities(model: model, options: Data(options.utf8)) else { return nil }
+            return (model.id, caps)
+        })
+
     /// Each keyboard model's capabilities, by model id; the lighting value is checked by the core.
     static let keyboards: [String: KeyboardCapabilities] = Dictionary(uniqueKeysWithValues: models.devices.compactMap {
         model in
@@ -390,6 +398,12 @@ extension Edit {
         case .warning(let percent): self = .kbWarning(percent: Int64(percent))
         case .light(let l): self = .kbLighting(light: LightingEdit(l))
         case .keys(let keys): self = .kbKeys(colours: keys)
+        case .power(let p): self = .power(offMinutes: p.minutes.map(Int64.init), lowWarning: Int64(p.warning))
+        case .padLight(let w):
+            self = .padLight(zone: w.zone, effect: w.effect, brightness: Int64(w.brightness), color: w.color,
+                             speed: w.speed, direction: w.direction)
+        case .padVibration(let levels):
+            self = .padVibration(levels: levels.mapValues { Int64($0) })
         }
     }
 }

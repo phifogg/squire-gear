@@ -54,6 +54,8 @@ pub enum Kind {
     Keyboard,
     /// A mouse.
     Mouse,
+    /// A game controller (battery level only so far).
+    Gamepad,
 }
 
 impl Kind {
@@ -62,6 +64,16 @@ impl Kind {
         match self {
             Kind::Keyboard => "keyboard",
             Kind::Mouse => "mouse",
+            Kind::Gamepad => "gamepad",
+        }
+    }
+
+    /// The word for it in sentences ("the controller is asleep").
+    pub fn noun(self) -> &'static str {
+        match self {
+            Kind::Keyboard => "keyboard",
+            Kind::Mouse => "mouse",
+            Kind::Gamepad => "controller",
         }
     }
 }
@@ -213,7 +225,8 @@ pub struct Route {
     pub pid: u16,
     /// USB interface of the vendor collection; `None` on Bluetooth.
     pub interface: Option<u8>,
-    /// The device's report ID on a receiver; `None` = unnumbered reports (cable).
+    /// The device's report ID on a receiver, or on a cable / dongle that numbers its reports (the Raikiri II's b0);
+    /// `None` = unnumbered reports.
     pub report_id: Option<u8>,
     /// Candidate total write sizes, report ID included, tried in order; empty on Bluetooth.
     pub report_lengths: Vec<usize>,
@@ -635,7 +648,7 @@ fn resolve(raw: RawDevice, receivers: &[Receiver]) -> Result<Device, String> {
                     .pid
                     .ok_or_else(|| format!("devices[{}]: a route without a pid", raw.id))?,
                 interface: r.interface,
-                report_id: None,
+                report_id: r.report_id,
                 report_lengths: r.report_lengths.unwrap_or_default(),
                 receiver: None,
                 gatt_name: r.gatt_name,

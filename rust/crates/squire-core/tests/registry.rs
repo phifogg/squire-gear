@@ -60,8 +60,9 @@ fn broken(edit: impl FnOnce(&mut Value), fragment: &str) {
 
 // --- checker ----------------------------------------------------------------------------------------------------
 
-/// The real file passes, and its models load in file order: the tested ones first, then the ones from G-Helper,
-/// whose every command names its source and is untested, or confirmed by a user's report.
+/// The real file passes, and its models load in file order: the tested ones first, then the ones from a source
+/// (G-Helper, ASUS Gear Link's web page), whose every command names it and is untested, or confirmed by a user's
+/// report.
 #[test]
 fn devices_json_is_valid() {
     assert_eq!(check(&data()), Vec::<String>::new());
@@ -70,8 +71,10 @@ fn devices_json_is_valid() {
     assert_eq!(ids[..2], [KB, MS]);
     for d in &registry.devices()[2..] {
         assert!(
-            d.commands().iter().all(|c| c.source() == Some("g-helper")
-                && (c.is_untested() || (c.is_confirmed() && c.confirmed_by().is_some()))),
+            d.commands()
+                .iter()
+                .all(|c| matches!(c.source(), Some("g-helper" | "gear-link"))
+                    && (c.is_untested() || (c.is_confirmed() && c.confirmed_by().is_some()))),
             "{}",
             d.id()
         );
@@ -923,6 +926,91 @@ fn own_dongle_routes() {
             route.as_object_mut().unwrap().remove("receiver");
         },
         "an omni route names its receiver, a dongle route may, no other route does",
+    );
+}
+
+/// The Raikiri II numbers its reports on its own dongle and its cable (report ID b0 on interface 4); Bluetooth has
+/// no report ID.
+/// The power write's layout comes from devices.json: the mice' default `00 00 delay 00 warning`, the Raikiri II's
+/// `00 00 delay warning keep`; a layout without one of its values, or a kept byte nobody names, is refused.
+#[test]
+fn power_layouts() {
+    let registry = Registry::bundled().unwrap();
+    let mouse = DeviceCapabilities::new(registry.by_id(MS).unwrap()).unwrap();
+    assert!(mouse.is_allowed_write(&h("51 37 00 00 03 00 1e")));
+    assert!(
+        !mouse.is_allowed_write(&h("51 37 00 00 03 1e 00")),
+        "the mice' warning is at [6]"
+    );
+    let pad = DeviceCapabilities::new(registry.by_id("raikiri-ii").unwrap()).unwrap();
+    assert!(pad.is_allowed_write(&h("51 05 00 00 03 1e 01")));
+    assert!(
+        pad.is_allowed_write(&h("51 05 00 00 ff 00 00")),
+        "never sleep, never warn, light off"
+    );
+    assert!(
+        !pad.is_allowed_write(&h("51 05 00 00 03 1e 02")),
+        "a light value Gear Link does not send"
+    );
+    assert!(!pad.is_allowed_write(&h("51 05 00 00 03 1e")), "too short");
+    assert!(pad.is_allowed_write(&h("52 01")), "its save");
+    assert_eq!(pad.save_command(), Some(&h("52 01")[..]));
+    assert_eq!(mouse.save_command(), Some(&h("50 03")[..]));
+
+    let pad_power = |edit: &dyn Fn(&mut Value)| {
+        let mut d = data();
+        let raikiri = d["devices"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|m| m["id"] == "raikiri-ii")
+            .unwrap();
+        edit(&mut raikiri["capabilities"]["power"]);
+        let registry = Registry::from_value(d).unwrap();
+        DeviceCapabilities::new(registry.by_id("raikiri-ii").unwrap())
+            .err()
+            .map(|e| e.0)
+    };
+    assert_eq!(
+        pad_power(&|p| p["layout"] = json!(["00", "00", "delay", "keep"])),
+        Some("power: the layout needs one delay and one warning".into())
+    );
+    assert_eq!(
+        pad_power(&|p| p["layout"] = json!(["00", "00", "delay", "warning"])),
+        Some("power: a layout keeps one byte exactly when `keep` names it".into())
+    );
+    assert!(pad_power(&|p| p["layout"] = json!(["00", "zz", "delay", "warning", "keep"])).is_some());
+}
+
+#[test]
+fn numbered_cable_and_dongle_routes() {
+    let registry = Registry::bundled().unwrap();
+    let pad = registry.by_id("raikiri-ii").unwrap();
+    assert_eq!(pad.kind(), squire_core::registry::Kind::Gamepad);
+    assert_eq!((pad.kind().as_str(), pad.kind().noun()), ("gamepad", "controller"));
+    let route = |c| {
+        let r = pad.route(c).unwrap();
+        (
+            r.pid,
+            r.interface,
+            r.report_id,
+            r.receiver.clone(),
+            r.report_lengths.clone(),
+        )
+    };
+    assert_eq!(route(Connection::Dongle), (0x1c92, Some(4), Some(0xb0), None, vec![64]));
+    assert_eq!(route(Connection::Wired), (0x1c91, Some(4), Some(0xb0), None, vec![64]));
+    // the cables known so far stay unnumbered
+    let keris = registry.by_id(MS).unwrap();
+    assert_eq!(keris.route(Connection::Wired).unwrap().report_id, None);
+
+    broken(
+        |d| device(d, "mouse")["routes"][2]["report_id"] = json!("03"), // the Keris' Bluetooth route
+        "a bluetooth route has no report_id",
+    );
+    broken(
+        |d| device(d, "mouse")["routes"][1]["report_id"] = json!("3"),
+        "report_id",
     );
 }
 

@@ -11,10 +11,10 @@ pub fn texture(svg: &str) -> gdk::Texture {
 
 /// The symbolic icon of a device kind.
 pub fn icon_of(kind: &str) -> &'static str {
-    if kind == "keyboard" {
-        "input-keyboard-symbolic"
-    } else {
-        "input-mouse-symbolic"
+    match kind {
+        "keyboard" => "input-keyboard-symbolic",
+        "gamepad" => "input-gaming-symbolic",
+        _ => "input-mouse-symbolic",
     }
 }
 

@@ -155,13 +155,15 @@ pub fn options_with(sessions: &Sessions, device: &str) -> Result<String, Error> 
 
 /// The device models of the sessions, in devices.json's order: JSON `[{id, name, kind, capabilities,
 /// firmware_source, untested}, ...]` (`capabilities`: their names; `firmware_source`: whether Squire can check its
-/// firmware; `untested`: the capabilities whose writes nobody checked on this model, empty for a tested one).
+/// firmware; `untested`: the capabilities whose writes nobody checked on this model, empty for a tested one; with
+/// `source`, what the windows mark: `Sessions::window_untested`).
 pub fn devices_with(sessions: &Sessions) -> Result<String, Error> {
     let models: Vec<Value> = sessions
         .registry()
         .devices()
         .iter()
         .map(|d| {
+            let (untested, source) = sessions.window_untested(d.id());
             let caps: Vec<&str> = caps_of(sessions, d.id())
                 .map(|c| c.iter().map(|cap| cap.name()).collect())
                 .unwrap_or_default();
@@ -171,8 +173,8 @@ pub fn devices_with(sessions: &Sessions) -> Result<String, Error> {
                 "kind": d.kind().as_str(),
                 "capabilities": caps,
                 "firmware_source": d.firmware_updates().is_some(),
-                "untested": sessions.untested_capabilities(d.id()),
-                "source": d.commands().iter().find(|c| c.is_untested()).map(|c| c.source().unwrap_or("another tool")),
+                "untested": untested,
+                "source": source,
             })
         })
         .collect();
@@ -224,7 +226,8 @@ fn settings_of(sessions: &Sessions, device: &str, json: &str) -> Result<Settings
         .ok_or_else(|| failed(format!("unknown device {device}")))?;
     Ok(match model.kind() {
         Kind::Mouse => Settings::Mouse(serde_json::from_str(json).map_err(failed)?),
-        Kind::Keyboard => Settings::Keyboard(serde_json::from_str(json).map_err(failed)?),
+        // a battery-only kind shares the keyboard's settings (every field optional): see Settings::new
+        Kind::Keyboard | Kind::Gamepad => Settings::Keyboard(serde_json::from_str(json).map_err(failed)?),
     })
 }
 

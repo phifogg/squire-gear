@@ -16,6 +16,8 @@ pub mod kb_profile;
 pub mod kb_sleep;
 pub mod kb_warning;
 pub mod led_zones;
+pub mod pad_lighting;
+pub mod pad_vibration;
 pub mod per_key;
 pub mod polling;
 pub mod power;
@@ -216,6 +218,8 @@ pub enum CapabilityParams {
     KbSleep(kb_sleep::KbSleepParams),
     KbWarning(kb_warning::KbWarningParams),
     PerKey(per_key::PerKeyParams),
+    PadLighting(pad_lighting::PadLightingParams),
+    PadVibration(pad_vibration::PadVibrationParams),
 }
 
 impl CapabilityParams {
@@ -239,6 +243,8 @@ impl CapabilityParams {
             "kb_sleep" => Self::KbSleep(typed(name, value)?),
             "kb_warning" => Self::KbWarning(typed(name, value)?),
             "per_key" => Self::PerKey(typed(name, value)?),
+            "pad_lighting" => Self::PadLighting(typed(name, value)?),
+            "pad_vibration" => Self::PadVibration(typed(name, value)?),
             _ => return Err(format!("unknown capability {name:?}")),
         })
     }
@@ -260,6 +266,8 @@ impl CapabilityParams {
             Self::KbSleep(_) => "kb_sleep",
             Self::KbWarning(_) => "kb_warning",
             Self::PerKey(_) => "per_key",
+            Self::PadLighting(_) => "pad_lighting",
+            Self::PadVibration(_) => "pad_vibration",
         }
     }
 
@@ -268,6 +276,7 @@ impl CapabilityParams {
         match self {
             Self::LedZones(p) => Some(p.save()),
             Self::KbLighting(p) => Some(p.save()),
+            Self::Power(p) => p.save(),
             _ => None,
         }
     }
@@ -298,6 +307,8 @@ impl CapabilityParams {
             Self::KbSleep(p) => Cap::KbSleep(kb_sleep::KbSleep::new(p, device, confirmed)?),
             Self::KbWarning(p) => Cap::KbWarning(kb_warning::KbWarning::new(p, device, confirmed)?),
             Self::PerKey(p) => Cap::PerKey(per_key::PerKey::new(p, device)?),
+            Self::PadLighting(p) => Cap::PadLighting(pad_lighting::PadLighting::new(p, device, confirmed)?),
+            Self::PadVibration(p) => Cap::PadVibration(pad_vibration::PadVibration::new(p, device, confirmed)?),
         })
     }
 }
@@ -319,6 +330,8 @@ pub enum Cap {
     KbSleep(kb_sleep::KbSleep),
     KbWarning(kb_warning::KbWarning),
     PerKey(per_key::PerKey),
+    PadLighting(pad_lighting::PadLighting),
+    PadVibration(pad_vibration::PadVibration),
 }
 
 impl Cap {
@@ -339,6 +352,8 @@ impl Cap {
             Cap::KbSleep(c) => c,
             Cap::KbWarning(c) => c,
             Cap::PerKey(c) => c,
+            Cap::PadLighting(c) => c,
+            Cap::PadVibration(c) => c,
         }
     }
 }
@@ -375,6 +390,8 @@ accessors! {
     kb_sleep: KbSleep => kb_sleep::KbSleep,
     kb_warning: KbWarning => kb_warning::KbWarning,
     per_key: PerKey => per_key::PerKey,
+    pad_lighting: PadLighting => pad_lighting::PadLighting,
+    pad_vibration: PadVibration => pad_vibration::PadVibration,
 }
 
 /// The capabilities of one device model in devices.json's order, and the write allowlist they make up.
@@ -394,7 +411,8 @@ impl DeviceCapabilities {
             .iter()
             .map(|params| params.build(device))
             .collect::<Result<Vec<_>, _>>()?;
-        // the first capability with a save command names the device's save (mouse 50 03, keyboard 50 55)
+        // the first capability with a save command names the device's save (mouse 50 03, keyboard 50 55, the
+        // Raikiri II's power 52 01)
         let save_command = match device.capabilities().iter().find_map(CapabilityParams::save) {
             Some(name) => Some(one_prefix(device, name)?),
             None => None,
@@ -411,6 +429,11 @@ impl DeviceCapabilities {
     /// The model id.
     pub fn id(&self) -> &str {
         &self.id
+    }
+
+    /// The model's kind.
+    pub fn kind(&self) -> Kind {
+        self.kind
     }
 
     /// The capabilities in devices.json's order.
@@ -470,7 +493,7 @@ impl DeviceCapabilities {
     /// own part. A reply too short to be a settings reply (mouse 20 bytes, keyboard 14) is ignored.
     pub fn parse(&self, settings: &mut Settings, read: &str, payload: &[u8]) {
         let minimum = match self.kind {
-            Kind::Mouse => 20,
+            Kind::Mouse | Kind::Gamepad => 20,
             Kind::Keyboard => 14,
         };
         if payload.len() < minimum {

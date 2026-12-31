@@ -1156,6 +1156,76 @@
       "capabilities": {
         "battery": {"read": "battery", "percent": [5], "charging": 8}
       }
+    },
+    {
+      "id": "raikiri-ii",
+      "name": "ROG Raikiri II Xbox Wireless",
+      "kind": "gamepad",
+      "routes": [
+        {"connection": "dongle", "pid": "1c92", "interface": 4, "report_id": "b0", "report_lengths": [64]},
+        {"connection": "wired", "pid": "1c91", "interface": 4, "report_id": "b0", "report_lengths": [64]}
+      ],
+      "commands": [
+        {"name": "battery", "bytes": "12 04 00 00", "status": "confirmed", "approved": "2026-12-24", "source": "gear-link", "confirmed_by": "#101"},
+        {"name": "power", "write": true, "prefixes": ["51 05"], "status": "confirmed", "approved": "2026-12-24", "source": "gear-link", "confirmed_by": "#101"},
+        {"name": "save", "write": true, "prefixes": ["52 01"], "status": "confirmed", "approved": "2026-12-24", "source": "gear-link", "confirmed_by": "#101"},
+        {"name": "lighting_left", "bytes": "12 03 01 00", "status": "confirmed", "approved": "2026-12-28", "source": "gear-link", "confirmed_by": "#101"},
+        {"name": "lighting_right", "bytes": "12 03 02 00", "status": "confirmed", "approved": "2026-12-28", "source": "gear-link", "confirmed_by": "#101"},
+        {"name": "lighting_logo", "bytes": "12 03 03 00", "status": "confirmed", "approved": "2026-12-28", "source": "gear-link", "confirmed_by": "#101"},
+        {"name": "lighting", "write": true, "prefixes": ["51 04"], "status": "confirmed", "approved": "2026-12-28", "source": "gear-link", "confirmed_by": "#101"},
+        {"name": "vibration_levels", "bytes": "12 02 00 00", "status": "confirmed", "approved": "2026-12-29", "source": "gear-link", "confirmed_by": "#101"},
+        {"name": "vibration", "write": true, "prefixes": ["51 03"], "status": "confirmed", "approved": "2026-12-29", "source": "gear-link", "confirmed_by": "#101",
+         "note": "Gear Link sends it without waiting for a reply, the controller echoes it all the same; 51 09 (test buzz) is not approved"}
+      ],
+      "capabilities": {
+        "battery": {"read": "battery", "percent": [4], "charging": 9, "warning": 6, "warning_min": 1},
+        "power": {
+          "write": "power",
+          "read": "battery",
+          "offset": 5,
+          "power_off": [
+            {"minutes": 1, "value": "00"}, {"minutes": 2, "value": "01"}, {"minutes": 3, "value": "02"},
+            {"minutes": 5, "value": "03"}, {"minutes": 10, "value": "04"}, {"minutes": null, "value": "ff"}
+          ],
+          "warning_levels": [0, 10, 20, 30, 40, 50],
+          "layout": ["00", "00", "delay", "warning", "keep"],
+          "keep": {"name": "full_charge_light", "offset": 11, "values": "00 01"},
+          "save": "save"
+        },
+        "pad_lighting": {
+          "write": "lighting",
+          "offsets": {"effect": 4, "brightness": 5, "color": 6, "direction": 9, "random": 10, "speed": 11},
+          "zones": [
+            {"name": "all", "index": "00"},
+            {"name": "left", "index": "01", "read": "lighting_left"},
+            {"name": "right", "index": "02", "read": "lighting_right"},
+            {"name": "logo", "index": "03", "read": "lighting_logo"}
+          ],
+          "effects": [
+            {"name": "static", "value": "00", "writable": true, "color": true},
+            {"name": "breathing", "value": "01", "writable": true, "color": true},
+            {"name": "color-cycle", "value": "02", "writable": true},
+            {"name": "rainbow", "value": "03", "writable": true, "all_only": true, "direction": true, "speed": true},
+            {"name": "reactive", "value": "04", "writable": true, "color": true},
+            {"name": "comet", "value": "05", "writable": true, "all_only": true, "direction": true, "color": true},
+            {"name": "battery", "value": "06", "writable": false},
+            {"name": "off", "value": "f0", "writable": true}
+          ],
+          "speeds": [{"name": "slow", "value": "5a"}, {"name": "normal", "value": "2d"}, {"name": "fast", "value": "14"}],
+          "default_speed": "normal",
+          "directions": [{"name": "clockwise", "value": "00"}, {"name": "counter-clockwise", "value": "01"}]
+        },
+        "pad_vibration": {
+          "read": "vibration_levels",
+          "write": "vibration",
+          "motors": [
+            {"name": "bottom-left", "index": "00", "offset": 4},
+            {"name": "bottom-right", "index": "01", "offset": 5},
+            {"name": "top-left", "index": "02", "offset": 6},
+            {"name": "top-right", "index": "03", "offset": 7}
+          ]
+        }
+      }
     }
   ]
 }

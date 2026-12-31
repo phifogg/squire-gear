@@ -62,6 +62,114 @@ import Testing
         #expect(SettingsEditing.editDPIStages(OtherEdits(), s, active: 4, caps: UI.mouse).stageCount == 4)
     }
 
+    /// A game controller (Raikiri II): from Gear Link's web page, power, lights and vibration confirmed (#101), so no
+    /// banner; the window calls it "controller" and keeps its reading (a
+    /// gamepad battery used to be dropped as an unknown kind).
+    @Test func aGamepad() throws {
+        let model = try #require(UI.models.model(id: "raikiri-ii"))
+        #expect(model.batteryKind == .gamepad
+            && model.capabilities == ["battery", "power", "pad_lighting", "pad_vibration"]
+            && model.noun == "controller")
+        #expect(KeyboardZone.zones(model).isEmpty)
+        #expect(DeviceNotes.untestedBanner(model) == nil)
+        #expect(Battery.Kind.gamepad.symbol == "gamecontroller")
+        let json = #"{"device": "raikiri-ii", "kind": "gamepad", "name": "ROG Raikiri II Xbox Wireless", "#
+            + #""connection": "dongle", "percent": 55, "status": "ok"}"#
+        let b = try JSONDecoder().decode(Battery.self, from: Data(json.utf8))
+        #expect(b.kind == .gamepad && b.percent == 55)
+    }
+
+    /// The controller's vibration, same as squire-ui's vib_logic.rs: left before right, top before bottom; an edit
+    /// back to what a motor shows is dropped; a motor not read is not edited.
+    @Test func aControllersVibration() throws {
+        let model = try #require(UI.models.model(id: "raikiri-ii"))
+        let caps = try #require(ControllerCapabilities(model: model, options: UI.options("raikiri-ii")))
+        let motors = try #require(caps.vibrationMotors)
+        #expect(ControllerVibration.motors(motors) == ["top-left", "bottom-left", "top-right", "bottom-right"])
+        #expect(ControllerVibration.motorName("bottom-right") == "Bottom right")
+        var k = KeyboardSettings(status: .ok)
+        #expect(ControllerVibration.summary(k) == "not read")
+        #expect(ControllerVibration.edit(k, [:], motor: "top-left", percent: 20).isEmpty, "not read")
+        for m in motors { k.vibration[m] = 80 }
+        #expect(ControllerVibration.summary(k) == "80 % each motor")
+        var p = ControllerVibration.edit(k, [:], motor: "bottom-left", percent: 20)
+        p = ControllerVibration.edit(k, p, motor: "top-right", percent: 50)
+        #expect(p == ["bottom-left": 20, "top-right": 50])
+        #expect(ControllerVibration.level(k, p, motor: "bottom-left") == 20)
+        #expect(ControllerVibration.summary(ControllerVibration.preview(k, p)) == "Different per motor")
+        #expect(ControllerVibration.edit(k, p, motor: "top-right", percent: 80) == ["bottom-left": 20])
+        #expect(ControllerVibration.edit(k, p, motor: "top-left", percent: 101) == p, "0-100 only")
+        #expect(KeyboardChange.padVibration(p).title == "Vibration")
+    }
+
+    /// The controller's page: sleep and warning are one write (the core's `power` edit), pending together and
+    /// dropped once both are back to what the controller has; same as squire-ui's keyboard_logic.rs.
+    @Test func aControllerWritesSleepAndWarningTogether() throws {
+        let model = try #require(UI.models.model(id: "raikiri-ii"))
+        let caps = try #require(ControllerCapabilities(model: model, options: UI.options("raikiri-ii")))
+        #expect(caps.sleepMinutes == [1, 2, 3, 5, 10, nil])
+        #expect(caps.warningChoices == [10, 20, 30, 40, 50, 0])
+        #expect(ControllerCapabilities(model: try #require(UI.models.model(id: "keris-ii-origin")),
+                                       options: UI.options("keris-ii-origin")) == nil, "a mouse is no controller")
+        var k = KeyboardSettings(status: .ok)
+        k.sleepMinutes = 3
+        k.lowWarning = 20
+        #expect(ControllerEditing.canEdit(k, caps: caps))
+        var p = ControllerEditing.editSleep(k, nil, 5)
+        p = ControllerEditing.editWarning(k, p, 30)
+        #expect(p == ControllerPower(minutes: 5, warning: 30))
+        #expect(ControllerEditing.preview(k, p).lowWarning == 30)
+        #expect(ControllerEditing.applyStatus(p).hasPrefix("Not sent yet: Sleep and low-battery warning. Apply writes it to the controller"))
+        #expect(ControllerEditing.applyStatus(nil).hasPrefix("Showing the values read from the controller"))
+        p = ControllerEditing.editSleep(k, p, 3)
+        #expect(ControllerEditing.editWarning(k, p, 20) == nil, "back to what the controller has")
+        #expect(ControllerEditing.editSleep(k, nil, nil) == ControllerPower(minutes: nil, warning: 20), "never sleep")
+        k.lowWarning = 25
+        #expect(!ControllerEditing.canEdit(k, caps: caps), "not a level Gear Link offers")
+    }
+
+    /// The controller's lights, same as squire-ui's pad_logic.rs: all zones first while they are alike, rainbow only
+    /// for all zones, all zones replace a single zone's edit, a zone edited after all zones is written after it, an
+    /// edit back to what a zone shows is dropped. The bytes are the core's (#101 confirmed them).
+    @Test func aControllersLights() throws {
+        let model = try #require(UI.models.model(id: "raikiri-ii"))
+        let caps = try #require(ControllerCapabilities(model: model, options: UI.options("raikiri-ii")))
+        let l = try #require(caps.lights)
+        #expect(l.zones == ["all", "left", "right", "logo"] && l.sharedZone == "all")
+        #expect(l.effect("rainbow")?.speed == true && l.effect("comet")?.color == true)
+        var k = KeyboardSettings(status: .ok)
+        for zone in l.readZones { k.lights[zone] = PadLight(effect: "static", brightness: 50, color: "#0000ff") }
+        #expect(ControllerLights.firstZone(l, k) == "all")
+        #expect(ControllerLights.summary(l, k) == "Static · 50 %")
+        #expect(ControllerLights.zoneNote(l, k, zone: "all") == "Rainbow and Comet only for all zones.")
+        #expect(ControllerLights.effectChoices(l, zone: "left", shown: "battery")
+            == ["battery", "static", "breathing", "color-cycle", "reactive", "off"])
+
+        var p = ControllerLights.edit(l, k, [], zone: "logo") { $0.brightness = 100; $0.color = "#ff0000" }
+        #expect(p.count == 1)
+        #expect(ControllerLights.write(l, p[0]) == PadLightWrite(zone: "logo", effect: "static", brightness: 100,
+                                                                 color: "#ff0000", speed: "normal", direction: nil))
+        p = ControllerLights.edit(l, k, p, zone: "all") { $0.effect = "rainbow"; $0.direction = "counter-clockwise" }
+        #expect(p.map(\.zone) == ["all"], "all zones replace the logo's edit")
+        #expect(ControllerLights.write(l, p[0]).direction == "counter-clockwise")
+        let refused = ControllerLights.edit(l, k, p, zone: "left") { $0.effect = "rainbow" }
+        #expect(refused == p, "rainbow only for all zones")
+        p = ControllerLights.edit(l, k, p, zone: "left") { $0.effect = "off" }
+        #expect(p.map(\.zone) == ["all", "left"])
+        #expect(ControllerLights.summary(l, ControllerLights.preview(l, k, p)) == "Different per zone")
+        let changes = p.map { KeyboardChange.padLight(ControllerLights.write(l, $0)) }
+        #expect(changes.map(\.title) == ["Lights: All zones", "Lights: Left"])
+        #expect(ControllerEditing.applyStatus(changes: changes)
+            .hasPrefix("Not sent yet: Lights: All zones, Lights: Left. Apply writes it to the controller"))
+        p = ControllerLights.edit(l, k, p, zone: "all") { $0.effect = "static"; $0.brightness = 50; $0.color = "#0000ff" }
+        #expect(p.isEmpty, "back to what every zone shows")
+
+        var after = k
+        ControllerLights.accept(l, &after, PadLightEdit(zone: "all", light: PadLight(effect: "off", brightness: 0,
+                                                                                    color: "#000000")))
+        #expect(ControllerLights.summary(l, after) == "Off")
+    }
+
     /// A mouse on its own USB dongle: the core says "dongle", the window says "USB receiver".
     @Test func aBatteryOnItsOwnDongle() throws {
         let json = #"{"device": "spatha-x", "kind": "mouse", "name": "ROG Spatha X", "connection": "dongle", "#

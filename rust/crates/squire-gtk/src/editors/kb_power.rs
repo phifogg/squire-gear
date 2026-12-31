@@ -1,5 +1,6 @@
-//! Editor for the keyboard's power card: sleep and the low-battery warning, each editable only with a value Squire
-//! can write back. Sleep minutes and warning levels come from the model's kb_sleep and kb_warning capabilities.
+//! Editor for the power card of a keyboard or a controller: sleep and the low-battery warning, each editable only
+//! with a value Squire can write back. Sleep minutes and warning levels come from the model's kb_sleep and
+//! kb_warning capabilities, or a controller's power capability (both values in one write: squire-ui's page).
 
 use std::rc::Rc;
 
@@ -7,7 +8,7 @@ use adw::prelude::*;
 use squire_core::battery::Battery;
 use squire_core::settings::KeyboardSettings;
 
-use crate::pages::keyboard_logic::{self as logic, capitalize, minutes_text, warning_text};
+use crate::pages::keyboard_logic::{capitalize, minutes_text, warning_text};
 use crate::widgets::{combo_row, value_row};
 use crate::window::Window;
 
@@ -21,7 +22,7 @@ impl Window {
         battery: Option<&Battery>,
     ) {
         let Some((caps, p)) = self.keyboard_page(device).map(|page| {
-            let (p, _) = logic::preview(k, &page.pending, page.known.as_ref());
+            let (p, _) = page.preview(k);
             (page.caps, p)
         }) else {
             return;
@@ -49,7 +50,7 @@ impl Window {
             let (this, dev) = (Rc::clone(self), device.to_owned());
             row.connect_selected_notify(move |row| {
                 if let Some(m) = minutes.get(row.selected() as usize).copied() {
-                    this.edit_keyboard(&dev, false, move |page, k| page.pending.edit_sleep(k, m));
+                    this.edit_keyboard(&dev, false, move |page, k| page.edit_sleep(k, m));
                 }
             });
             group.add(&row);
@@ -70,7 +71,7 @@ impl Window {
             let (this, dev) = (Rc::clone(self), device.to_owned());
             row.connect_selected_notify(move |row| {
                 if let Some(w) = levels.get(row.selected() as usize).copied() {
-                    this.edit_keyboard(&dev, false, move |page, k| page.pending.edit_warning(k, w));
+                    this.edit_keyboard(&dev, false, move |page, k| page.edit_warning(k, w));
                 }
             });
             group.add(&row);

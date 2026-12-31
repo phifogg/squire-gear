@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::SCHEMA;
 use crate::text::{quote as repr_str, repr};
 
-const KINDS: &[&str] = &["keyboard", "mouse"];
+const KINDS: &[&str] = &["keyboard", "mouse", "gamepad"];
 /// Also the route priority: receivers and cable first, Bluetooth last.
 const CONNECTIONS: &[&str] = &["omni", "dongle", "wired", "bluetooth"];
 const FIRMWARE_SOURCES: &[&str] = &["gearlink"];
@@ -35,6 +35,17 @@ const OFFSETS: &[(&str, &[(&str, i64)])] = &[
     ("polling", &[("polling", 1)]),
     ("sensor", &[("debounce", 1), ("angle_snapping", 1), ("angle_tuning", 2)]),
     ("surface", &[("surface", 1), ("liftoff", 1), ("params", 3)]),
+    (
+        "pad_lighting",
+        &[
+            ("effect", 1),
+            ("brightness", 1),
+            ("color", 3),
+            ("direction", 1),
+            ("random", 1),
+            ("speed", 1),
+        ],
+    ),
 ];
 
 /// Every problem in a parsed devices.json; empty = fine.
@@ -195,7 +206,12 @@ fn check_routes<'a>(
             pids.push(c.field(r, "pid", &rw, Type::Str, Spec::REQUIRED.pattern(hex4)));
             if connection.as_deref() == Some("bluetooth") {
                 c.field(r, "gatt_name", &rw, Type::Str, Spec::REQUIRED);
+                if r.get("report_id").is_some() {
+                    c.fail(&rw, "a bluetooth route has no report_id");
+                }
             } else {
+                // a cable or dongle that numbers its reports on its own interface (the Raikiri II: b0)
+                c.field(r, "report_id", &rw, Type::Str, Spec::OPTIONAL.pattern(hex2));
                 c.field(r, "interface", &rw, Type::Int, Spec::REQUIRED.range(0, 15));
                 c.report_lengths(r, &rw);
             }
@@ -369,6 +385,8 @@ fn capability_checker(name: &str) -> Option<CapabilityCheck> {
         "kb_sleep" => check_kb_sleep,
         "kb_warning" => check_kb_warning,
         "per_key" => check_per_key,
+        "pad_lighting" => check_pad_lighting,
+        "pad_vibration" => check_pad_vibration,
         _ => return None,
     })
 }
@@ -494,6 +512,64 @@ fn check_led_zones(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value
         .enumerate()
     {
         c.field(m, "writable", &format!("{w}.modes[{i}]"), Type::Bool, Spec::REQUIRED);
+    }
+}
+
+/// A controller's light zones: zones with an index (one, the shared zone, without a read), effects, speeds with a
+/// default, directions.
+fn check_pad_lighting(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>) {
+    check_offsets(c, cap, w, "pad_lighting");
+    c.command_ref(cap, "write", w, commands, true, true);
+    let zones = c.items(cap, "zones", w, true, 2);
+    for (i, z) in zones.iter().enumerate() {
+        let zw = format!("{w}.zones[{i}]");
+        c.field(z, "name", &zw, Type::Str, Spec::REQUIRED);
+        c.field(z, "index", &zw, Type::Str, Spec::REQUIRED.pattern(hex2));
+        c.command_ref(z, "read", &zw, commands, false, false);
+    }
+    if zones.iter().filter(|z| z.get("read").is_none()).count() != 1 {
+        c.fail(&format!("{w}.zones"), "exactly one zone (the shared one) has no read");
+    }
+    c.unique(&values_of(&zones, "name"), &format!("{w}.zones"), "name");
+    c.unique(&values_of(&zones, "index"), &format!("{w}.zones"), "index");
+    for (i, e) in c
+        .named_values(cap, "effects", w, "name", Type::Str, false)
+        .into_iter()
+        .enumerate()
+    {
+        let ew = format!("{w}.effects[{i}]");
+        c.field(e, "writable", &ew, Type::Bool, Spec::REQUIRED);
+        c.field(e, "all_only", &ew, Type::Bool, Spec::OPTIONAL);
+        c.field(e, "direction", &ew, Type::Bool, Spec::OPTIONAL);
+        c.field(e, "color", &ew, Type::Bool, Spec::OPTIONAL);
+        c.field(e, "speed", &ew, Type::Bool, Spec::OPTIONAL);
+    }
+    let speeds = c.named_values(cap, "speeds", w, "name", Type::Str, false);
+    if let Some(default) = c.str_field(cap, "default_speed", w, Spec::REQUIRED) {
+        if !speeds
+            .iter()
+            .any(|s| s.get("name").and_then(Value::as_str) == Some(default.as_str()))
+        {
+            c.fail(w, format!("default_speed {} is not a speed", repr_str(&default)));
+        }
+    }
+    c.named_values(cap, "directions", w, "name", Type::Str, false);
+}
+
+/// A controller's vibration motors: the read that shows them, the write, and motors with a unique name, index and
+/// offset.
+fn check_pad_vibration(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>) {
+    c.command_ref(cap, "read", w, commands, false, true);
+    c.command_ref(cap, "write", w, commands, true, true);
+    let motors = c.items(cap, "motors", w, true, 1);
+    for (i, m) in motors.iter().enumerate() {
+        let mw = format!("{w}.motors[{i}]");
+        c.field(m, "name", &mw, Type::Str, Spec::REQUIRED);
+        c.field(m, "index", &mw, Type::Str, Spec::REQUIRED.pattern(hex2));
+        c.offset(m, "offset", &mw, true);
+    }
+    for key in ["name", "index", "offset"] {
+        c.unique(&values_of(&motors, key), &format!("{w}.motors"), key);
     }
 }
 

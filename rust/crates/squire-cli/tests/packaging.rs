@@ -430,5 +430,5 @@ fn every_cable_route_has_a_udev_rule_and_a_modalias() {
             checked += 1;
         }
     }
-    assert_eq!(checked, 25, "cable and dongle routes in devices.json");
+    assert_eq!(checked, 27, "cable and dongle routes in devices.json");
 }

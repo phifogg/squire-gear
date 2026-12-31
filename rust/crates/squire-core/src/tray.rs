@@ -72,28 +72,45 @@ pub fn device_lines(name: &str, battery: Option<&Battery>, pending: bool) -> Vec
     vec![b.name.clone(), format!("{bar}  {p}%{bolt}{state}"), caption]
 }
 
-/// The models a tray shows, as indexes into `models` (`(id, kind)` in devices.json's order): each model the last
-/// read found (asleep too), and for a kind with none found its first model, whose line then says "not found".
-/// devices.json holds many models of a kind; a tray lists the ones that are there.
+/// The models a tray shows, as indexes into `models` (`(id, kind)` in devices.json's order): the ones the last read
+/// found, asleep or out of reach included (a reading without a level), in model order. A model not found is not
+/// shown, not even as a dash: with none found the label is empty and the menu says [`nothing_found`] (owner,
+/// 2026-12-24).
 pub fn shown(models: &[(&str, &str)], batteries: &[Battery]) -> Vec<usize> {
-    let found = |id: &str| batteries.iter().any(|b| b.device == id);
-    let kind_found = |kind: &str| models.iter().any(|(id, k)| *k == kind && found(id));
-    let first_of_kind = |i: usize, kind: &str| models.iter().position(|(_, k)| *k == kind) == Some(i);
     (0..models.len())
-        .filter(|&i| {
-            let (id, kind) = models[i];
-            found(id) || (!kind_found(kind) && first_of_kind(i, kind))
-        })
+        .filter(|&i| batteries.iter().any(|b| b.device == models[i].0))
         .collect()
 }
 
+/// The menu's line when no model is shown: while the first read runs, or when it found none (as the Mac's menu).
+pub fn nothing_found(pending: bool) -> &'static str {
+    if pending {
+        "Looking for devices…"
+    } else {
+        "No ASUS devices found"
+    }
+}
+
+/// A kind's word at the start of a tray line ("Keyboard 78%").
+pub fn kind_word(kind: &str) -> &'static str {
+    match kind {
+        "keyboard" => "Keyboard",
+        "gamepad" => "Controller",
+        _ => "Mouse",
+    }
+}
+
 /// The Windows tray's tooltip (its tray has no label next to the icon): "Squire", then one line per model shown
-/// (`models` = `(id, kind)` in devices.json's order, see [`shown`]) such as "Keyboard 78%" or "Mouse 80% charging".
-/// Windows cuts a tooltip at 127 characters.
+/// (`models` = `(id, kind)` in devices.json's order, see [`shown`]) such as "Keyboard 78%" or "Mouse 80% charging",
+/// or [`nothing_found`]. Windows cuts a tooltip at 127 characters.
 pub fn tooltip(models: &[(&str, &str)], batteries: &[Battery], pending: bool) -> String {
     let mut lines = vec!["Squire".to_owned()];
-    for (id, kind) in shown(models, batteries).into_iter().map(|i| models[i]) {
-        let word = if kind == "keyboard" { "Keyboard" } else { "Mouse" };
+    let shown = shown(models, batteries);
+    if shown.is_empty() {
+        lines.push(nothing_found(pending).to_owned());
+    }
+    for (id, kind) in shown.into_iter().map(|i| models[i]) {
+        let word = kind_word(kind);
         let value = match batteries.iter().find(|b| b.device == id) {
             _ if pending => "…".to_owned(),
             Some(Battery {
@@ -117,7 +134,7 @@ pub fn tooltip(models: &[(&str, &str)], batteries: &[Battery], pending: bool) ->
 mod tests {
     use super::*;
 
-    /// Found models are shown; a kind with none found shows its first model, as "not found".
+    /// Only the models found are shown, in model order; an asleep one counts as found; none found = none shown.
     #[test]
     fn shown_models() {
         let models = [
@@ -125,19 +142,32 @@ mod tests {
             ("keris-ii-origin", "mouse"),
             ("harpe-ace-mini", "mouse"),
             ("azoth", "keyboard"),
+            ("raikiri-ii", "gamepad"),
         ];
         let found =
             |ids: &[&str]| -> Vec<Battery> { ids.iter().map(|id| battery(id, Some(50), false, "omni")).collect() };
-        assert_eq!(shown(&models, &[]), [0, 1]);
-        assert_eq!(shown(&models, &found(&["harpe-ace-mini"])), [0, 2]);
+        assert!(shown(&models, &[]).is_empty());
+        assert_eq!(shown(&models, &found(&["harpe-ace-mini"])), [2]);
         assert_eq!(
-            shown(&models, &found(&["azoth", "keris-ii-origin", "harpe-ace-mini"])),
-            [1, 2, 3]
+            shown(&models, &found(&["raikiri-ii", "azoth", "keris-ii-origin"])),
+            [1, 3, 4]
         );
+        let asleep = [battery("falchion-rx-lp", None, false, "omni")];
+        assert_eq!(shown(&models, &asleep), [0]);
         assert_eq!(
             tooltip(&models, &found(&["harpe-ace-mini"]), false),
-            "Squire\nKeyboard not found\nMouse 50%"
+            "Squire\nMouse 50%"
         );
+        let pad = [battery("raikiri-ii", Some(60), true, "dongle")];
+        assert_eq!(tooltip(&models, &pad, false), "Squire\nController 60% charging");
+    }
+
+    /// With no model found the tooltip and the menu say so: looking during the first read, then none found.
+    #[test]
+    fn nothing_found_lines() {
+        let models = [("falchion-rx-lp", "keyboard"), ("keris-ii-origin", "mouse")];
+        assert_eq!(tooltip(&models, &[], true), "Squire\nLooking for devices…");
+        assert_eq!(tooltip(&models, &[], false), "Squire\nNo ASUS devices found");
     }
 
     fn battery(device: &str, percent: Option<u8>, charging: bool, connection: &str) -> Battery {
@@ -190,12 +220,11 @@ mod tests {
             tooltip(&models, &[kb.clone(), mouse], false),
             "Squire\nKeyboard 78%\nMouse 80% charging"
         );
-        assert_eq!(tooltip(&models, &[kb], false), "Squire\nKeyboard 78%\nMouse not found");
-        assert_eq!(tooltip(&models, &[], true), "Squire\nKeyboard …\nMouse …");
+        assert_eq!(tooltip(&models, &[kb], false), "Squire\nKeyboard 78%");
         let asleep = battery("keris-ii-origin", None, false, "omni");
         assert_eq!(
             tooltip(&models, &[asleep], false),
-            "Squire\nKeyboard not found\nMouse asleep / not connected"
+            "Squire\nMouse asleep / not connected"
         );
         let many: Vec<(&str, &str)> = (0..20).map(|_| ("x", "mouse")).collect();
         let found = [battery("x", Some(50), false, "omni")];

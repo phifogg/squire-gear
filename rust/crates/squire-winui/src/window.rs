@@ -38,6 +38,7 @@ const DRAWING_SCALE: f32 = 2.0;
 /// Segoe Fluent Icons / Segoe MDL2 Assets, both part of Windows.
 const ICON_KEYBOARD: &str = "\u{E92E}";
 const ICON_MOUSE: &str = "\u{E962}";
+const ICON_GAMEPAD: &str = "\u{E7FC}";
 const ICON_REFRESH: &str = "\u{E72C}";
 const ICON_FIRMWARE: &str = "\u{E896}"; // Download
 
@@ -566,10 +567,10 @@ impl SettingsWindow {
                 let item = NavigationViewItem::new()
                     .tag(&m.id)
                     .is_selected(self.device.as_ref() == Some(&m.id))
-                    .icon(Icon::font(if m.kind == "keyboard" {
-                        ICON_KEYBOARD
-                    } else {
-                        ICON_MOUSE
+                    .icon(Icon::font(match m.kind.as_str() {
+                        "keyboard" => ICON_KEYBOARD,
+                        "gamepad" => ICON_GAMEPAD,
+                        _ => ICON_MOUSE,
                     }))
                     .content(
                         StackPanel::new()
@@ -930,7 +931,7 @@ impl SettingsWindow {
         battery: Option<&Battery>,
     ) -> View {
         // as it will be after Apply
-        let (k, light) = &keyboard_logic::preview(k, &page.pending, page.known.as_ref());
+        let (k, light) = &page.preview(k);
         let light = light.as_ref();
         let keys = keyboard_logic::shown_keys(&page.pending, page.keys_active.as_ref(), page.per_key_mode());
         let painting = page.per_key_mode() && page.selected == "kb_light";
@@ -950,6 +951,15 @@ impl SettingsWindow {
             return plain_stage(&k.name, battery, zones.iter().map(|z| card(z, 190.0)).collect());
         }
         let mut stage = Stage::new(&k.name, battery);
+        if let Some(svg) = drawings::gamepad::svg(device, k) {
+            // a controller: its light zones as they will be after Apply, its settings as cards below
+            use drawings::gamepad::{ALT, GP_H, GP_W, GP_Y};
+            if let Some(image) = self.picture(svg) {
+                stage.picture(image, ALT, (mouse_drawing::STAGE_W - GP_W) / 2, GP_Y, GP_W, GP_H);
+            }
+            stage.chips("Pick a setting:", zones.iter().map(|z| card(z, 190.0)).collect());
+            return stage.into();
+        }
         let (x, y) = ((mouse_drawing::STAGE_W - kb_drawing::KB_W) / 2, 230);
         if let Some(image) = self.picture(kb_drawing::keyboard_svg(&page.caps, k, light, keys)) {
             stage.picture(

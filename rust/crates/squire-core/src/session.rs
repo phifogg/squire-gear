@@ -191,6 +191,19 @@ impl Sessions {
             .collect()
     }
 
+    /// What a settings window marks untested on model `device`: the capabilities it writes with an untested write,
+    /// and where the untested commands it sends come from (`None`: none; reads included).
+    pub fn window_untested(&self, device: &str) -> (Vec<&str>, Option<&str>) {
+        let source = self.registry.by_id(device).and_then(|model| {
+            model
+                .commands()
+                .iter()
+                .find(|c| c.is_untested())
+                .map(|c| c.source().unwrap_or("another tool"))
+        });
+        (self.untested_capabilities(device), source)
+    }
+
     /// Whether a write of `capability` to model `device` (and saving, if `save`) would send an untested write the
     /// user has not accepted: the window asks first.
     pub fn needs_acceptance(&self, device: &str, capability: &str, save: bool) -> bool {

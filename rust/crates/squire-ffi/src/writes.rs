@@ -148,6 +148,20 @@ pub enum Edit {
     KbKeys {
         colours: HashMap<u8, String>,
     },
+    /// One light zone of a controller (`zone` all: every zone); `speed` `None` = the model's default, `direction`
+    /// only for an effect with one.
+    PadLight {
+        zone: String,
+        effect: String,
+        brightness: i64,
+        color: String,
+        speed: Option<String>,
+        direction: Option<String>,
+    },
+    /// A controller's vibration: motor name -> strength in %, the motors changed.
+    PadVibration {
+        levels: HashMap<String, i64>,
+    },
 }
 
 impl Edit {
@@ -209,6 +223,24 @@ impl From<Edit> for core::Edit {
             Edit::KbLighting { light } => core::Edit::KbLighting { light: light.into() },
             Edit::KbKeys { colours } => core::Edit::KbKeys {
                 colours: colours.into_iter().collect(),
+            },
+            Edit::PadLight {
+                zone,
+                effect,
+                brightness,
+                color,
+                speed,
+                direction,
+            } => core::Edit::PadLight {
+                zone,
+                effect,
+                brightness,
+                color,
+                speed,
+                direction,
+            },
+            Edit::PadVibration { levels } => core::Edit::PadVibration {
+                levels: levels.into_iter().collect(),
             },
         }
     }

@@ -9,11 +9,16 @@
 use std::collections::BTreeMap;
 
 use squire_core::capabilities::kb_lighting::{effect_read, KbLighting, LightingOptions, LightingValue};
+use squire_core::capabilities::pad_lighting::PadLighting;
+use squire_core::capabilities::pad_vibration::PadVibration;
 use squire_core::capabilities::per_key::PerKey;
+use squire_core::capabilities::power::Power;
 use squire_core::capabilities::DeviceCapabilities;
 use squire_core::edit::{Edit, LightingEdit};
 use squire_core::settings::KeyboardSettings;
 
+use super::pad_logic::{self as pad, Lights};
+use super::vib_logic::{self as vib, Levels};
 use crate::core;
 
 /// Effect "off": Armoury Crate's black static at 4 % (the keyboard then reads static).
@@ -51,9 +56,11 @@ pub fn lighting_note(known: bool) -> String {
 /// The settings cards: (zone, title).
 pub const ZONE_TITLES: &[(&str, &str)] = &[
     ("kb_light", "Lighting"),
+    (pad::CARD, "Lights"),
     ("kb_profile", "Profile"),
     ("kb_layout", "Layout"),
     ("kb_power", "Power"),
+    (vib::CARD, "Vibration"),
 ];
 
 /// A card's title.
@@ -170,14 +177,35 @@ impl KbCaps {
         self.caps.per_key()
     }
 
-    /// The cards the model has: lighting (effects or per-key colours), profile, layout, power (sleep, warning).
+    /// A controller's power write: sleep and warning in one packet (a keyboard writes each on its own).
+    pub fn power(&self) -> Option<&'static Power> {
+        self.caps.power()
+    }
+
+    /// A controller's light zones.
+    pub fn pad_lighting(&self) -> Option<&'static PadLighting> {
+        self.caps.pad_lighting()
+    }
+
+    /// A controller's vibration motors.
+    pub fn pad_vibration(&self) -> Option<&'static PadVibration> {
+        self.caps.pad_vibration()
+    }
+
+    /// The cards the model has: lighting (effects or per-key colours, or a controller's lights), profile, layout,
+    /// power (sleep, warning), a controller's vibration.
     pub fn zones(&self) -> Vec<&'static str> {
         let c = self.caps;
         [
             ("kb_light", c.kb_lighting().is_some() || c.per_key().is_some()),
+            (pad::CARD, c.pad_lighting().is_some()),
             ("kb_profile", c.kb_profile().is_some()),
             ("kb_layout", c.kb_layout().is_some()),
-            ("kb_power", c.kb_sleep().is_some() || c.kb_warning().is_some()),
+            (
+                "kb_power",
+                c.kb_sleep().is_some() || c.kb_warning().is_some() || c.power().is_some(),
+            ),
+            (vib::CARD, c.pad_vibration().is_some()),
         ]
         .into_iter()
         .filter(|(_, on)| *on)
@@ -216,12 +244,20 @@ impl KbCaps {
 
     /// The sleep choices (minutes, `None` = never).
     pub fn sleep_minutes(&self) -> Vec<Option<u8>> {
-        self.caps.kb_sleep().map(|s| s.minutes()).unwrap_or_default()
+        match (self.caps.kb_sleep(), self.power()) {
+            (Some(sleep), _) => sleep.minutes(),
+            (None, Some(power)) => power.power_off_minutes(),
+            _ => Vec::new(),
+        }
     }
 
     /// The warning levels in Armoury Crate's order: 10..50 %, then never (0).
     pub fn warning_choices(&self) -> Vec<u8> {
-        let levels = self.caps.kb_warning().map(|w| w.levels().to_vec()).unwrap_or_default();
+        let levels = match (self.caps.kb_warning(), self.power()) {
+            (Some(w), _) => w.levels().to_vec(),
+            (None, Some(power)) => power.warning_levels().to_vec(),
+            _ => Vec::new(),
+        };
         let mut out: Vec<u8> = levels.iter().copied().filter(|l| *l > 0).collect();
         out.sort_unstable();
         if levels.contains(&0) {
@@ -233,7 +269,7 @@ impl KbCaps {
     /// Only a sleep code Squire can write back (`None` means "never" only for ff, not for an unknown code).
     pub fn can_edit_sleep(&self, k: &KeyboardSettings) -> bool {
         let Some(sleep) = self.caps.kb_sleep() else {
-            return false;
+            return self.can_edit_power(k);
         };
         let code = k
             .raw
@@ -248,9 +284,20 @@ impl KbCaps {
 
     /// Only a warning level Squire can write back.
     pub fn can_edit_warning(&self, k: &KeyboardSettings) -> bool {
-        self.caps
-            .kb_warning()
-            .is_some_and(|w| k.low_warning.is_some_and(|l| w.levels().contains(&l)))
+        match self.caps.kb_warning() {
+            Some(w) => k.low_warning.is_some_and(|l| w.levels().contains(&l)),
+            None => self.can_edit_power(k),
+        }
+    }
+
+    /// A controller's sleep and warning: one write carries both, so both must be values Squire can write back.
+    fn can_edit_power(&self, k: &KeyboardSettings) -> bool {
+        self.power().is_some_and(|power| {
+            k.raw
+                .get(power.read())
+                .and_then(|r| squire_core::hex::parse(r))
+                .is_some_and(|reply| power.writable(&reply))
+        })
     }
 
     /// The save command, framed (Show bytes).
@@ -322,6 +369,8 @@ pub fn lighting_edit(v: &LightingValue) -> LightingEdit {
 /// The edits not sent yet.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Pending {
+    /// A controller's sleep (`None` = never) and warning in %, written together.
+    pub power: Option<(Option<u8>, u8)>,
     /// Sleep: `Some(None)` = never.
     pub sleep: Option<Option<u8>>,
     /// Warning in %, 0 = never.
@@ -330,44 +379,66 @@ pub struct Pending {
     pub light: Option<LightingValue>,
     /// Per-key colours of every key.
     pub keys: Option<Keys>,
+    /// A controller's light zones (pad_logic).
+    pub lights: Lights,
+    /// A controller's vibration: the motors changed (vib_logic).
+    pub vibration: Option<Levels>,
 }
 
-/// Apply's order: the saved ones first (the last of them carries the save), per-key colours after them.
-pub const KEYS: &[&str] = &["kb_sleep", "kb_warning", "kb_light", "kb_keys"];
+/// Apply's order: the saved ones first (the last of them carries the save; a controller's lights, one per zone,
+/// after the lighting, then its vibration), per-key colours after them.
+pub const KEYS: &[&str] = &["power", "kb_sleep", "kb_warning", "kb_light", "kb_keys"];
 
 /// A change's title in the apply bar and the failure dialog.
-pub fn change_title(key: &str) -> &str {
+pub fn change_title(key: &str) -> String {
     match key {
-        "kb_sleep" => "Sleep",
-        "kb_warning" => "Low-battery warning",
-        "kb_light" => "Lighting",
-        "kb_keys" => "Per-key colors",
-        other => other,
+        "power" => "Sleep and low-battery warning".into(),
+        "kb_sleep" => "Sleep".into(),
+        "kb_warning" => "Low-battery warning".into(),
+        "kb_light" => "Lighting".into(),
+        "kb_keys" => "Per-key colors".into(),
+        vib::KEY => "Vibration".into(),
+        other => pad::zone_of(other).map_or_else(|| other.to_owned(), pad::change_title),
     }
 }
 
 impl Pending {
     /// The changes Apply writes, in order.
-    pub fn changes(&self) -> Vec<&'static str> {
-        KEYS.iter()
+    pub fn changes(&self) -> Vec<String> {
+        let mut out: Vec<String> = KEYS
+            .iter()
             .copied()
             .filter(|k| match *k {
+                "power" => self.power.is_some(),
                 "kb_sleep" => self.sleep.is_some(),
                 "kb_warning" => self.warning.is_some(),
                 "kb_light" => self.light.is_some(),
-                _ => self.keys.is_some(),
+                _ => false,
             })
-            .collect()
+            .map(str::to_owned)
+            .collect();
+        out.extend(self.lights.iter().map(|(zone, _)| pad::key(zone)));
+        if self.vibration.is_some() {
+            out.push(vib::KEY.into());
+        }
+        if self.keys.is_some() {
+            out.push("kb_keys".into());
+        }
+        out
     }
 
     /// The changes Apply saves (`50 55` once, with the last of them): not the per-key colours.
-    pub fn saved_changes(&self) -> Vec<&'static str> {
-        self.changes().into_iter().filter(|k| *k != "kb_keys").collect()
+    pub fn saved_changes(&self) -> Vec<String> {
+        self.changes().into_iter().filter(|k| k != "kb_keys").collect()
     }
 
     /// The edit the core writes for one change.
     pub fn edit_of(&self, caps: &KbCaps, key: &str) -> Option<Edit> {
         match key {
+            "power" => self.power.map(|(minutes, warning)| Edit::Power {
+                off_minutes: minutes.map(i64::from),
+                low_warning: warning.into(),
+            }),
             "kb_sleep" => Some(Edit::KbSleep {
                 minutes: self.sleep?.map(i64::from),
             }),
@@ -380,8 +451,21 @@ impl Pending {
             "kb_keys" => Some(Edit::KbKeys {
                 colours: self.keys.clone()?,
             }),
-            _ => None,
+            vib::KEY => self.vibration.as_ref().map(vib::edit_of),
+            other => {
+                let zone = pad::zone_of(other)?;
+                let (_, v) = self.lights.iter().find(|(z, _)| z == zone)?;
+                Some(pad::edit_of(caps.pad_lighting()?, zone, v))
+            }
         }
+    }
+
+    /// A controller's sleep or warning (`None` = unchanged): both kept pending together, or dropped when they are
+    /// back to what the controller has.
+    pub fn edit_power(&mut self, k: &KeyboardSettings, minutes: Option<Option<u8>>, warning: Option<u8>) {
+        let (now_minutes, now_warning) = self.power.unwrap_or((k.sleep_minutes, k.low_warning.unwrap_or(0)));
+        let next = (minutes.unwrap_or(now_minutes), warning.unwrap_or(now_warning));
+        self.power = ((Some(next.0), Some(next.1)) != (Some(k.sleep_minutes), k.low_warning)).then_some(next);
     }
 
     /// Sleep: kept pending, or dropped when it is back to what the keyboard has.
@@ -507,13 +591,18 @@ pub fn shown_keys<'a>(pending: &'a Pending, active: Option<&'a Keys>, per_key: b
     }
 }
 
-/// (settings, lighting) as they will be after Apply, for the drawing and the cards.
+/// (settings, lighting) as they will be after Apply, for the drawing and the cards; a controller's lights:
+/// `KeyboardPage::preview`.
 pub fn preview(
     k: &KeyboardSettings,
     pending: &Pending,
     known: Option<&LightingValue>,
 ) -> (KeyboardSettings, Option<LightingValue>) {
     let mut p = k.clone();
+    if let Some((sleep, warning)) = pending.power {
+        p.sleep_minutes = sleep;
+        p.low_warning = Some(warning);
+    }
     if let Some(sleep) = pending.sleep {
         p.sleep_minutes = sleep;
     }
@@ -523,6 +612,8 @@ pub fn preview(
     if let Some(light) = &pending.light {
         p.light_mode = Some(light.effect.clone()); // "off" draws as off
     }
+    vib::preview(&mut p, pending.vibration.as_ref());
+
     (p, pending.light.clone().or_else(|| known.cloned()))
 }
 
@@ -559,6 +650,7 @@ pub fn zone_summary(k: &KeyboardSettings, zone: &str, light: Option<&LightingVal
             };
             format!("{sleep} · {warn}")
         }
+        vib::CARD => vib::summary(k),
         _ => String::new(),
     }
 }
@@ -604,26 +696,26 @@ pub fn device_rows(k: &KeyboardSettings) -> Vec<(String, String)> {
     rows
 }
 
-/// The line above Revert / Apply.
-pub fn apply_status(pending: &Pending) -> String {
+/// The line above Revert / Apply; `noun`: "keyboard" or "controller".
+pub fn apply_status(pending: &Pending, noun: &str) -> String {
     let keys = pending.changes();
     if keys.is_empty() {
-        return "Showing the values read from the keyboard. Nothing is sent until you click Apply.".into();
+        return format!("Showing the values read from the {noun}. Nothing is sent until you click Apply.");
     }
-    let names: Vec<&str> = keys.iter().map(|k| change_title(k)).collect();
+    let names: Vec<String> = keys.iter().map(|k| change_title(k)).collect();
     if keys == ["kb_keys"] {
         return format!(
             "Not sent yet: {}. Apply sends them; the keyboard keeps them until it is switched off.",
             names.join(", ")
         );
     }
-    let tail = if keys.contains(&"kb_keys") {
+    let tail = if keys.iter().any(|k| k == "kb_keys") {
         " Per-key colors are sent but not saved."
     } else {
         ""
     };
     format!(
-        "Not sent yet: {}. Apply writes it to the keyboard, reads it back and saves it.{tail}",
+        "Not sent yet: {}. Apply writes it to the {noun}, reads it back and saves it.{tail}",
         names.join(", ")
     )
 }
@@ -640,7 +732,7 @@ pub fn planned_packets(caps: &KbCaps, k: &KeyboardSettings, pending: &Pending) -
         None => lines.push(format!("{}: not sent", change_title(key))),
     };
     for key in pending.saved_changes() {
-        planned(key, &mut lines);
+        planned(&key, &mut lines);
     }
     if !lines.is_empty() {
         if let Some(save) = caps.save_line(&k.connection) {
@@ -689,6 +781,63 @@ mod tests {
         k.low_warning = Some(warn);
         k.light_mode = Some(effect.into());
         k
+    }
+
+    /// The Raikiri II as #101 read it over its dongle: sleep 3 min (02), warning 20 %, full-charge light off.
+    fn pad() -> (KbCaps, KeyboardSettings) {
+        let id = "raikiri-ii";
+        let sessions = core::sessions();
+        let device = sessions.registry().by_id(id).unwrap();
+        let mut reply = squire_core::hex::parse("12 04 00 00 5e 02 14 19 10 00 00").unwrap();
+        reply.resize(63, 0);
+        let mut s = squire_core::settings::Settings::new(device.kind(), device.name(), "dongle");
+        sessions
+            .allowlist()
+            .capabilities(id)
+            .unwrap()
+            .parse(&mut s, "battery", &reply);
+        let mut k = s.keyboard().unwrap().clone();
+        k.status = "ok".into();
+        k.raw.insert("battery".into(), squire_core::hex::format(&reply));
+        (KbCaps::of(id).unwrap(), k)
+    }
+
+    /// A controller's sleep and warning are one write (`51 05`, both values and the full-charge light as read),
+    /// saved with its `52 01`; back to what it has, nothing is pending.
+    #[test]
+    fn a_controller_writes_sleep_and_warning_together() {
+        let (caps, k) = pad();
+        assert_eq!((k.sleep_minutes, k.low_warning), (Some(3), Some(20)));
+        assert_eq!(caps.zones(), ["pad_light", "kb_power", "pad_vibration"]);
+        assert!(caps.can_edit_sleep(&k) && caps.can_edit_warning(&k));
+        assert_eq!(
+            caps.sleep_minutes(),
+            [Some(1), Some(2), Some(3), Some(5), Some(10), None]
+        );
+        assert_eq!(caps.warning_choices(), [10, 20, 30, 40, 50, 0]);
+        let mut p = Pending::default();
+        p.edit_power(&k, Some(Some(5)), None);
+        p.edit_power(&k, None, Some(30));
+        assert_eq!(p.power, Some((Some(5), 30)));
+        assert_eq!(p.changes(), ["power"]);
+        assert_eq!(change_title("power"), "Sleep and low-battery warning");
+        assert_eq!(
+            planned_packets(&caps, &k, &p),
+            ["b0 51 05 00 00 03 1e 00 …".to_owned(), "b0 52 01 …  (save)".to_owned()]
+        );
+        assert_eq!(preview(&k, &p, None).0.low_warning, Some(30));
+        assert!(apply_status(&p, "controller").contains("Apply writes it to the controller"));
+        p.edit_power(&k, Some(Some(3)), Some(20));
+        assert_eq!(p, Pending::default(), "back to what the controller has");
+        // never sleep, never warn
+        p.edit_power(&k, Some(None), Some(0));
+        assert_eq!(
+            p.edit_of(&caps, "power"),
+            Some(Edit::Power {
+                off_minutes: None,
+                low_warning: 0
+            })
+        );
     }
 
     fn known(effect: &str, brightness: i64, color: &str) -> LightingValue {
@@ -782,7 +931,7 @@ mod tests {
         let mut wired = k.clone();
         wired.connection = "wired".into();
         assert!(planned_packets(&c, &wired, &p)[0].starts_with("00 51 38"));
-        assert!(apply_status(&p).contains("Sleep, Low-battery warning, Lighting"));
+        assert!(apply_status(&p, "keyboard").contains("Sleep, Low-battery warning, Lighting"));
     }
 
     #[test]
@@ -1061,7 +1210,7 @@ mod tests {
             ..Default::default()
         };
         assert!(!planned_packets(&c, &k, &only_keys).join(" ").contains("50 55"));
-        assert!(apply_status(&only_keys).contains("until it is switched off"));
-        assert!(apply_status(&p).contains("not saved"));
+        assert!(apply_status(&only_keys, "keyboard").contains("until it is switched off"));
+        assert!(apply_status(&p, "keyboard").contains("not saved"));
     }
 }

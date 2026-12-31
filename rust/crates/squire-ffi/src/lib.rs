@@ -270,8 +270,8 @@ impl Core {
             .collect()
     }
 
-    /// The models the menu bar shows for these readings, in model order: those found, and the first model of a
-    /// kind with none found ("not found"), as the Linux and Windows trays (`squire_core::tray::shown`).
+    /// The models the menu bar shows for these readings, in model order: those found, asleep included (none found =
+    /// none), as the Linux and Windows trays (`squire_core::tray::shown`).
     pub fn shown_models(&self, batteries: Vec<BatteryReading>) -> Vec<String> {
         let batteries: Vec<Battery> = batteries.into_iter().map(Battery::from).collect();
         let devices = self.sessions.registry().devices();
@@ -1109,14 +1109,18 @@ mod tests {
         assert_eq!(json!(b.percent), expect["percent"]);
     }
 
-    /// The menu bar shows the models found and the first model of a kind with none found, not every model.
+    /// The menu bar shows the models found (asleep too), not every model and no placeholder.
     #[test]
     fn menu_bar_shows_the_models_found() {
         let core = Core::new().unwrap();
         assert!(core.device_ids().len() > 2);
-        assert_eq!(core.shown_models(Vec::new()), ["falchion-rx-lp", "keris-ii-origin"]);
+        assert!(core.shown_models(Vec::new()).is_empty());
         let spatha = reading("spatha-x", "dongle", Some(100), "ok");
-        assert_eq!(core.shown_models(vec![spatha]), ["falchion-rx-lp", "spatha-x"]);
+        let falchion = reading("falchion-rx-lp", "omni", None, "asleep");
+        assert_eq!(
+            core.shown_models(vec![spatha, falchion]),
+            ["falchion-rx-lp", "spatha-x"]
+        );
     }
 
     /// Bluetooth: the models macOS lists, and a GATT level as a reading.

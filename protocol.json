@@ -1739,6 +1739,126 @@
   },
   "user_reports": {
     "_comment": "Real replies of untested models, from users' reports (issue linked per model), read with the Squire build named. 'expect' = what the model's own capabilities must parse (squire-core tests/golden.rs user_reports_parse_as_reported): battery fields from the battery capability, the rest a subset of the settings' values_json. Replies as posted (the report trims trailing zeros); the test pads them to 64 bytes.",
+    "raikiri-ii": {
+      "issue": "#101",
+      "reported": "2026-12-24",
+      "system": "macOS 27.3, Squire 0.12.1+raikiri-ii (Release run 51612969376)",
+      "notes": "PC mode. Gear Link at the same time: 97 %, charging on the cable, sleep 3 min, low battery 20 %. Every value matches.",
+      "captures": [
+        {
+          "connection": "dongle",
+          "read": "battery",
+          "reply": "b0 12 04 00 00 61 02 14 37 10 00 00",
+          "expect": {"percent": 97, "charging": false, "low_warning": 20},
+          "notes": "Dongle 1c92 interface 4, report ID b0 (--debug). [4]=0x61 97 %, [5]=02 sleep 3 min (the mice's code table), [6]=0x14 warning 20 %, [7..8]=0x1037 4151 mV (the Gear Link bundle has mV for the GC701 only), [9]=00 not charging, [11]=00 full-charge light."
+        },
+        {
+          "connection": "wired",
+          "read": "battery",
+          "reply": "b0 12 04 00 00 61 02 14 45 10 01 00",
+          "expect": {"percent": 97, "charging": true, "low_warning": 20},
+          "notes": "Cable 1c91 interface 4, also report ID b0. [7..8]=0x1045 4165 mV, [9]=01 charging (Gear Link: charging)."
+        },
+        {
+          "connection": "dongle",
+          "read": "battery",
+          "reply": "b0 12 04 00 00 5e 02 14 19 10 00 00",
+          "expect": {"percent": 94, "charging": false, "low_warning": 20, "sleep_minutes": 3},
+          "notes": "#101, --report after the saved write: [4]=0x5e 94 %, [5]=02 sleep 3 min, [6]=0x14 20 %, [7..8]=0x1019 4121 mV. The report's own reply ends at [9]; [10..11] padded."
+        }
+      ],
+      "writes": [
+        {
+          "connection": "dongle",
+          "sent": "b0 51 05 00 00 03 1e 00",
+          "before": {"sleep_minutes": 3, "low_warning": 20, "full_charge_light": 0},
+          "after": {"sleep_minutes": 5, "low_warning": 30, "full_charge_light": 0},
+          "result": "ok",
+          "notes": "#101, 2026-12-24, Squire 0.13.0+raikiri-ii (Release run 51642342557), squire --set-power 5 30 --untested: Gear Link then showed sleep 5 min and low battery 30 %. The full-charge light (off, [11] = 00) was sent back as read."
+        },
+        {
+          "connection": "dongle",
+          "sent": "b0 51 05 00 00 02 14 00",
+          "before": {"sleep_minutes": 5, "low_warning": 30, "full_charge_light": 0},
+          "after": {"sleep_minutes": 3, "low_warning": 20, "full_charge_light": 0},
+          "result": "ok",
+          "notes": "#101: back to 3 min and 20 %; Gear Link showed the old values again."
+        },
+        {
+          "connection": "dongle",
+          "sent": "b0 51 05 00 00 02 14 00",
+          "save": "b0 52 01",
+          "before": {"sleep_minutes": 3, "low_warning": 20, "full_charge_light": 0},
+          "after": {"sleep_minutes": 3, "low_warning": 20, "full_charge_light": 0},
+          "result": "saved",
+          "notes": "#101: the same with --save; 52 01 echoed. Power and save confirmed in devices.json (confirmed_by #101)."
+        },
+        {
+          "connection": "dongle",
+          "sent": "b0 51 04 03 00 00 64 ff 00 00 00 00 2d",
+          "before": {"logo": {"effect": "static", "brightness": 50, "color": "#0000ff", "direction": "clockwise", "random": false, "speed": "normal"}},
+          "after": {"logo": {"effect": "static", "brightness": 100, "color": "#ff0000", "direction": "clockwise", "random": false, "speed": "normal"}},
+          "result": "ok",
+          "notes": "#101, 2026-12-28, Squire 0.13.0+raikiri-ii (Release run 52308745427), squire --set-led logo --mode static --brightness 100 --color '#ff0000' --untested: the logo turned red, left and right stayed static blue 50 %. Read back from 12 03 03 00."
+        },
+        {
+          "connection": "dongle",
+          "sent": "b0 51 04 00 00 01 32 00 00 ff 00 00 14",
+          "before": {"left": {"effect": "static", "brightness": 50, "color": "#0000ff"}, "right": {"effect": "static", "brightness": 50, "color": "#0000ff"}, "logo": {"effect": "static", "brightness": 100, "color": "#ff0000"}},
+          "after": {"left": {"effect": "breathing", "brightness": 50, "color": "#0000ff", "speed": "fast"}, "right": {"effect": "breathing", "brightness": 50, "color": "#0000ff", "speed": "fast"}, "logo": {"effect": "breathing", "brightness": 50, "color": "#0000ff", "speed": "fast"}},
+          "result": "ok",
+          "notes": "#101: --set-led all --mode breathing --brightness 50 --color '#0000ff' --speed fast: zone 00 set all three zones (read back from 12 03 01..03 00), every zone breathed blue."
+        },
+        {
+          "connection": "dongle",
+          "sent": "b0 51 04 00 00 03 64 ff ff ff 01 00 2d",
+          "before": {"left": {"effect": "breathing"}, "right": {"effect": "breathing"}, "logo": {"effect": "breathing"}},
+          "after": {"left": {"effect": "rainbow", "brightness": 100, "color": "#ffffff", "direction": "counter-clockwise", "speed": "normal"}, "right": {"effect": "rainbow", "brightness": 100, "color": "#ffffff", "direction": "counter-clockwise", "speed": "normal"}, "logo": {"effect": "rainbow", "brightness": 100, "color": "#ffffff", "direction": "counter-clockwise", "speed": "normal"}},
+          "result": "ok",
+          "notes": "#101: --set-led all --mode rainbow --direction counter-clockwise: a rainbow on every zone. Lighting reads (12 03 01..03 00) and the write 51 04 confirmed in devices.json (confirmed_by #101); nothing saved (no --save)."
+        },
+        {
+          "connection": "dongle",
+          "sent": "b0 51 03 00 00 14",
+          "before": {"bottom-left": 80, "bottom-right": 80, "top-left": 80, "top-right": 80},
+          "after": {"bottom-left": 20, "bottom-right": 80, "top-left": 80, "top-right": 80},
+          "result": "ok",
+          "notes": "#101 (2026-12-30): --set-vibration bottom-left=20, not saved: echoed, read back (12 02 00 00), Gear Link showed 20 % bottom left. Gear Link sends 51 03 without waiting, the controller echoes it all the same."
+        },
+        {
+          "connection": "dongle",
+          "sent": ["b0 51 03 00 00 32", "b0 51 03 01 00 32", "b0 51 03 02 00 32", "b0 51 03 03 00 32", "b0 52 01"],
+          "before": {"bottom-left": 20, "bottom-right": 80, "top-left": 80, "top-right": 80},
+          "after": {"bottom-left": 50, "bottom-right": 50, "top-left": 50, "top-right": 50},
+          "result": "ok, saved",
+          "notes": "#101: --set-vibration all=50 --save: Gear Link showed 50 % on all four, still after the controller was turned off and on."
+        },
+        {
+          "connection": "dongle",
+          "sent": ["b0 51 03 00 00 50", "b0 51 03 01 00 50", "b0 51 03 02 00 50", "b0 51 03 03 00 50", "b0 52 01"],
+          "before": {"bottom-left": 50, "bottom-right": 50, "top-left": 50, "top-right": 50},
+          "after": {"bottom-left": 80, "bottom-right": 80, "top-left": 80, "top-right": 80},
+          "result": "ok, saved",
+          "notes": "#101: back to his 80 % on every motor, Gear Link showed it. The vibration read 12 02 00 00 and the write 51 03 confirmed in devices.json (confirmed_by #101)."
+        },
+        {
+          "connection": "dongle",
+          "sent": ["b0 51 03 02 00 14", "b0 52 01"],
+          "before": {"bottom-left": 80, "bottom-right": 80, "top-left": 80, "top-right": 80},
+          "after": {"bottom-left": 80, "bottom-right": 80, "top-left": 20, "top-right": 80},
+          "result": "ok, saved",
+          "notes": "#101 (2026-12-30, Mac settings window): Vibration card, Top left to 20 %, Apply; Show bytes listed these two packets before Apply, Gear Link showed 20 % top left."
+        },
+        {
+          "connection": "dongle",
+          "sent": ["b0 51 03 02 00 50", "b0 52 01"],
+          "before": {"bottom-left": 80, "bottom-right": 80, "top-left": 20, "top-right": 80},
+          "after": {"bottom-left": 80, "bottom-right": 80, "top-left": 80, "top-right": 80},
+          "result": "ok, saved",
+          "notes": "#101: Top left back to 80 % in the window, Apply, Gear Link showed it. A slider moved back to the value read drops the edit (Apply hidden again)."
+        }
+      ]
+    },
     "harpe-ii-ace": {
       "issue": "#99",
       "reported": "2026-12-24",

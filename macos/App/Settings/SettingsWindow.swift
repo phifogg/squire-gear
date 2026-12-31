@@ -166,9 +166,7 @@ struct SettingsView: View {
                 let untested = bluetoothOnly ? nil : DeviceNotes.untestedBanner(page.model)
                 HStack(spacing: 12) {
                     Text(bluetoothOnly ? "Connected over Bluetooth: battery level only, no settings."
-                         : untested ?? (page.kind == .keyboard
-                         ? "Lighting, sleep and the low-battery warning can be changed. Nothing is sent until you click Apply."
-                         : "Lights, DPI, sensor and power settings can be changed. Nothing is sent until you click Apply."))
+                         : untested ?? Self.banners[page.kind] ?? "")
                         .font(.callout)
                         .multilineTextAlignment(.center)
                         .lineLimit(3)
@@ -213,6 +211,17 @@ struct SettingsView: View {
                 StatusPage(systemImage: nil, title: "Reading the keyboard…",
                            text: "Squire reads the current settings. This takes about a second.")
             }
+        case .controller(let page):
+            if let controller = page.settings {
+                if controller.status == .ok {
+                    ControllerSettingsView(store: store, page: page, settings: controller)
+                } else {
+                    statusPage(.gamepad, controller.status)
+                }
+            } else {
+                StatusPage(systemImage: nil, title: "Reading the controller…",
+                           text: "Squire reads the current settings. This takes about a second.")
+            }
         case .mouse(let page):
             if let settings = page.settings {
                 if settings.status == .ok {
@@ -229,7 +238,7 @@ struct SettingsView: View {
                 page
             } else {
                 let (title, text) = DeviceNotes.batteryOnly(model)
-                StatusPage(systemImage: model.batteryKind == .mouse ? "computermouse" : "keyboard", title: title,
+                StatusPage(systemImage: model.batteryKind?.symbol ?? "keyboard", title: title,
                            text: text + "\n\n" + SettingsSidebar.subtitle(store.batteries[model.id]))
             }
         }
@@ -238,9 +247,10 @@ struct SettingsView: View {
     /// A device whose settings could not be read: over Bluetooth say so, else why.
     private func statusPage(_ kind: Battery.Kind, _ status: MouseSettings.Status) -> StatusPage {
         if let page = bluetoothPage() { return page }
-        let texts = kind == .keyboard ? Self.keyboardStatusTexts : Self.statusTexts
-        let (title, text) = texts[status] ?? ("Could not read the \(kind.rawValue)", status.rawValue)
-        return StatusPage(systemImage: kind == .mouse ? "computermouse" : "keyboard", title: title, text: text)
+        let texts = kind == .keyboard ? Self.keyboardStatusTexts : kind == .gamepad ? Self.controllerStatusTexts
+            : Self.statusTexts
+        let (title, text) = texts[status] ?? ("Could not read the \(kind.noun)", status.rawValue)
+        return StatusPage(systemImage: kind.symbol, title: title, text: text)
     }
 
     /// The selected device has no settings read (HID) but a Bluetooth battery level.
@@ -257,8 +267,8 @@ struct SettingsView: View {
               battery.connection == .bluetooth, battery.percent != nil else {
             return nil
         }
-        let name = kind.rawValue
-        return StatusPage(systemImage: kind == .mouse ? "computermouse" : "keyboard",
+        let name = kind.noun
+        return StatusPage(systemImage: kind.symbol,
                           title: "The \(name) is connected over Bluetooth",
                           text: "Over Bluetooth Squire can only read the battery level. To change settings, connect the "
                               + "\(name) through the Omni receiver or the USB cable, then read again.")
@@ -268,6 +278,21 @@ struct SettingsView: View {
         .asleep: ("The mouse is asleep", "Move the mouse, then read again."),
         .noResponse: ("No answer from the mouse", "Move the mouse, then read again."),
         .notFound: ("Mouse not found", "Plug in the Omni receiver or the USB cable."),
+        .noAccess: ("No access to the receiver", "macOS refused to open the receiver."),
+    ]
+
+    /// The line above a device's page, by kind.
+    static let banners: [Battery.Kind: String] = [
+        .mouse: "Lights, DPI, sensor and power settings can be changed. Nothing is sent until you click Apply.",
+        .keyboard: "Lighting, sleep and the low-battery warning can be changed. Nothing is sent until you click Apply.",
+        .gamepad: "Lights, sleep, the low-battery warning and vibration can be changed. Nothing is sent until you "
+            + "click Apply.",
+    ]
+
+    static let controllerStatusTexts: [MouseSettings.Status: (String, String)] = [
+        .asleep: ("The controller is asleep", "Press a button on the controller, then read again."),
+        .noResponse: ("No answer from the controller", "Press a button on the controller, then read again."),
+        .notFound: ("Controller not found", "Plug in its USB receiver or the USB cable."),
         .noAccess: ("No access to the receiver", "macOS refused to open the receiver."),
     ]
 
@@ -292,7 +317,7 @@ struct DeviceSidebarRow: View {
                 Text(SettingsSidebar.subtitle(battery)).font(.caption).foregroundStyle(.secondary)
             }
         } icon: {
-            Image(systemName: kind == .mouse ? "computermouse" : "keyboard")
+            Image(systemName: kind.symbol)
         }
         .padding(.vertical, 3)
     }

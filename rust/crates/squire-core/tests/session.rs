@@ -693,6 +693,315 @@ fn read_all_via_omni() {
     assert!(fake.sent.borrow().iter().all(|p| p[1] == 0x12)); // battery reads only
 }
 
+/// The Raikiri II on its dongle (PC mode): the battery read goes out as report b0 on interface 4, 64 bytes, and
+/// its reply's [4] / [9] are level and charging (Gear Link's WebHID page).
+#[test]
+fn a_gamepad_on_its_dongle_answers_with_report_b0() {
+    let fake = Fake::new(
+        vec![info("raikiri-if4", 0x1c92, 0xff03, 4)],
+        Script(|_: &str, packet: &[u8]| match packet {
+            [0xb0, 0x12, 0x04, 0x00, 0x00, ..] => vec![reply(Some(0xb0), &packet[1..5], &[(4, 60), (6, 20), (9, 1)])],
+            _ => Vec::new(),
+        }),
+    );
+    let results = sessions().read_batteries(&fake).unwrap();
+    let got: Vec<_> = results
+        .iter()
+        .map(|b| (b.device.as_str(), b.connection.as_str(), b.percent, b.charging))
+        .collect();
+    assert_eq!(got, [("raikiri-ii", "dongle", Some(60), true)]);
+    let sent = fake.sent.borrow();
+    assert!(
+        sent.iter()
+            .all(|p| p.len() == 64 && p[..5] == [0xb0, 0x12, 0x04, 0x00, 0x00]),
+        "{sent:?}"
+    );
+}
+
+/// The Raikiri II's power write (Gear Link's `setPowerConfig`): `51 05 00 00 <sleep> <warning %> <full-charge
+/// light>`, the light sent as the battery read just before shows it; read back from that read's [5] / [6]; saved
+/// with the controller's own `52 01` (not the mouse's 50 03). Confirmed by #101 (protocol.json `user_reports`).
+#[test]
+fn a_gamepad_power_write_keeps_its_full_charge_light_and_saves_with_52_01() {
+    // the controller: sleep 3 min (02), warning 20 %, full-charge light on (01)
+    let mut state = [0x02u8, 20, 0x01];
+    let fake = Fake::new(
+        vec![info("raikiri-if4", 0x1c92, 0xff03, 4)],
+        Script(move |_: &str, packet: &[u8]| match packet {
+            [0xb0, 0x12, 0x04, 0x00, 0x00, ..] => vec![reply(
+                Some(0xb0),
+                &packet[1..5],
+                &[(4, 60), (5, state[0]), (6, state[1]), (11, state[2])],
+            )],
+            [0xb0, 0x51, 0x05, 0x00, 0x00, sleep, warning, light, ..] => {
+                state = [*sleep, *warning, *light];
+                vec![reply(Some(0xb0), &packet[1..3], &[])]
+            }
+            [0xb0, 0x52, 0x01, ..] => vec![reply(Some(0xb0), &packet[1..3], &[])],
+            _ => Vec::new(),
+        }),
+    );
+    let s = sessions();
+    let power = s.allowlist().capabilities("raikiri-ii").unwrap().power().unwrap();
+    assert_eq!(
+        power.power_off_minutes(),
+        [Some(1), Some(2), Some(3), Some(5), Some(10), None]
+    );
+    assert_eq!(power.warning_levels(), [0, 10, 20, 30, 40, 50]);
+    assert!(power.change(Some(5), 25).is_err(), "not a level Gear Link offers");
+    assert!(power.change(Some(4), 20).is_err(), "not a delay Gear Link offers");
+    assert!(power.command(Some(5), 30).is_err(), "the light byte needs a read first");
+    let change = power.change(Some(5), 30).unwrap();
+    let result = s.write_verified(&fake, &change, "raikiri-ii", true, false).unwrap();
+    assert_eq!(result.status, "ok", "{result:?}");
+    assert!(result.saved);
+    assert_eq!(
+        result.before,
+        Some(json!({"sleep_minutes": 3, "low_warning": 20, "full_charge_light": 1}))
+    );
+    assert_eq!(
+        result.after,
+        Some(json!({"sleep_minutes": 5, "low_warning": 30, "full_charge_light": 1}))
+    );
+    let writes: Vec<String> = fake
+        .sent
+        .borrow()
+        .iter()
+        .filter(|p| p[1] != 0x12)
+        .map(|p| hex::format(&p[..8]))
+        .collect();
+    assert_eq!(writes, ["b0 51 05 00 00 03 1e 01", "b0 52 01 00 00 00 00 00"]);
+    // never warn = 0, offered by the controller
+    let never = power.change(None, 0).unwrap();
+    let result = s.write_verified(&fake, &never, "raikiri-ii", false, false).unwrap();
+    assert_eq!(
+        result.after,
+        Some(json!({"sleep_minutes": null, "low_warning": 0, "full_charge_light": 1}))
+    );
+}
+
+/// The Raikiri II's lights (Gear Link's `setLighting`, confirmed by #101): `51 04 <zone> 00 <effect> <brightness>
+/// <r g b> <direction> <random> <speed>`, zone 00 = every zone at once; read back from `12 03 <zone> 00` (01 left,
+/// 02 right, 03 logo), whose [4..11] show the same fields.
+#[test]
+fn a_gamepad_lights_one_zone_or_all_and_reads_each_back() {
+    // per zone: effect, brightness, r g b, direction, random, speed; left breathing, right and logo static
+    let zones = std::rc::Rc::new(std::cell::RefCell::new([
+        [0x01u8, 50, 0x00, 0x00, 0xff, 0, 0, 0x2d],
+        [0x00, 50, 0xff, 0xff, 0xff, 0, 0, 0x2d],
+        [0x00, 50, 0xff, 0xff, 0xff, 0, 0, 0x2d],
+    ]));
+    let state = zones.clone();
+    let fake = Fake::new(
+        vec![info("raikiri-if4", 0x1c92, 0xff03, 4)],
+        Script(move |_: &str, packet: &[u8]| {
+            let mut z = state.borrow_mut();
+            match packet {
+                [0xb0, 0x12, 0x04, 0x00, 0x00, ..] => {
+                    vec![reply(Some(0xb0), &packet[1..5], &[(4, 60), (5, 2), (6, 20)])]
+                }
+                [0xb0, 0x12, 0x03, zone @ 1..=3, 0x00, ..] => {
+                    let fields: Vec<(usize, u8)> = (0..8).map(|i| (4 + i, z[usize::from(*zone) - 1][i])).collect();
+                    vec![reply(Some(0xb0), &packet[1..5], &fields)]
+                }
+                [0xb0, 0x51, 0x04, zone, 0x00, rest @ ..] => {
+                    let value: [u8; 8] = rest[..8].try_into().unwrap();
+                    match zone {
+                        0 => *z = [value; 3],
+                        1..=3 => z[usize::from(*zone) - 1] = value,
+                        _ => panic!("zone {zone}"),
+                    }
+                    vec![reply(Some(0xb0), &packet[1..3], &[])]
+                }
+                _ => Vec::new(),
+            }
+        }),
+    );
+    let s = sessions();
+    let settings = s.read_settings(&fake, "raikiri-ii").unwrap();
+    let k = settings.keyboard().unwrap();
+    assert_eq!(
+        json!(k.lights["left"]),
+        json!({"effect": "breathing", "brightness": 50, "color": "#0000ff", "direction": "clockwise",
+               "random": false, "speed": "normal"})
+    );
+    let lights = s
+        .allowlist()
+        .capabilities("raikiri-ii")
+        .unwrap()
+        .pad_lighting()
+        .unwrap();
+    assert_eq!(lights.zones(), ["all", "left", "right", "logo"]);
+    assert!(
+        lights.change("left", "rainbow", 100, "#ffffff", None, None).is_err(),
+        "rainbow is for all zones"
+    );
+    assert!(lights
+        .change("logo", "static", 100, "#ffffff", None, Some("clockwise"))
+        .is_err());
+    assert!(lights
+        .change("logo", "static", 100, "#ffffff", Some("none"), None)
+        .is_err());
+    assert!(
+        lights.change("logo", "battery", 100, "#ffffff", None, None).is_err(),
+        "not on Gear Link's page"
+    );
+
+    let logo = lights.change("logo", "static", 100, "#ff0000", None, None).unwrap();
+    let result = s.write_verified(&fake, &logo, "raikiri-ii", false, false).unwrap();
+    assert_eq!(result.status, "ok", "{result:?}");
+    assert_eq!(result.after.as_ref().unwrap()["logo"]["color"], json!("#ff0000"));
+
+    let all = lights
+        .change("all", "rainbow", 80, "#ffffff", Some("fast"), Some("counter-clockwise"))
+        .unwrap();
+    let result = s.write_verified(&fake, &all, "raikiri-ii", false, false).unwrap();
+    assert_eq!(result.status, "ok", "{result:?}");
+    let after = result.after.unwrap();
+    for zone in ["left", "right", "logo"] {
+        assert_eq!(after[zone]["effect"], json!("rainbow"), "{zone}");
+        assert_eq!(after[zone]["speed"], json!("fast"), "{zone}");
+    }
+    let off = lights.change("right", "off", 100, "#ffffff", None, None).unwrap();
+    assert_eq!(
+        s.write_verified(&fake, &off, "raikiri-ii", false, false)
+            .unwrap()
+            .status,
+        "ok"
+    );
+    let writes: Vec<String> = fake
+        .sent
+        .borrow()
+        .iter()
+        .filter(|p| p[1] == 0x51)
+        .map(|p| hex::format(&p[..13]))
+        .collect();
+    assert_eq!(
+        writes,
+        [
+            "b0 51 04 03 00 00 64 ff 00 00 00 00 2d",
+            "b0 51 04 00 00 03 50 ff ff ff 01 00 14",
+            "b0 51 04 02 00 f0 00 00 00 00 00 00 2d",
+        ]
+    );
+    assert_eq!(zones.borrow()[1][0], 0xf0);
+}
+
+/// The Raikiri II's vibration motors (Gear Link's `getVibrationLevels` / `setVibrationLevel`, untested): read
+/// `12 02 00 00` [4..7] = bottom left, bottom right, top left, top right in %; write `51 03 <motor> 00 <level %>`,
+/// one per motor; read back from the same read, the other motors unchanged; saved with `52 01`. Only the command
+/// line writes it, so the windows do not mark the controller untested.
+#[test]
+fn a_gamepad_vibration_writes_each_motor_and_reads_all_back() {
+    let motors = std::rc::Rc::new(std::cell::RefCell::new([80u8, 80, 60, 60]));
+    let state = motors.clone();
+    let fake = Fake::new(
+        vec![info("raikiri-if4", 0x1c92, 0xff03, 4)],
+        Script(move |_: &str, packet: &[u8]| {
+            let mut m = state.borrow_mut();
+            match packet {
+                [0xb0, 0x12, 0x04, 0x00, 0x00, ..] => {
+                    vec![reply(Some(0xb0), &packet[1..5], &[(4, 60), (5, 2), (6, 20)])]
+                }
+                [0xb0, 0x12, 0x02, 0x00, 0x00, ..] => {
+                    let fields: Vec<(usize, u8)> = (0..4).map(|i| (4 + i, m[i])).collect();
+                    vec![reply(Some(0xb0), &packet[1..5], &fields)]
+                }
+                [0xb0, 0x51, 0x03, motor @ 0..=3, 0x00, level, ..] => {
+                    m[usize::from(*motor)] = *level;
+                    vec![reply(Some(0xb0), &packet[1..3], &[])]
+                }
+                [0xb0, 0x52, 0x01, ..] => vec![reply(Some(0xb0), &packet[1..3], &[])],
+                _ => Vec::new(),
+            }
+        }),
+    );
+    let s = sessions();
+    let settings = s.read_settings(&fake, "raikiri-ii").unwrap();
+    assert_eq!(
+        json!(settings.keyboard().unwrap().vibration),
+        json!({"bottom-left": 80, "bottom-right": 80, "top-left": 60, "top-right": 60})
+    );
+    // confirmed by #101: no untested step
+    assert_eq!(s.window_untested("raikiri-ii"), (Vec::<&str>::new(), None));
+    assert!(s.untested_capabilities("raikiri-ii").is_empty());
+    let vibration = s
+        .allowlist()
+        .capabilities("raikiri-ii")
+        .unwrap()
+        .pad_vibration()
+        .unwrap();
+    assert_eq!(
+        vibration.motors(),
+        ["bottom-left", "bottom-right", "top-left", "top-right"]
+    );
+    assert!(vibration
+        .levels("bottom-left=101")
+        .and_then(|l| vibration.change(&l))
+        .is_err());
+    assert!(vibration.levels("left=50").is_err());
+    assert!(vibration.levels("all=50,top-left=10").is_err());
+    let one = vibration.change(&vibration.levels("bottom-left=50").unwrap()).unwrap();
+    let result = s.write_verified(&fake, &one, "raikiri-ii", true, false).unwrap();
+    assert_eq!(result.status, "ok", "{result:?}");
+    assert!(result.saved);
+    assert_eq!(
+        result.after,
+        Some(json!({"bottom-left": 50, "bottom-right": 80, "top-left": 60, "top-right": 60}))
+    );
+    let all = vibration.change(&vibration.levels("all=80").unwrap()).unwrap();
+    let result = s.write_verified(&fake, &all, "raikiri-ii", false, false).unwrap();
+    assert_eq!(result.status, "ok", "{result:?}");
+    assert!(!result.saved);
+    let writes: Vec<String> = fake
+        .sent
+        .borrow()
+        .iter()
+        .filter(|p| p[1] != 0x12)
+        .map(|p| hex::format(&p[..6]))
+        .collect();
+    assert_eq!(
+        writes,
+        [
+            "b0 51 03 00 00 32",
+            "b0 52 01 00 00 00",
+            "b0 51 03 00 00 50",
+            "b0 51 03 01 00 50",
+            "b0 51 03 02 00 50",
+            "b0 51 03 03 00 50",
+        ]
+    );
+    assert_eq!(*motors.borrow(), [80, 80, 80, 80]);
+}
+
+/// A vibration write the controller echoes but does not take: no match, no save.
+#[test]
+fn a_gamepad_vibration_write_not_taken_is_not_saved() {
+    let fake = Fake::new(
+        vec![info("raikiri-if4", 0x1c92, 0xff03, 4)],
+        Script(move |_: &str, packet: &[u8]| match packet {
+            [0xb0, 0x12, 0x04, 0x00, 0x00, ..] => vec![reply(Some(0xb0), &packet[1..5], &[(4, 60), (5, 2), (6, 20)])],
+            [0xb0, 0x12, 0x02, 0x00, 0x00, ..] => {
+                vec![reply(Some(0xb0), &packet[1..5], &[(4, 80), (5, 80), (6, 80), (7, 80)])]
+            }
+            [0xb0, 0x51, 0x03, ..] | [0xb0, 0x52, 0x01, ..] => vec![reply(Some(0xb0), &packet[1..3], &[])],
+            _ => Vec::new(),
+        }),
+    );
+    let s = sessions();
+    let vibration = s
+        .allowlist()
+        .capabilities("raikiri-ii")
+        .unwrap()
+        .pad_vibration()
+        .unwrap();
+    let top = vibration.change(&vibration.levels("top-left=10").unwrap()).unwrap();
+    let result = s.write_verified(&fake, &top, "raikiri-ii", true, false).unwrap();
+    assert_ne!(result.status, "ok", "{result:?}");
+    assert!(!result.saved);
+    assert!(fake.sent.borrow().iter().all(|p| p[1..3] != [0x52, 0x01]));
+}
+
 #[test]
 fn no_access_is_reported_instead_of_not_found() {
     let mut fake = Fake::new(omni_collections(), both());

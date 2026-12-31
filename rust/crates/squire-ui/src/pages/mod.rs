@@ -10,6 +10,8 @@ pub mod keyboard;
 pub mod keyboard_logic;
 pub mod mouse;
 pub mod mouse_logic;
+pub mod pad_logic;
+pub mod vib_logic;
 
 use squire_core::battery::Battery;
 use squire_core::edit::Edit;
@@ -39,11 +41,12 @@ pub enum Page {
 }
 
 impl Page {
-    /// The page for `model`, by its kind.
+    /// The page for `model`, by its kind. A gamepad (battery level only so far) gets the keyboard's page with no
+    /// cards, as a battery-only keyboard does: the windows show it the battery-only status page.
     pub fn new(model: &Model) -> Option<Self> {
         match model.kind.as_str() {
             "mouse" => Some(Self::Mouse(Box::new(mouse::MousePage::new(&model.id)))),
-            "keyboard" => keyboard::KeyboardPage::new(&model.id).map(|p| Self::Keyboard(Box::new(p))),
+            "keyboard" | "gamepad" => keyboard::KeyboardPage::new(&model.id).map(|p| Self::Keyboard(Box::new(p))),
             _ => None,
         }
     }
@@ -57,11 +60,23 @@ impl Page {
         }
     }
 
-    /// "mouse" / "keyboard" in sentences.
+    /// "mouse" / "keyboard" / "controller" in sentences.
     pub fn noun(&self) -> &'static str {
         match self {
             Self::Mouse(_) => "mouse",
-            Self::Keyboard(_) => "keyboard",
+            Self::Keyboard(p) => crate::core::sessions()
+                .registry()
+                .by_id(p.caps.id())
+                .map_or("keyboard", |m| m.kind().noun()),
+        }
+    }
+
+    /// What wakes the device up, as the start of a sentence.
+    fn wake(&self) -> &'static str {
+        match self.noun() {
+            "mouse" => "Move the mouse",
+            "controller" => "Press a button on the controller",
+            _ => "Press a key",
         }
     }
 
@@ -70,6 +85,16 @@ impl Page {
         match self {
             Self::Mouse(_) => {
                 "Lights, DPI, sensor and power settings can be changed. Nothing is sent until you click Apply."
+            }
+            Self::Keyboard(p) if p.caps.pad_vibration().is_some() => {
+                "Lights, sleep, the low-battery warning and vibration can be changed. Nothing is sent until you click \
+                 Apply."
+            }
+            Self::Keyboard(p) if p.caps.pad_lighting().is_some() => {
+                "Lights, sleep and the low-battery warning can be changed. Nothing is sent until you click Apply."
+            }
+            Self::Keyboard(p) if p.caps.lighting().is_none() => {
+                "Sleep and the low-battery warning can be changed. Nothing is sent until you click Apply."
             }
             Self::Keyboard(_) => {
                 "Lighting, sleep and the low-battery warning can be changed. Nothing is sent until you click Apply."
@@ -87,14 +112,7 @@ impl Page {
                 } else {
                     format!("No answer from the {noun}")
                 },
-                format!(
-                    "{}, then read again.",
-                    if noun == "mouse" {
-                        "Move the mouse"
-                    } else {
-                        "Press a key"
-                    }
-                ),
+                format!("{}, then read again.", self.wake()),
             ),
             "no-access" => (
                 "No access to the receiver".into(),
@@ -112,7 +130,11 @@ impl Page {
     /// The dialog line for a change that did not go through.
     pub fn failure_text(&self, r: &WriteResult) -> String {
         let noun = self.noun();
-        let wake = if noun == "mouse" { "Move it" } else { "Press a key" };
+        let wake = match noun {
+            "mouse" => "Move it",
+            "controller" => "Press a button",
+            _ => "Press a key",
+        };
         match r.status.as_str() {
             "asleep" => format!("The {noun} is asleep. {wake} and click Apply again."),
             "ok" => format!("Written to the {noun}'s memory but not saved (lost when it is switched off)."),
@@ -135,7 +157,7 @@ impl Page {
     pub fn change_title(&self, key: &str) -> String {
         match self {
             Self::Mouse(p) => mouse_logic::change_title(&p.caps, key),
-            Self::Keyboard(_) => keyboard_logic::change_title(key).into(),
+            Self::Keyboard(_) => keyboard_logic::change_title(key),
         }
     }
 
@@ -152,7 +174,7 @@ impl Page {
     pub fn apply_status(&self, s: &Settings) -> String {
         match (self, s) {
             (Self::Mouse(p), Settings::Mouse(s)) => mouse_logic::apply_status(&p.caps, s, &p.pending),
-            (Self::Keyboard(p), Settings::Keyboard(_)) => keyboard_logic::apply_status(&p.pending),
+            (Self::Keyboard(p), Settings::Keyboard(_)) => keyboard_logic::apply_status(&p.pending, self.noun()),
             _ => String::new(),
         }
     }
@@ -177,7 +199,7 @@ impl Page {
     /// The toast after a successful Apply of `work`.
     pub fn success_title(&self, work: &[Work]) -> String {
         match self {
-            Self::Keyboard(_) => keyboard::KeyboardPage::success_title(work),
+            Self::Keyboard(_) => keyboard::KeyboardPage::success_title(work, self.noun()),
             Self::Mouse(_) => format!("Saved to the {}", self.noun()),
         }
     }
@@ -231,9 +253,19 @@ pub fn untested_question(model: &Model) -> (String, String) {
             "Nobody has checked these settings on the {} with Squire yet. Squire reads every change back, but an \
              untested write could leave the {} in a wrong state until you change it back or reset it.\n\nSquire will \
              not ask again for this {}.",
-            model.name, model.kind, model.kind
+            model.name,
+            kind_noun(&model.kind),
+            kind_noun(&model.kind)
         ),
     )
+}
+
+/// A devices.json kind as a word in sentences ("gamepad" -> "controller").
+pub fn kind_noun(kind: &str) -> &str {
+    match kind {
+        "gamepad" => "controller",
+        other => other,
+    }
 }
 
 /// The button on an untested model's banner that shows its device report.
@@ -254,6 +286,7 @@ pub const UNTESTED_ACCEPT: &str = "Write anyway";
 fn source_name(source: Option<&str>) -> String {
     match source {
         Some("g-helper") => "G-Helper's device data".into(),
+        Some("gear-link") => "ASUS Gear Link's web page".into(),
         Some(other) => other.into(),
         None => "another tool".into(),
     }
@@ -266,7 +299,7 @@ pub fn battery_only_text(model: &Model) -> (String, String) {
         format!(
             "Squire reads this {}'s battery but knows none of its settings yet. If you know them, or a capture of \
              Armoury Crate has them, please open an issue.",
-            model.kind
+            kind_noun(&model.kind)
         ),
     )
 }
@@ -344,6 +377,36 @@ mod tests {
         let (title, text) = battery_only_text(azoth);
         assert_eq!(title, "Battery level only for the ROG Azoth");
         assert!(text.starts_with("Squire reads this keyboard's battery"));
+    }
+
+    /// A gamepad gets the keyboard's page with two cards, Lights (shown first) and Power (sleep and warning,
+    /// written together), worded for a controller; every command is confirmed (#101), so no banner.
+    #[test]
+    fn a_gamepad_has_a_power_page() {
+        let models = crate::core::models();
+        let pad = models.iter().find(|m| m.id == "raikiri-ii").unwrap();
+        let page = Page::new(pad).unwrap();
+        assert!(page.has_settings());
+        assert_eq!(page.noun(), "controller");
+        assert_eq!(untested_banner(pad), None);
+        assert!(page
+            .banner()
+            .starts_with("Lights, sleep, the low-battery warning and vibration can be changed."));
+        let Page::Keyboard(p) = &page else {
+            panic!("a keyboard-shaped page")
+        };
+        assert_eq!(p.caps.zones(), ["pad_light", "kb_power", "pad_vibration"]);
+        assert_eq!(p.selected, "pad_light");
+        assert_eq!(
+            page.status_text("asleep"),
+            (
+                "The controller is asleep".to_owned(),
+                "Press a button on the controller, then read again.".to_owned()
+            )
+        );
+        assert!(untested_question(pad)
+            .1
+            .contains("leave the controller in a wrong state"));
     }
 
     #[test]

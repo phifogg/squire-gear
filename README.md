@@ -70,6 +70,7 @@ Tested with Squire (every feature confirmed on the device):
 | ROG Falchion RX Low Profile | keyboard | Omni receiver, USB cable, Bluetooth (battery only) |
 | ROG Keris II Origin | mouse | Omni receiver, USB cable, Bluetooth (battery only) |
 | ROG Harpe II Ace | mouse | its SpeedNova 8K receiver, USB cable, Bluetooth (battery only); no Omni. Wheel light, DPI, polling up to 8000 Hz, angle snapping / tuning, power: from G-Helper's device data, confirmed by a user ([#99](https://github.com/phifogg/squire-gear/issues/99)) |
+| ROG Raikiri II Xbox Wireless | game controller | its own USB dongle and USB cable (PC mode). Battery level, sleep, low-battery warning, lights (left, right, logo) and vibration strength per motor: from ASUS Gear Link's web page, confirmed by a user ([#101](https://github.com/phifogg/squire-gear/issues/101)) |
 
 **Untested** (new in 0.12): taken from [G-Helper](https://github.com/seerge/g-helper)'s device data, through the
 Omni receiver, the USB cable and, for some mice, their own USB receiver. Nobody has checked them with Squire yet. Squire reads them like the tested ones;

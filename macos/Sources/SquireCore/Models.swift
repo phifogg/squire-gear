@@ -8,7 +8,7 @@ import Foundation
 public struct DeviceModel: Decodable, Equatable, Sendable {
     public let id: String
     public let name: String
-    /// keyboard | mouse: icons and wording only.
+    /// keyboard | mouse | gamepad: icons and wording only.
     public let kind: String
     /// devices.json capability names, in its order.
     public let capabilities: [String]
@@ -49,6 +49,8 @@ public struct DeviceModel: Decodable, Equatable, Sendable {
     public var isUntested: Bool { source != nil || !untested.isEmpty }
 
     public var batteryKind: Battery.Kind? { Battery.Kind(rawValue: kind) }
+    /// The kind in a sentence ("the controller").
+    public var noun: String { batteryKind?.noun ?? kind }
 
     public func has(_ capability: String) -> Bool { capabilities.contains(capability) }
 }

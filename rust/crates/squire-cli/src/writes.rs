@@ -51,13 +51,43 @@ fn change(
         || args.set_kb_keys.is_some()
         || args.set_kb_sleep.is_some()
         || args.set_kb_warning.is_some();
-    let device = model(if on_keyboard { Kind::Keyboard } else { Kind::Mouse })?;
+    // power and lights are a mouse's or a controller's (the controller only when --device names it)
+    // vibration is only a controller's
+    let gamepad = args.set_vibration.is_some()
+        || ((args.set_power.is_some() || args.set_led.is_some())
+            && args
+                .device
+                .as_deref()
+                .and_then(|id| sessions.registry().by_id(id))
+                .is_some_and(|d| d.kind() == Kind::Gamepad));
+    let device = model(if on_keyboard {
+        Kind::Keyboard
+    } else if gamepad {
+        Kind::Gamepad
+    } else {
+        Kind::Mouse
+    })?;
     let (mouse, keyboard) = (device.clone(), device);
     let (m, k) = (caps(&mouse)?, caps(&keyboard)?);
     let on_mouse = |c: Change| Ok(Some((c, mouse.clone(), Followup::Nothing)));
     let on_keyboard = |c: Change| Ok(Some((c, keyboard.clone(), Followup::Nothing)));
+    if let Some(spec) = &args.set_vibration {
+        let vibration = m.pad_vibration().ok_or_else(|| missing("vibration motors"))?;
+        return on_mouse(vibration.change(&vibration.levels(spec)?)?);
+    }
     if let Some(zone) = &args.set_led {
         let color = args.color.as_deref().unwrap_or("#ffffff");
+        if let Some(lights) = m.pad_lighting() {
+            let change = lights.change(
+                zone,
+                &args.mode,
+                args.brightness,
+                color,
+                args.speed.as_deref(),
+                args.direction.as_deref(),
+            )?;
+            return on_mouse(change);
+        }
         let leds = m.led_zones().ok_or_else(|| missing("LED zones"))?;
         return on_mouse(leds.change(zone, &args.mode, args.brightness, color)?);
     }
@@ -67,8 +97,14 @@ fn change(
         } else {
             Some(digits(&values[0]))
         };
+        // a warning of "never" is 0, which a model offers or refuses (the mice do not offer it)
+        let warning = if values[1].eq_ignore_ascii_case("never") {
+            0
+        } else {
+            digits(&values[1])
+        };
         let power = m.power().ok_or_else(|| missing("power settings"))?;
-        return on_mouse(power.change(minutes, digits(&values[1]))?);
+        return on_mouse(power.change(minutes, warning)?);
     }
     if let Some(on) = &args.set_angle_snapping {
         let sensor = m.sensor().ok_or_else(|| missing("sensor settings"))?;
@@ -156,7 +192,7 @@ fn change(
     Ok(None)
 }
 
-fn print_result(result: &WriteResult, args: &Args, keyboard: bool) {
+fn print_result(result: &WriteResult, args: &Args, kind: Kind) {
     if args.json {
         println!("{}", output::json(result, true));
         return;
@@ -179,10 +215,10 @@ fn print_result(result: &WriteResult, args: &Args, keyboard: bool) {
     if result.saved {
         println!(
             "{}",
-            if keyboard {
-                "  saved (keyboard 50 55)"
-            } else {
-                "  saved in the mouse (50 03)"
+            match kind {
+                Kind::Keyboard => "  saved (keyboard 50 55)",
+                Kind::Gamepad => "  saved in the controller (52 01)",
+                Kind::Mouse => "  saved in the mouse (50 03)",
             }
         );
     }
@@ -209,6 +245,7 @@ pub fn run(
         args.set_kb_sleep.is_some(),
         args.set_kb_warning.is_some(),
         args.set_kb_keys.is_some(),
+        args.set_vibration.is_some(),
     ]
     .iter()
     .filter(|g| **g)
@@ -252,11 +289,8 @@ pub fn run(
         Followup::Keys => keys_written(&mut result),
         Followup::Nothing => {}
     }
-    let keyboard = sessions
-        .registry()
-        .by_id(&device)
-        .is_some_and(|d| d.kind() == Kind::Keyboard);
-    print_result(&result, args, keyboard);
+    let kind = sessions.registry().by_id(&device).map_or(Kind::Mouse, |d| d.kind());
+    print_result(&result, args, kind);
     if args.save && result.status == "ok" && !result.saved {
         return Ok(Some(1));
     }

@@ -124,14 +124,56 @@ Gear Link (gearlink.asus.com, bundle `view/7314` 1.00.34, read 2026-12-24; facts
   control collection's output report length, sent with the control collection's output report ID (b0 here), the
   reply matched on its first 4 bytes (default) and read from [4] on.
 - Battery (GET_POWER_INFO 0x12, GAMEPAD_POWER_INFO 4): `b0 12 04 00 00 …` (64 bytes). Reply: [4] battery %, [5]
-  sleep mode, [6] low-power warning %, [7..8] LE mV (GC701 only), [9] charging (01), [11] full-charge light. The
+  sleep mode, [6] low-power warning %, [7..8] LE mV (GC701 only per the bundle, but the Raikiri II sends it too: #101), [9] charging (01), [11] full-charge light. The
   same field layout as our mice' `12 07` (shifted sub-command).
 - Is the pad on its dongle (GET_DEVICE_INFO 0x12, DEVICE_INFO 0, GAMEPAD_EXIST 2): `b0 12 00 02 00 …`, reply [4]
   == 01.
 - Device info (`12 00 00 00`): [4..7] LE32 version (wireless: the dongle's), [8] profiles, [9] effects, [10]
   profile 0-based, [11..14] LE32 the pad's version over the dongle; shown as `a.bb.cc.dd` in hex (3.32.03.27).
-- Power write (SET_POWER 0x51, SET_GAMEPAD_POWER_CONFIG 5): `51 05 00 00 <sleep> <low %> <full-charge light>`,
-  then the page saves the profile. Polling: read `12 07 00 00` [4], write `51 0d 00 00 <index>`. Not for now.
+- Power write (SET_POWER 0x51, SET_GAMEPAD_POWER_CONFIG 5): `51 05 00 00 <sleep> <low %> <full-charge light>`
+  (the GC701 has a 5-byte layout: `<sleep> 00 <low %> 00 <light>`), then the page saves the profile 500 ms after
+  the last change with `makeCommand(82, 1, 0)` = `52 01 00 00` (the gamepad's save, not the mouse's 50 03).
+  Options: sleep 1/2/3/5/10 min / never (codes 00..04, ff: the mice' table), low battery never (0) / 10..50 %;
+  defaults 20 %, 3 min; the light is sent as read. In Squire since 2026-12-24 (the power capability with
+  devices.json `layout`, `keep` and `save`); confirmed by #101 the same day (5 min + 30 %, back to 3 min + 20 %,
+  saved; Gear Link showed each change; protocol.json `user_reports.raikiri-ii.writes`). The settings windows edit
+  it on the controller's Power card. Gear Link's Power page for the Raikiri II offers only sleep and warning: it
+  never changes the full-charge light (always sent as read).
+- Gear Link's Raikiri II page (bundle 1.00.34, read again 2026-12-28; facts only, nothing sent) has five sections:
+  device info, settings (tabs: trigger, stick, button settings, vibration), lighting, power, calibration. Every
+  change is saved by the page ~500 ms later with `52 01 00 00` (its auto-save). Not on the page: polling rate (the
+  shared code has `12 07 00 00` [4] / `51 0d 00 00 <index>`, index 0..6 = 125..8000 Hz, but the Raikiri page never
+  calls it).
+- Lighting (`va` class): zones left 1, right 2, logo 3, all 0 (the GC701 numbers them 0 all, 1 logo, 2 left, 3
+  right). Read `12 03 <zone> 00` -> [4] effect, [5] brightness 0..100, [6..8] RGB, [9] direction (0 clockwise, 1
+  counter-clockwise), [10] random colour (01), [11] speed (slow 5a, normal 2d, fast 14); `12 03 00 00` [4] = zone
+  mode (00 one setting for all zones, else per zone). Write `51 04 <zone> 00 <effect> <brightness> <r g b> <direction>
+  <random> <speed>`; in "all" mode the page writes zone 0 once, per zone each of 1..3. Effects: static 00, breathing
+  01, colour cycle 02, rainbow 03, reactive 04, comet 05, battery 06, off f0; per zone only static, breathing, colour
+  cycle, reactive (rainbow / comet need all zones). Defaults per profile: rainbow, static, breathing, colour cycle,
+  reactive at 50 %. The page sends lighting writes without waiting for an echo (`sendCommand`) and checks by reading
+  `12 03` back. Aura Sync ("SW mode", read `12 00 03 00`, write `51 08 00 00 <0/1>`) is a host-driven mode: not for Squire.
+  The page shows a colour for static, breathing, reactive and comet (comet also random colours), a speed for
+  rainbow only, a direction for rainbow and comet, brightness 0..100 as a slider.
+  In Squire since 2026-12-28 (`squire --device raikiri-ii --set-led <all|left|right|logo> --mode ... [--brightness]
+  [--color] [--speed] [--direction]`, `--keyboard-settings` shows the zones; the settings windows' Lights card):
+  Squire waits for the echo and reads each zone back. #101 confirmed the zone reads and the write the same day (logo
+  static red, all zones breathing blue fast, all zones rainbow counter-clockwise; each echoed and read back as
+  sent). Squire does not read `12 03 00 00`: the zones' own reads show whether they are alike.
+- Vibration (`ma` class; the page's motors: top and bottom): read `12 02 00 00` -> [4] bottom left, [5] bottom
+  right, [6] top left, [7] top right, 0..100 %. Write `51 03 <motor> 00 <level %>` (motor 00 bottom left, 01 bottom
+  right, 02 top left, 03 top right), sent without waiting for an echo (as `51 04`, which the controller echoes all
+  the same), then saved with `52 01` at once. The slider runs 0..100 in steps of 1; "Reset" sets every motor to
+  80 %. `51 09 <motor> 00 <level>` = a test buzz while a slider moves, stopped by `51 09 <motor> 00 00` 2 s later
+  (Gear Link's `doVibration`). In Squire since 2026-12-29 (approved that day; confirmed by #101 on 2026-12-30: one
+  motor unsaved, all motors 50 % saved and back to 80 %, each echoed and read back as sent): `squire --set-vibration
+  bottom-left=50[,top-right=0 ...]` or `all=80`, one write per motor, read back with `12 02 00 00`, the other
+  motors unchanged, `--save` with `52 01`; `--keyboard-settings` shows the motors. The settings windows have a
+  Vibration card with a slider per motor. No test buzz (it runs until a second packet stops it).
+- Buttons, triggers, sticks: reads `12 01 <part> 00` (00 all, 01 trigger zones, 0e front, 0f F keys, 10 d-pad, 11
+  ABXY, 12 LB/RB/triggers, 13 menu/view, 14 rapid fire), rapid fire written with `51 0f 00 00 ...`; the mapping
+  and calibration writes not looked at in detail. Larger than lighting.
+- Not to send: `52 00 <profile 0..4>` (switch profile, like the mice' 50 02), `52 02` (reset all profiles).
 
 Squire side: `kind: "gamepad"` (icons on all three platforms, wording), battery + low-battery warning, a status
 page like the battery-only keyboards, the firmware check (Gear Link 7314). Routes: the dongle (1c92 interface 4)
