@@ -259,7 +259,11 @@ struct ControllerSettingsView: View {
                     }
                     Section("Device") {
                         InfoRow("Connection", settings.connection?.label ?? "–")
+                        if let profile = settings.profile, let profiles = settings.profiles {
+                            InfoRow("Active profile", "\(profile) of \(profiles)")
+                        }
                         if let firmware = settings.firmware { InfoRow("Firmware", firmware) }
+                        if let receiver = settings.receiverFirmware { InfoRow("Receiver firmware", receiver) }
                     }
                 }
                 .formStyle(.grouped)

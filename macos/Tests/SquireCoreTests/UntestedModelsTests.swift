@@ -63,12 +63,12 @@ import Testing
     }
 
     /// A game controller (Raikiri II): from Gear Link's web page, power, lights and vibration confirmed (#101), so no
-    /// banner; the window calls it "controller" and keeps its reading (a
+    /// banner (its untested profile read alone does not mark it); the window calls it "controller" and keeps its reading (a
     /// gamepad battery used to be dropped as an unknown kind).
     @Test func aGamepad() throws {
         let model = try #require(UI.models.model(id: "raikiri-ii"))
         #expect(model.batteryKind == .gamepad
-            && model.capabilities == ["battery", "power", "pad_lighting", "pad_vibration"]
+            && model.capabilities == ["battery", "profile", "power", "pad_lighting", "pad_vibration"]
             && model.noun == "controller")
         #expect(KeyboardZone.zones(model).isEmpty)
         #expect(DeviceNotes.untestedBanner(model) == nil)
@@ -77,6 +77,17 @@ import Testing
             + #""connection": "dongle", "percent": 55, "status": "ok"}"#
         let b = try JSONDecoder().decode(Battery.self, from: Data(json.utf8))
         #expect(b.kind == .gamepad && b.percent == 55)
+    }
+
+    /// The controller's profile count comes with its settings (`profiles`, the core's device info read); a keyboard
+    /// has none, and its settings encode without it.
+    @Test func aControllersProfileCount() throws {
+        let json = #"{"name": "ROG Raikiri II Xbox Wireless", "connection": "dongle", "status": "ok", "profile": 2, "#
+            + #""profiles": 5, "firmware": "03.32.03.27", "receiver_firmware": "01.00.07.08"}"#
+        let k = try JSONDecoder().decode(KeyboardSettings.self, from: Data(json.utf8))
+        #expect(k.profile == 2 && k.profiles == 5 && k.receiverFirmware == "01.00.07.08")
+        let keyboard = try JSONEncoder().encode(KeyboardSettings(status: .ok))
+        #expect(!String(decoding: keyboard, as: UTF8.self).contains("profiles"))
     }
 
     /// The controller's vibration, same as squire-ui's vib_logic.rs: left before right, top before bottom; an edit

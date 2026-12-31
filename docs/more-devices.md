@@ -130,6 +130,10 @@ Gear Link (gearlink.asus.com, bundle `view/7314` 1.00.34, read 2026-12-24; facts
   == 01.
 - Device info (`12 00 00 00`): [4..7] LE32 version (wireless: the dongle's), [8] profiles, [9] effects, [10]
   profile 0-based, [11..14] LE32 the pad's version over the dongle; shown as `a.bb.cc.dd` in hex (3.32.03.27).
+  In Squire since 2026-12-31 (approved that day, untested; #106): the `profile` capability with `profile_count` 8
+  and `firmware_bytes` 4 shows "profile 2 of 5" and both versions (two-digit parts, 03.32.03.27) in
+  `--keyboard-settings` and the controller page's Device card. An untested read alone does not mark the model
+  untested (`Device::untested_by`).
 - Power write (SET_POWER 0x51, SET_GAMEPAD_POWER_CONFIG 5): `51 05 00 00 <sleep> <low %> <full-charge light>`
   (the GC701 has a 5-byte layout: `<sleep> 00 <low %> 00 <light>`), then the page saves the profile 500 ms after
   the last change with `makeCommand(82, 1, 0)` = `52 01 00 00` (the gamepad's save, not the mouse's 50 03).

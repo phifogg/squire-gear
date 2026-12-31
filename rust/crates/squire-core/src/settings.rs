@@ -100,6 +100,9 @@ pub struct KeyboardSettings {
     pub status: String,
     /// Active profile, 1-based.
     pub profile: Option<i64>,
+    /// How many profiles the device says it holds (a controller); `None` = not reported, and then not printed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profiles: Option<u8>,
     /// The effect the keyboard runs now (its colour cannot be read), or `0x..`.
     pub light_mode: Option<String>,
     /// Factory layout id.
@@ -167,6 +170,7 @@ impl KeyboardSettings {
             connection: connection.into(),
             status: "ok".into(),
             profile: None,
+            profiles: None,
             light_mode: None,
             layout_id: None,
             layout: None,

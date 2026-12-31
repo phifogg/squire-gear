@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use super::profile::{parse_profile, FirmwareOffsets};
+use super::profile::{parse_profile, FirmwareOffsets, Versions};
 use super::{unnamed, Capability, CapabilityParams};
 use crate::registry::Device;
 use crate::settings::Settings;
@@ -75,8 +75,11 @@ impl Capability for KbProfile {
             o.profile,
             o.profile_base,
             Some(o.profiles),
-            &o.firmware,
-            o.receiver_firmware,
+            &Versions {
+                firmware: &o.firmware,
+                receiver: o.receiver_firmware,
+                bytes: 3,
+            },
         );
     }
 }

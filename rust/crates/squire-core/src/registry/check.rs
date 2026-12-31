@@ -702,6 +702,11 @@ fn check_profile(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>,
         }
     }
     c.field(cap, "receiver_firmware", w, Type::Int, Spec::REQUIRED.range(0, 61));
+    if !profiles_required {
+        // the generic profile read only (a controller's): 4-byte versions, a reported profile count
+        c.field(cap, "firmware_bytes", w, Type::Int, Spec::OPTIONAL.range(3, 4));
+        c.offset(cap, "profile_count", w, false);
+    }
 }
 
 fn check_kb_profile(c: &mut Checker, cap: &Value, w: &str, commands: &Dict<&Value>) {

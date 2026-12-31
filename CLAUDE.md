@@ -22,7 +22,7 @@ Private working notes (log, contacts, plans) live in `CLAUDE.local.md` (git-igno
   00 for writes too, not G-Helper's 01).
 - Game controller (kind `gamepad`, #101; facts from ASUS Gear Link's web page, source `gear-link`; confirmed by
   the reporter, protocol.json `user_reports`): ROG Raikiri II Xbox Wireless, battery, sleep, low-battery warning
-  lights (left, right, logo) and vibration per motor, in PC mode via its dongle 1c92 and the cable 1c91 (interface 4,
+  lights (left, right, logo) and vibration per motor (active profile and firmware read-only, untested: #106), in PC mode via its dongle 1c92 and the cable 1c91 (interface 4,
   report ID b0 on both: a cable / dongle route may name its `report_id`). A gamepad reuses the keyboard's settings;
   its page is the keyboard's with three cards, Lights, Power and Vibration (squire-ui: pages/pad_logic.rs = the light
   zones, one `Edit::PadLight` per zone edited, all zones at once replacing single zones' edits; sleep + warning
@@ -233,7 +233,8 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   (squire-core report.rs, the sessions' write note); "Report…" on the banner (Linux, Windows, macOS) and `squire --report`
   show a report (fresh read with raw replies, firmware, that log, feature lines) and open a prefilled GitHub issue
   (.github/ISSUE_TEMPLATE/device-report.yml) in the browser: Squire sends nothing itself. A user's report promotes
-  commands to confirmed (`confirmed_by`).
+  commands to confirmed (`confirmed_by`). A model counts as untested (banner, README table, `--models`) for an
+  untested write, or for untested reads only when none of its commands is confirmed (`Device::untested_by`).
 - **Any new command, read or write, is shown to the owner before it is sent**, and only once its bytes are known from
   a source or a capture. Writes only on an explicit click / CLI call, never in the background. Never send `50 02`
   (switch profile). Saves (`50 03` mouse, `50 55` keyboard) only with --save / Apply, and count only when echoed.
@@ -277,7 +278,10 @@ tests/golden/ui.json: rewrite it (Commands) and run `swift test`.
   Vibration (approved 2026-12-29, Gear Link's `getVibrationLevels` / `setVibrationLevel`; confirmed by #101, the
   windows edit it since, `--set-vibration` on the command line): read `12 02 00 00` ([4] bottom left, [5] bottom right, [6] top left, [7] top right, 0..100 %); write
   `51 03 <motor 00..03, same order> 00 <level %>`, one per motor changed, read back (the other motors unchanged),
-  saved with `52 01`. Not approved: `51 08` (Aura Sync), `51 09` (test buzz: runs until a second packet stops it),
+  saved with `52 01`. Device info (approved 2026-12-31, Gear Link's `getGamepadDeviceInfo`, untested, #106): read
+  `12 00 00 00` ([4..7] LE32 version: the dongle's over the dongle, the controller's on the cable; [8] profile
+  count; [10] active profile 0-based; [11..14] the controller's version over the dongle), shown read-only (profile
+  "2 of 5", firmware). Not approved: `51 08` (Aura Sync), `51 09` (test buzz: runs until a second packet stops it),
   `52 00` (switch profile), `52 02` (reset profiles).
 - Approved + confirmed keyboard writes (AC captures, protocol.json `keyboard_writes`):
   - Sleep `51 38 00 00 <code>` (12 01 [6]); warning `51 3a 00 00 <%>` (10..50; never = 00; [9]). G-Helper's `51 37`

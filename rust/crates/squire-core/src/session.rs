@@ -192,15 +192,14 @@ impl Sessions {
     }
 
     /// What a settings window marks untested on model `device`: the capabilities it writes with an untested write,
-    /// and where the untested commands it sends come from (`None`: none; reads included).
+    /// and where the untested commands it sends come from (`None`: none). Untested reads count only on a model with
+    /// no confirmed command (reading is safe; a confirmed model with one new read is not marked untested).
     pub fn window_untested(&self, device: &str) -> (Vec<&str>, Option<&str>) {
-        let source = self.registry.by_id(device).and_then(|model| {
-            model
-                .commands()
-                .iter()
-                .find(|c| c.is_untested())
-                .map(|c| c.source().unwrap_or("another tool"))
-        });
+        let source = self
+            .registry
+            .by_id(device)
+            .and_then(|model| model.untested_by())
+            .map(|c| c.source().unwrap_or("another tool"));
         (self.untested_capabilities(device), source)
     }
 

@@ -891,6 +891,48 @@ fn a_gamepad_lights_one_zone_or_all_and_reads_each_back() {
 /// `12 02 00 00` [4..7] = bottom left, bottom right, top left, top right in %; write `51 03 <motor> 00 <level %>`,
 /// one per motor; read back from the same read, the other motors unchanged; saved with `52 01`. Only the command
 /// line writes it, so the windows do not mark the controller untested.
+/// The controller's device info (Gear Link's getGamepadDeviceInfo, `12 00 00 00`): the active profile 0-based at
+/// [10] of the count at [8], 4-byte versions; over the dongle the dongle's at [4..7] and the controller's at
+/// [11..14], on the cable the controller's at [4..7]. An untested read alone does not mark the model untested.
+#[test]
+fn a_gamepad_reads_its_profile_and_firmware() {
+    let script = |_: &str, packet: &[u8]| match packet {
+        [0xb0, 0x12, 0x00, 0x00, 0x00, ..] => vec![reply(
+            Some(0xb0),
+            &packet[1..5],
+            &[
+                (4, 0x08),
+                (5, 0x07),
+                (6, 0x00),
+                (7, 0x01),
+                (8, 5),
+                (9, 7),
+                (10, 1),
+                (11, 0x27),
+                (12, 0x03),
+                (13, 0x32),
+                (14, 0x03),
+            ],
+        )],
+        [0xb0, 0x12, 0x04, 0x00, 0x00, ..] => vec![reply(Some(0xb0), &packet[1..5], &[(4, 60), (5, 2), (6, 20)])],
+        _ => Vec::new(),
+    };
+    let s = sessions();
+    let dongle = Fake::new(vec![info("raikiri-if4", 0x1c92, 0xff03, 4)], Script(script));
+    let k = s.read_settings(&dongle, "raikiri-ii").unwrap();
+    let k = k.keyboard().unwrap();
+    assert_eq!((k.profile, k.profiles), (Some(2), Some(5)));
+    assert_eq!(k.firmware.as_deref(), Some("03.32.03.27"));
+    assert_eq!(k.receiver_firmware.as_deref(), Some("01.00.07.08"));
+    let cable = Fake::new(vec![info("raikiri-if4", 0x1c91, 0xff03, 4)], Script(script));
+    let k = s.read_settings(&cable, "raikiri-ii").unwrap();
+    let k = k.keyboard().unwrap();
+    assert_eq!(k.connection, "wired");
+    assert_eq!(k.firmware.as_deref(), Some("01.00.07.08"));
+    assert_eq!(k.receiver_firmware, None);
+    assert_eq!(s.window_untested("raikiri-ii"), (Vec::<&str>::new(), None));
+}
+
 #[test]
 fn a_gamepad_vibration_writes_each_motor_and_reads_all_back() {
     let motors = std::rc::Rc::new(std::cell::RefCell::new([80u8, 80, 60, 60]));

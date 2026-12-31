@@ -8,6 +8,7 @@ public struct KeyboardSettings: Equatable, Sendable {
     public var connection: Battery.Connection?
     public var status: Status
     public var profile: Int?            // 1-based (01/02/05 = profile 1/2/5 confirmed)
+    public var profiles: Int?           // a controller's profile count as it reports it; nil for a keyboard
     public var lightMode: String?       // effect the keyboard runs now (names as in squire.py)
     public var layoutID: Int?
     public var layout: String?          // e.g. CH-DE; nil for an id Squire does not know
@@ -155,7 +156,7 @@ public enum KeyboardLayout {
 
 extension KeyboardSettings: Codable {
     enum CodingKeys: String, CodingKey {
-        case name, connection, status, profile, lightMode = "light_mode", layoutID = "layout_id", layout, iso
+        case name, connection, status, profile, profiles, lightMode = "light_mode", layoutID = "layout_id", layout, iso
         case sleepMinutes = "sleep_minutes", lowWarning = "low_warning", firmware
         case receiverFirmware = "receiver_firmware", raw, lights, vibration
     }
@@ -167,6 +168,7 @@ extension KeyboardSettings: Codable {
                   connection: (try c.decodeIfPresent(String.self, forKey: .connection)).flatMap(Battery.Connection.init),
                   status: Status(rawValue: try c.decodeIfPresent(String.self, forKey: .status) ?? "") ?? .error)
         profile = try c.decodeIfPresent(Int.self, forKey: .profile)
+        profiles = try c.decodeIfPresent(Int.self, forKey: .profiles)
         lightMode = try c.decodeIfPresent(String.self, forKey: .lightMode)
         layoutID = try c.decodeIfPresent(Int.self, forKey: .layoutID)
         layout = try c.decodeIfPresent(String.self, forKey: .layout)
@@ -186,6 +188,7 @@ extension KeyboardSettings: Codable {
         try c.encode(connection?.rawValue ?? "", forKey: .connection)
         try c.encode(status.rawValue, forKey: .status)
         try c.encode(profile, forKey: .profile)
+        try c.encodeIfPresent(profiles, forKey: .profiles)
         try c.encode(lightMode, forKey: .lightMode)
         try c.encode(layoutID, forKey: .layoutID)
         try c.encode(layout, forKey: .layout)

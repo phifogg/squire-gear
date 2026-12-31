@@ -366,6 +366,7 @@
       "kind": "gamepad",
       "capabilities": [
         "battery",
+        "profile",
         "power",
         "pad_lighting",
         "pad_vibration"

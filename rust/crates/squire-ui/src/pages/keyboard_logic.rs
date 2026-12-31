@@ -687,6 +687,10 @@ pub fn device_rows(k: &KeyboardSettings) -> Vec<(String, String)> {
         other => other,
     };
     let mut rows = vec![("Connection".to_owned(), connection.to_owned())];
+    // a controller's (a keyboard shows its profile in a card of its own)
+    if let (Some(p), Some(n)) = (k.profile, k.profiles) {
+        rows.push(("Active profile".into(), format!("{p} of {n}")));
+    }
     if let Some(f) = &k.firmware {
         rows.push(("Firmware".into(), f.clone()));
     }
@@ -1155,6 +1159,25 @@ mod tests {
         assert_eq!(read_only_rows(&k, "kb_layout")[0].1, "Unknown (id 99) · ANSI");
         assert_eq!(read_only_rows(&k, "kb_profile")[0].1, "–");
         assert_eq!(device_rows(&k), [("Connection".into(), "USB cable".into())]);
+    }
+
+    #[test]
+    fn a_controllers_profile_is_a_device_row() {
+        let mut k = KeyboardSettings::new("Raikiri", "dongle");
+        k.profile = Some(2);
+        assert_eq!(device_rows(&k).len(), 1, "no count: a keyboard, its profile has a card");
+        k.profiles = Some(5);
+        k.firmware = Some("03.32.03.27".into());
+        k.receiver_firmware = Some("01.00.07.08".into());
+        assert_eq!(
+            device_rows(&k),
+            [
+                ("Connection".into(), "USB receiver".into()),
+                ("Active profile".into(), "2 of 5".into()),
+                ("Firmware".into(), "03.32.03.27".into()),
+                ("Receiver firmware".into(), "01.00.07.08".into()),
+            ]
+        );
     }
 
     #[test]

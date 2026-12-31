@@ -499,6 +499,16 @@ impl Device {
         self.commands.iter().any(Command::is_untested)
     }
 
+    /// The first untested command that makes the model count as untested (windows' banner, README, `--models`): an
+    /// untested write, or any untested command on a model with no confirmed one. A confirmed model with one new
+    /// untested read is not untested: reading is safe.
+    pub fn untested_by(&self) -> Option<&Command> {
+        let any_confirmed = self.commands.iter().any(Command::is_confirmed);
+        self.commands
+            .iter()
+            .find(|c| c.is_untested() && (c.is_write() || !any_confirmed))
+    }
+
     /// How many leading bytes of `command` its reply echoes (and is matched on): the command's `"echo"`, else the
     /// whole read, or `WRITE_ECHO` for a write (found by its longest prefix), never more than the command.
     pub fn echo_length(&self, command: &[u8]) -> usize {

@@ -146,7 +146,15 @@ pub fn keyboard_settings(s: &KeyboardSettings, caps: &DeviceCapabilities) -> Str
         warning_text(s.low_warning)
     );
     if caps.kind() == Kind::Gamepad {
-        let mut lines = vec![format!("{} ({}){firmware}{receiver}", s.name, s.connection), power];
+        let profile = match (s.profile, s.profiles) {
+            (Some(p), Some(n)) => format!(", profile {p} of {n}"),
+            (Some(p), None) => format!(", profile {p}"),
+            _ => String::new(),
+        };
+        let mut lines = vec![
+            format!("{} ({}){firmware}{receiver}{profile}", s.name, s.connection),
+            power,
+        ];
         let zones = caps.pad_lighting().map(|l| l.read_zones()).unwrap_or_default();
         for zone in zones {
             if let Some(l) = s.lights.get(zone) {
@@ -278,9 +286,10 @@ pub fn models(registry: &Registry) -> String {
     let width = registry.devices().iter().map(|d| d.id().len()).max().unwrap_or(0);
     let mut out = String::new();
     for d in registry.devices() {
-        let status = match d.commands().iter().find(|c| c.is_untested()).and_then(|c| c.source()) {
-            Some(source) => format!("untested ({source})"),
-            None if d.has_untested() => "untested".to_owned(),
+        let status = match d.untested_by() {
+            Some(c) => c
+                .source()
+                .map_or("untested".to_owned(), |source| format!("untested ({source})")),
             None => "tested".to_owned(),
         };
         out.push_str(&format!(
@@ -368,9 +377,18 @@ mod tests {
             s.vibration.insert(motor.into(), level);
         }
         let out = super::keyboard_settings(&s, &caps);
+        assert!(
+            out.starts_with("ROG Raikiri II Xbox Wireless (dongle)\n"),
+            "nothing read, nothing shown"
+        );
+        s.profile = Some(2);
+        s.profiles = Some(5);
+        s.firmware = Some("03.32.03.27".into());
+        s.receiver_firmware = Some("01.00.07.08".into());
+        let out = super::keyboard_settings(&s, &caps);
         assert_eq!(
             out,
-            "ROG Raikiri II Xbox Wireless (dongle)\n\
+            "ROG Raikiri II Xbox Wireless (dongle), firmware 03.32.03.27, receiver 01.00.07.08, profile 2 of 5\n\
              \x20 Power:        sleep after 3 min, low-battery warning 20 %\n\
              \x20 Light logo    static, 50 %, #ff0000, speed normal, clockwise\n\
              \x20 Vibration:    bottom-left 80 %, bottom-right 80 %, top-left 50 %, top-right 0 %"
