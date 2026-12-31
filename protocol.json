@@ -1840,6 +1840,22 @@
           "after": {"bottom-left": 80, "bottom-right": 80, "top-left": 80, "top-right": 80},
           "result": "ok, saved",
           "notes": "#101: back to his 80 % on every motor, Gear Link showed it. The vibration read 12 02 00 00 and the write 51 03 confirmed in devices.json (confirmed_by #101)."
+        },
+        {
+          "connection": "dongle",
+          "sent": ["b0 51 03 02 00 14", "b0 52 01"],
+          "before": {"bottom-left": 80, "bottom-right": 80, "top-left": 80, "top-right": 80},
+          "after": {"bottom-left": 80, "bottom-right": 80, "top-left": 20, "top-right": 80},
+          "result": "ok, saved",
+          "notes": "#101 (2026-12-30, Mac settings window): Vibration card, Top left to 20 %, Apply; Show bytes listed these two packets before Apply, Gear Link showed 20 % top left."
+        },
+        {
+          "connection": "dongle",
+          "sent": ["b0 51 03 02 00 50", "b0 52 01"],
+          "before": {"bottom-left": 80, "bottom-right": 80, "top-left": 20, "top-right": 80},
+          "after": {"bottom-left": 80, "bottom-right": 80, "top-left": 80, "top-right": 80},
+          "result": "ok, saved",
+          "notes": "#101: Top left back to 80 % in the window, Apply, Gear Link showed it. A slider moved back to the value read drops the edit (Apply hidden again)."
         }
       ]
     },
